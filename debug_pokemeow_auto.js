@@ -1,0 +1,187 @@
+const { chromium } = require('playwright');
+const readline = require('readline');
+
+async function tryCatch(page, maxBall) {
+    const hierarchy = ['pokeball', 'greatball', 'ultraball', 'premierball', 'masterball'];
+    const maxIdx = hierarchy.indexOf(maxBall);
+    const allowed = hierarchy.slice(0, maxIdx + 1).reverse();
+    for (const ball of allowed) {
+        const btn = page.locator(`button:not([disabled]):has(img[alt*="${ball}"])`).last();
+        if (await btn.count() > 0) {
+            try {
+                await btn.click({ timeout: 3000 });
+                return ball;
+            } catch { }
+        }
+    }
+    return null;
+}
+
+const USER_DATA_DIR = './pokemeow_user_data';
+const TARGET_URL = 'https://discord.com/channels/@me'; 
+const SPAWN_COMMAND = ';p'; 
+
+let state = { autoSpawn: true, autoCatch: true };
+
+async function startAutoPokemeow() {
+    const context = await chromium.launchPersistentContext(USER_DATA_DIR, {
+        headless: false,
+        channel: 'chrome',
+        args: ['--start-maximized']
+    });
+
+    const page = await context.newPage();
+    await page.goto(TARGET_URL);
+
+    console.log('\n--- Pokemeow GLOBAL-AUTO (NO FILTERS) ---');
+    console.log('LỆNH: "spawn" | "catch" | "status" | "exit"');
+    console.log(`Trạng thái: Spawn [${state.autoSpawn}] | Catch [${state.autoCatch}]\n`);
+
+    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: false });
+    rl.on('line', (line) => {
+        const cmd = line.trim().toLowerCase();
+        if (cmd === 'spawn') { state.autoSpawn = !state.autoSpawn; console.log(`\n[SETTING] Auto Spawn: ${state.autoSpawn ? 'ON' : 'OFF'}`); }
+        else if (cmd === 'catch') { state.autoCatch = !state.autoCatch; console.log(`\n[SETTING] Auto Catch: ${state.autoCatch ? 'ON' : 'OFF'}`); }
+        else if (cmd === 'status') { console.log(`\n[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Catch: ${state.autoCatch}`); }
+        else if (cmd === 'exit') { process.exit(); }
+    });
+
+    const inputSelector = '[role="textbox"]';
+
+    while (true) {
+        try {
+            if (state.autoSpawn) {
+                console.log(`[S] Sending spawn command...`);
+                await page.locator(inputSelector).click();
+                await page.keyboard.press('Control+a');
+                await page.keyboard.press('Delete');
+                await page.keyboard.type(SPAWN_COMMAND, { delay: 60 });
+                await page.keyboard.press('Enter');
+                
+                let foundAnyReply = false;
+                for (let i = 0; i < 30; i++) { 
+                    await new Promise(r => setTimeout(r, 500));
+                    const data = await page.evaluate(() => {
+                        const msgs = document.querySelectorAll('[role="article"]');
+                        const msg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+                        if (!msg) return null;
+                        const footer = msg.querySelector('[class*="embedFooterText"]');
+                        if (!footer) return null;
+                        const embed = footer.closest('[class*="embedFull"]');
+                        if (!embed) return null;
+                        const desc = embed.querySelector('[class*="embedDescription"]');
+                        const author = embed.querySelector('[class*="embedAuthorName"]');
+                        const nameEl = desc?.querySelector('strong:last-of-type');
+                        return {
+                            content: desc?.textContent || '',
+                            footer: footer.textContent || '',
+                            full: embed.textContent,
+                            author: author?.textContent || '',
+                            pokeName: nameEl?.textContent?.trim() || ''
+                        };
+                    });
+
+                    if (data && (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha'))) {
+                        state.autoSpawn = false;
+                        state.autoCatch = false;
+                        console.log('\n🚨 CAPTCHA DETECTED! Auto-Spawn & Auto-Catch OFF.\n');
+                        console.log('👉 Hãy nhập captcha thủ công, sau đó gõ "spawn" để bật lại.\n');
+                        foundAnyReply = true;
+                        break;
+                    }
+
+                    if (data && data.pokeName) {
+                        const firstLine = data.footer.split('\n')[0].trim();
+                        const logStr = `Hiện: ${data.pokeName} - ${firstLine}`;
+                        console.log(logStr);
+
+                        if (state.autoCatch) {
+                            await new Promise(r => setTimeout(r, 3000));
+                            let maxBall = 'masterball';
+                            const low = firstLine.toLowerCase();
+                            if (low.includes('common') || low.includes('uncommon')) maxBall = 'pokeball';
+                            else if (low.includes('super')) maxBall = 'ultraball';
+                            else if (low.includes('rare') && !low.includes('ultra')) maxBall = 'greatball';
+
+                            const used = await tryCatch(page, maxBall);
+                            if (used) {
+                                console.log(`✅ Đã bắt bằng ${used}!`);
+                            } else {
+                                console.log(`⚠️ Không click được nút`);
+                            }
+                        } else {
+                            console.log(`${logStr} -> [AUTO-CATCH OFF]`);
+                        }
+                        foundAnyReply = true;
+                        break;
+                    }
+                }
+                if (!foundAnyReply) console.log('⚠️ Bot không phản hồi kịp thời.');
+            } else {
+                const solved = await page.evaluate(() => {
+                    const msgs = document.querySelectorAll('[role="article"]');
+                    const msg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+                    if (!msg) return false;
+                    const c = msg.querySelector('[class*="messageContent"]')?.textContent || '';
+                    return c.includes('Thank you') && c.includes('continue playing');
+                });
+                if (solved) {
+                    state.autoSpawn = true;
+                    state.autoCatch = true;
+                    console.log('\n✅ CAPTCHA SOLVED! Auto-Spawn & Auto-Catch ON.\n');
+                }
+
+                const data = await page.evaluate(() => {
+                    const msgs = document.querySelectorAll('[role="article"]');
+                    const msg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+                    if (!msg) return null;
+                    const footer = msg.querySelector('[class*="embedFooterText"]');
+                    if (!footer) return null;
+                    const embed = footer.closest('[class*="embedFull"]');
+                    if (!embed) return null;
+                    const desc = embed.querySelector('[class*="embedDescription"]');
+                    const author = embed.querySelector('[class*="embedAuthorName"]');
+                    const nameEl = desc?.querySelector('strong:last-of-type');
+                    return {
+                        content: desc?.textContent || '',
+                        footer: footer.textContent || '',
+                        full: embed.textContent,
+                        author: author?.textContent || '',
+                        pokeName: nameEl?.textContent?.trim() || ''
+                    };
+                });
+
+                if (data && (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha'))) {
+                    state.autoSpawn = false;
+                    state.autoCatch = false;
+                    console.log('\n🚨 CAPTCHA DETECTED! Auto-Spawn & Auto-Catch OFF.\n');
+                    console.log('👉 Hãy nhập captcha thủ công, tự động resume sau khi có tin "Thank you"...\n');
+                } else if (data && data.pokeName) {
+                    const firstLine = data.footer.split('\n')[0].trim();
+                    const logStr = `Hiện: ${data.pokeName} - ${firstLine}`;
+                    console.log(logStr);
+                    if (state.autoCatch) {
+                        await new Promise(r => setTimeout(r, 3000));
+                        let maxBall = 'masterball';
+                        const low = firstLine.toLowerCase();
+                        if (low.includes('common') || low.includes('uncommon')) maxBall = 'pokeball';
+                        else if (low.includes('super')) maxBall = 'ultraball';
+                        else if (low.includes('rare') && !low.includes('ultra')) maxBall = 'greatball';
+
+                        const used = await tryCatch(page, maxBall);
+                        if (used) {
+                            console.log(`✅ Đã bắt bằng ${used}!`);
+                        } else {
+                            console.log(`⚠️ Không click được nút`);
+                        }
+                    } else {
+                        console.log(`${logStr} -> [AUTO-CATCH OFF]`);
+                    }
+                }
+            }
+        } catch (err) { console.error('Lỗi:', err.message); }
+        await new Promise(r => setTimeout(r, Math.floor(Math.random() * 10000) + 10000));
+    }
+}
+
+startAutoPokemeow().catch(console.error);

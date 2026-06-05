@@ -1,0 +1,4 @@
+node_modules/
+pokemeow_user_data/
+.env
+*.log
