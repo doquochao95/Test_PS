@@ -44,7 +44,7 @@ async function waitPokemon(page, autoCatch) {
                     await new Promise(r => setTimeout(r, 3000));
                     const used = await tryCatch(page, 'pokeball');
                     if (used) {
-                        console.log(`[F] ✅ Đã bắt ${poke.pokeName} bằng ${used}!`);
+                        await checkCatchResult(page, '[F]');
                     } else {
                         console.log(`[F] ⚠️ Không click được nút bắt`);
                     }
@@ -57,6 +57,26 @@ async function waitPokemon(page, autoCatch) {
     }
     console.log('[F] ⚠️ Pokémon không xuất hiện kịp thời.');
     return false;
+}
+
+async function checkCatchResult(page, label) {
+    for (let j = 0; j < 30; j++) {
+        await new Promise(r => setTimeout(r, 500));
+        const data = await checkEmbed(page);
+        if (data && data.author) {
+            const auth = data.author;
+            if (auth.includes('Great work') || auth.includes('Congratulations')) {
+                console.log(`${label} ✅ Bắt thành công ${data.pokeName}!`);
+                return true;
+            }
+            if (data.content.includes('broke out')) {
+                console.log(`${label} ❌ ${data.pokeName} đã thoát!`);
+                return false;
+            }
+        }
+    }
+    console.log(`${label} ⚠️ Không xác định được kết quả bắt.`);
+    return null;
 }
 
 async function checkEmbed(page) {
@@ -196,7 +216,7 @@ async function startAutoPokemeow() {
                     if (data && data.pokeName) {
                         const firstLine = data.footer.split('\n')[0].trim();
                         const logStr = `Hiện: ${data.pokeName} - ${firstLine}`;
-                        console.log(logStr);
+                        console.log(`[S] ${logStr}`);
 
                         if (state.autoCatch) {
                             await new Promise(r => setTimeout(r, 3000));
@@ -208,18 +228,18 @@ async function startAutoPokemeow() {
 
                             const used = await tryCatch(page, maxBall);
                             if (used) {
-                                console.log(`✅ Đã bắt bằng ${used}!`);
+                                await checkCatchResult(page, '[S]');
                             } else {
-                                console.log(`⚠️ Không click được nút`);
+                                console.log(`[S] ⚠️ Không click được nút`);
                             }
                         } else {
-                            console.log(`${logStr} -> [AUTO-CATCH OFF]`);
+                            console.log(`[S] ${logStr} -> [AUTO-CATCH OFF]`);
                         }
                         foundAnyReply = true;
                         break;
                     }
                 }
-                if (!foundAnyReply) console.log('⚠️ Bot không phản hồi kịp thời.');
+                if (!foundAnyReply) console.log('[S] ⚠️ Bot không phản hồi kịp thời.');
             } else {
                 const solved = await page.evaluate(() => {
                     const msgs = document.querySelectorAll('[role="article"]');
@@ -244,7 +264,7 @@ async function startAutoPokemeow() {
                 } else if (data && data.pokeName) {
                     const firstLine = data.footer.split('\n')[0].trim();
                     const logStr = `Hiện: ${data.pokeName} - ${firstLine}`;
-                    console.log(logStr);
+                    console.log(`[S] ${logStr}`);
                     if (state.autoCatch) {
                         await new Promise(r => setTimeout(r, 3000));
                         let maxBall = 'masterball';
@@ -255,12 +275,12 @@ async function startAutoPokemeow() {
 
                         const used = await tryCatch(page, maxBall);
                         if (used) {
-                            console.log(`✅ Đã bắt bằng ${used}!`);
+                            await checkCatchResult(page, '[S]');
                         } else {
-                            console.log(`⚠️ Không click được nút`);
+                            console.log(`[S] ⚠️ Không click được nút`);
                         }
                     } else {
-                        console.log(`${logStr} -> [AUTO-CATCH OFF]`);
+                        console.log(`[S] ${logStr} -> [AUTO-CATCH OFF]`);
                     }
                 }
             }
