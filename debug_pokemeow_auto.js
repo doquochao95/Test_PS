@@ -60,16 +60,16 @@ async function waitPokemon(page, autoCatch) {
 }
 
 async function checkCatchResult(page, label) {
-    for (let j = 0; j < 30; j++) {
+    for (let j = 0; j < 50; j++) {
         await new Promise(r => setTimeout(r, 500));
         const data = await checkEmbed(page);
-        if (data && data.author) {
-            const auth = data.author;
-            if (auth.includes('Great work') || auth.includes('Congratulations')) {
+        if (data) {
+            const full = data.full;
+            if (full.includes('Great work') || full.includes('You caught a')) {
                 console.log(`${label} ✅ Bắt thành công ${data.pokeName}!`);
                 return true;
             }
-            if (data.content.includes('broke out')) {
+            if (full.includes('broke out') || full.includes('got away')) {
                 console.log(`${label} ❌ ${data.pokeName} đã thoát!`);
                 return false;
             }
@@ -105,7 +105,8 @@ const TARGET_URL = 'https://discord.com/channels/@me';
 const SPAWN_COMMAND = ';p'; 
 const FISH_COMMAND = ';f';
 
-let state = { autoSpawn: true, autoCatch: true, autoFish: false, turn: 'fish' };
+let state = { autoSpawn: true, autoCatch: true, autoFish: false, turn: 'fish', lastSpawn: 0, lastFish: 0 };
+const COOLDOWN = { spawn: 10000, fish: 25000 };
 
 async function startAutoPokemeow() {
     const context = await chromium.launchPersistentContext(USER_DATA_DIR, {
@@ -144,6 +145,13 @@ async function startAutoPokemeow() {
             }
 
             if (isFishTurn) {
+                const elapsed = Date.now() - state.lastFish;
+                const waitFish = Math.max(0, COOLDOWN.fish - elapsed + Math.floor(Math.random() * 5000));
+                if (waitFish > 500) {
+                    console.log(`[F] ⏳ Chờ ${(waitFish / 1000).toFixed(0)}s...`);
+                    await new Promise(r => setTimeout(r, waitFish));
+                }
+                state.lastFish = Date.now();
                 console.log('[F] 🎣 Đang câu cá...');
                 await page.locator(inputSelector).click();
                 await page.keyboard.press('Control+a');
@@ -192,6 +200,13 @@ async function startAutoPokemeow() {
                 }
                 if (!found) console.log('[F] ⚠️ Bot không phản hồi kịp thời.');
             } else if (state.autoSpawn) {
+                const elapsed = Date.now() - state.lastSpawn;
+                const waitSpawn = Math.max(0, COOLDOWN.spawn - elapsed + Math.floor(Math.random() * 5000));
+                if (waitSpawn > 500) {
+                    console.log(`[S] ⏳ Chờ ${(waitSpawn / 1000).toFixed(0)}s...`);
+                    await new Promise(r => setTimeout(r, waitSpawn));
+                }
+                state.lastSpawn = Date.now();
                 console.log(`[S] Sending spawn command...`);
                 await page.locator(inputSelector).click();
                 await page.keyboard.press('Control+a');
