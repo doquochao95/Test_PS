@@ -105,7 +105,8 @@ const TARGET_URL = 'https://discord.com/channels/@me';
 const SPAWN_COMMAND = ';p'; 
 const FISH_COMMAND = ';f';
 
-let state = { autoSpawn: true, autoCatch: true, autoFish: false, turn: 'fish', lastSpawn: 0, lastFish: 0 };
+let state = { autoSpawn: true, autoCatch: true, autoFish: false, turn: 'fish', lastSpawn: Date.now(), lastFish: Date.now() };
+let savedState = null;
 const COOLDOWN = { spawn: 10000, fish: 25000 };
 
 async function startAutoPokemeow() {
@@ -151,7 +152,6 @@ async function startAutoPokemeow() {
                     console.log(`[F] ⏳ Chờ ${(waitFish / 1000).toFixed(0)}s...`);
                     await new Promise(r => setTimeout(r, waitFish));
                 }
-                state.lastFish = Date.now();
                 console.log('[F] 🎣 Đang câu cá...');
                 await page.locator(inputSelector).click();
                 await page.keyboard.press('Control+a');
@@ -165,6 +165,7 @@ async function startAutoPokemeow() {
                     const data = await checkEmbed(page);
 
                     if (data && (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha'))) {
+                        savedState = { autoSpawn: state.autoSpawn, autoCatch: state.autoCatch, autoFish: state.autoFish };
                         state.autoSpawn = false;
                         state.autoCatch = false;
                         state.autoFish = false;
@@ -198,6 +199,7 @@ async function startAutoPokemeow() {
                         break;
                     }
                 }
+                state.lastFish = Date.now();
                 if (!found) console.log('[F] ⚠️ Bot không phản hồi kịp thời.');
             } else if (state.autoSpawn) {
                 const elapsed = Date.now() - state.lastSpawn;
@@ -206,20 +208,20 @@ async function startAutoPokemeow() {
                     console.log(`[S] ⏳ Chờ ${(waitSpawn / 1000).toFixed(0)}s...`);
                     await new Promise(r => setTimeout(r, waitSpawn));
                 }
-                state.lastSpawn = Date.now();
                 console.log(`[S] Sending spawn command...`);
                 await page.locator(inputSelector).click();
                 await page.keyboard.press('Control+a');
                 await page.keyboard.press('Delete');
                 await page.keyboard.type(SPAWN_COMMAND, { delay: 60 });
                 await page.keyboard.press('Enter');
-                
+
                 let foundAnyReply = false;
-                for (let i = 0; i < 30; i++) { 
+                for (let i = 0; i < 30; i++) {
                     await new Promise(r => setTimeout(r, 500));
                     const data = await checkEmbed(page);
 
                     if (data && (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha'))) {
+                        savedState = { autoSpawn: state.autoSpawn, autoCatch: state.autoCatch, autoFish: state.autoFish };
                         state.autoSpawn = false;
                         state.autoCatch = false;
                         console.log('\n🚨 CAPTCHA DETECTED! Auto-Spawn & Auto-Catch OFF.\n');
@@ -254,6 +256,7 @@ async function startAutoPokemeow() {
                         break;
                     }
                 }
+                state.lastSpawn = Date.now();
                 if (!foundAnyReply) console.log('[S] ⚠️ Bot không phản hồi kịp thời.');
             } else {
                 const solved = await page.evaluate(() => {
@@ -264,9 +267,14 @@ async function startAutoPokemeow() {
                     return c.includes('Thank you') && c.includes('continue playing');
                 });
                 if (solved) {
-                    state.autoSpawn = true;
-                    state.autoCatch = true;
-                    console.log('\n✅ CAPTCHA SOLVED! Auto-Spawn & Auto-Catch ON.\n');
+                    if (savedState) {
+                        state.autoSpawn = savedState.autoSpawn;
+                        state.autoCatch = savedState.autoCatch;
+                        state.autoFish = savedState.autoFish;
+                        console.log('\n✅ CAPTCHA SOLVED! Restored previous state.\n');
+                        console.log(`[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Catch: ${state.autoCatch} | Auto Fish: ${state.autoFish}\n`);
+                        savedState = null;
+                    }
                 }
 
                 const data = await checkEmbed(page);
