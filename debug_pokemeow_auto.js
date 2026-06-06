@@ -300,7 +300,7 @@ async function startAutoPokemeow() {
                 }
             }
         } catch (err) { console.error('Lỗi:', err.message); }
-        await new Promise(r => setTimeout(r, Math.floor(Math.random() * 10000) + 10000));
+        await new Promise(r => setTimeout(r, Math.floor(Math.random() * 10000) + 12000));
     }
 }
 
