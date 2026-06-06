@@ -161,7 +161,7 @@ async function startAutoPokemeow() {
                 state.autoCatch = false;
                 state.autoFish = false;
                 log('\n🚨 CAPTCHA DETECTED! All auto modes OFF.\n');
-                log('👉 Hãy nhập captcha thủ công, sau đó gõ "s" để bật lại.\n');
+                log('⏳ Đợi captcha được giải, sẽ tự động resume...\n');
                 found = true;
                 break;
             }
@@ -200,7 +200,7 @@ async function startAutoPokemeow() {
     };
 
     const execSpawn = async () => {
-        log(`[S] Sending spawn command...`);
+        log('[S] 🌿 Đang săn Pokémon...');
         await page.locator(inputSelector).click();
         await page.keyboard.press('Control+a');
         await page.keyboard.press('Delete');
@@ -216,15 +216,16 @@ async function startAutoPokemeow() {
                 savedState = { autoSpawn: state.autoSpawn, autoCatch: state.autoCatch, autoFish: state.autoFish };
                 state.autoSpawn = false;
                 state.autoCatch = false;
-                log('\n🚨 CAPTCHA DETECTED! Auto-Spawn & Auto-Catch OFF.\n');
-                log('👉 Hãy nhập captcha thủ công, sau đó gõ "s" để bật lại.\n');
+                state.autoFish = false;
+                log('\n🚨 CAPTCHA DETECTED! All auto modes OFF.\n');
+                log('⏳ Đợi captcha được giải, sẽ tự động resume...\n');
                 foundAnyReply = true;
                 break;
             }
 
             if (data && data.pokeName) {
                 const firstLine = data.footer.split('\n')[0].trim();
-                const logStr = `Hiện: ${data.pokeName} - ${firstLine}`;
+                const logStr = `🐾 Phát hiện: ${data.pokeName} - ${firstLine}`;
                 log(`[S] ${logStr}`);
 
                 if (state.autoCatch) {
@@ -274,13 +275,15 @@ async function startAutoPokemeow() {
 
                 const data = await checkEmbed(page);
                 if (data && (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha'))) {
+                    if (!savedState) savedState = { autoSpawn: state.autoSpawn, autoCatch: state.autoCatch, autoFish: state.autoFish };
                     state.autoSpawn = false;
                     state.autoCatch = false;
-                    log('\n🚨 CAPTCHA DETECTED! Auto-Spawn & Auto-Catch OFF.\n');
-                    log('👉 Hãy nhập captcha thủ công, tự động resume sau khi có tin "Thank you"...\n');
+                    state.autoFish = false;
+                    log('\n🚨 CAPTCHA DETECTED! All auto modes OFF.\n');
+                    log('⏳ Đợi captcha được giải, sẽ tự động resume...\n');
                 } else if (data && data.pokeName) {
                     const firstLine = data.footer.split('\n')[0].trim();
-                    const logStr = `Hiện: ${data.pokeName} - ${firstLine}`;
+                    const logStr = `🐾 Phát hiện: ${data.pokeName} - ${firstLine}`;
                     log(`[S] ${logStr}`);
                     if (state.autoCatch) {
                         await new Promise(r => setTimeout(r, 3000));
