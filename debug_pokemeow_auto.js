@@ -120,17 +120,17 @@ async function startAutoPokemeow() {
     await page.goto(TARGET_URL);
 
     console.log('\n--- Pokemeow GLOBAL-AUTO (NO FILTERS) ---');
-    console.log('LỆNH: "spawn" | "catch" | "fish" | "status" | "exit"');
+    console.log('LỆNH: "s" (spawn) | "c" (catch) | "f" (fish) | "i" (info) | "e" (exit)');
     console.log(`Trạng thái: Spawn [${state.autoSpawn}] | Catch [${state.autoCatch}] | Fish [${state.autoFish}]\n`);
 
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: false });
     rl.on('line', (line) => {
         const cmd = line.trim().toLowerCase();
-        if (cmd === 'spawn') { state.autoSpawn = !state.autoSpawn; console.log(`\n[SETTING] Auto Spawn: ${state.autoSpawn ? 'ON' : 'OFF'}`); }
-        else if (cmd === 'catch') { state.autoCatch = !state.autoCatch; console.log(`\n[SETTING] Auto Catch: ${state.autoCatch ? 'ON' : 'OFF'}`); }
-        else if (cmd === 'fish') { state.autoFish = !state.autoFish; console.log(`\n[SETTING] Auto Fish: ${state.autoFish ? 'ON' : 'OFF'}`); }
-        else if (cmd === 'status') { console.log(`\n[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Catch: ${state.autoCatch} | Auto Fish: ${state.autoFish}`); }
-        else if (cmd === 'exit') { process.exit(); }
+        if (cmd === 's') { state.autoSpawn = !state.autoSpawn; console.log(`\n[SETTING] Auto Spawn: ${state.autoSpawn ? 'ON' : 'OFF'}`); }
+        else if (cmd === 'c') { state.autoCatch = !state.autoCatch; console.log(`\n[SETTING] Auto Catch: ${state.autoCatch ? 'ON' : 'OFF'}`); }
+        else if (cmd === 'f') { state.autoFish = !state.autoFish; console.log(`\n[SETTING] Auto Fish: ${state.autoFish ? 'ON' : 'OFF'}`); }
+        else if (cmd === 'i') { console.log(`\n[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Catch: ${state.autoCatch} | Auto Fish: ${state.autoFish}`); }
+        else if (cmd === 'e') { process.exit(); }
     });
 
     const inputSelector = '[role="textbox"]';
@@ -179,6 +179,12 @@ async function startAutoPokemeow() {
                     if (rodClicked) {
                         console.log('[F] 🎣 Cá cắn câu! Đã giựt cần!');
                         found = await waitPokemon(page, state.autoCatch);
+                        break;
+                    }
+
+                    if (data && data.content && data.content.toLowerCase().includes('nibble')) {
+                        console.log('[F] 😴 Không có cá cắn câu.');
+                        found = true;
                         break;
                     }
 
@@ -285,9 +291,9 @@ async function startAutoPokemeow() {
                     console.log('\n🚨 CAPTCHA DETECTED! Auto-Spawn & Auto-Catch OFF.\n');
                     console.log('👉 Hãy nhập captcha thủ công, tự động resume sau khi có tin "Thank you"...\n');
                 } else if (data && data.pokeName) {
-                    const firstLine = data.footer.split('\n')[0].trim();
-                    const logStr = `Hiện: ${data.pokeName} - ${firstLine}`;
-                    console.log(`[S] ${logStr}`);
+                        const firstLine = data.footer.split('\n')[0].trim();
+                        const logStr = `Hiện: ${data.pokeName} - ${firstLine}`;
+                        console.log(`[S] ${logStr}`);
                     if (state.autoCatch) {
                         await new Promise(r => setTimeout(r, 3000));
                         let maxBall = 'masterball';
@@ -308,7 +314,7 @@ async function startAutoPokemeow() {
                 }
             }
         } catch (err) { console.error('Lỗi:', err.message); }
-        await new Promise(r => setTimeout(r, Math.floor(Math.random() * 10000) + 12000));
+        await new Promise(r => setTimeout(r, Math.floor(Math.random() * 1000) + 500));
     }
 }
 
