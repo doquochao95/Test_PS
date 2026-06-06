@@ -17,11 +17,75 @@ async function tryCatch(page, maxBall) {
     return null;
 }
 
+async function clickRod(page) {
+    const msg = page.locator('[role="article"]').last();
+    const btn = msg.locator('button:not([disabled])').last();
+    if (await btn.count() > 0) {
+        try {
+            await btn.click({ timeout: 3000 });
+            return true;
+        } catch { }
+    }
+    return false;
+}
+
+async function waitPokemon(page, autoCatch) {
+    for (let j = 0; j < 30; j++) {
+        await new Promise(r => setTimeout(r, 500));
+        const poke = await checkEmbed(page);
+        if (poke && poke.author) {
+            if (poke.full.toLowerCase().includes('got away')) {
+                console.log('[F] 😞 Pokémon đã thoát!');
+                return true;
+            }
+            if (poke.footer && poke.footer.includes('Balls left') && poke.pokeName && poke.author.toLowerCase().includes('wild')) {
+                console.log(`[F] 🐟 ${poke.pokeName} xuất hiện!`);
+                if (autoCatch) {
+                    await new Promise(r => setTimeout(r, 3000));
+                    const used = await tryCatch(page, 'pokeball');
+                    if (used) {
+                        console.log(`[F] ✅ Đã bắt ${poke.pokeName} bằng ${used}!`);
+                    } else {
+                        console.log(`[F] ⚠️ Không click được nút bắt`);
+                    }
+                } else {
+                    console.log(`[F] ${poke.pokeName} -> [AUTO-CATCH OFF]`);
+                }
+                return true;
+            }
+        }
+    }
+    console.log('[F] ⚠️ Pokémon không xuất hiện kịp thời.');
+    return false;
+}
+
+async function checkEmbed(page) {
+    return await page.evaluate(() => {
+        const msgs = document.querySelectorAll('[role="article"]');
+        const msg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
+        if (!msg) return null;
+        const embed = msg.querySelector('article[class*="embedFull"]');
+        if (!embed) return null;
+        const desc = embed.querySelector('[class*="embedDescription"]');
+        const author = embed.querySelector('[class*="embedAuthorName"]');
+        const footer = embed.querySelector('[class*="embedFooterText"]');
+        const nameEl = desc?.querySelector('strong:last-of-type');
+        return {
+            content: desc?.textContent || '',
+            footer: footer?.textContent || '',
+            full: embed.textContent,
+            author: author?.textContent || '',
+            pokeName: nameEl?.textContent?.trim() || ''
+        };
+    });
+}
+
 const USER_DATA_DIR = './pokemeow_user_data';
 const TARGET_URL = 'https://discord.com/channels/@me'; 
 const SPAWN_COMMAND = ';p'; 
+const FISH_COMMAND = ';f';
 
-let state = { autoSpawn: true, autoCatch: true };
+let state = { autoSpawn: true, autoCatch: true, autoFish: false, turn: 'fish' };
 
 async function startAutoPokemeow() {
     const context = await chromium.launchPersistentContext(USER_DATA_DIR, {
@@ -34,15 +98,16 @@ async function startAutoPokemeow() {
     await page.goto(TARGET_URL);
 
     console.log('\n--- Pokemeow GLOBAL-AUTO (NO FILTERS) ---');
-    console.log('LỆNH: "spawn" | "catch" | "status" | "exit"');
-    console.log(`Trạng thái: Spawn [${state.autoSpawn}] | Catch [${state.autoCatch}]\n`);
+    console.log('LỆNH: "spawn" | "catch" | "fish" | "status" | "exit"');
+    console.log(`Trạng thái: Spawn [${state.autoSpawn}] | Catch [${state.autoCatch}] | Fish [${state.autoFish}]\n`);
 
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: false });
     rl.on('line', (line) => {
         const cmd = line.trim().toLowerCase();
         if (cmd === 'spawn') { state.autoSpawn = !state.autoSpawn; console.log(`\n[SETTING] Auto Spawn: ${state.autoSpawn ? 'ON' : 'OFF'}`); }
         else if (cmd === 'catch') { state.autoCatch = !state.autoCatch; console.log(`\n[SETTING] Auto Catch: ${state.autoCatch ? 'ON' : 'OFF'}`); }
-        else if (cmd === 'status') { console.log(`\n[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Catch: ${state.autoCatch}`); }
+        else if (cmd === 'fish') { state.autoFish = !state.autoFish; console.log(`\n[SETTING] Auto Fish: ${state.autoFish ? 'ON' : 'OFF'}`); }
+        else if (cmd === 'status') { console.log(`\n[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Catch: ${state.autoCatch} | Auto Fish: ${state.autoFish}`); }
         else if (cmd === 'exit') { process.exit(); }
     });
 
@@ -50,7 +115,63 @@ async function startAutoPokemeow() {
 
     while (true) {
         try {
-            if (state.autoSpawn) {
+            let isFishTurn = false;
+            if (state.autoFish && state.autoSpawn) {
+                isFishTurn = state.turn === 'fish';
+                state.turn = state.turn === 'fish' ? 'spawn' : 'fish';
+            } else if (state.autoFish) {
+                isFishTurn = true;
+            }
+
+            if (isFishTurn) {
+                console.log('[F] 🎣 Đang câu cá...');
+                await page.locator(inputSelector).click();
+                await page.keyboard.press('Control+a');
+                await page.keyboard.press('Delete');
+                await page.keyboard.type(FISH_COMMAND, { delay: 60 });
+                await page.keyboard.press('Enter');
+
+                let found = false;
+                for (let i = 0; i < 30; i++) {
+                    await new Promise(r => setTimeout(r, 500));
+                    const data = await checkEmbed(page);
+
+                    if (data && (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha'))) {
+                        state.autoSpawn = false;
+                        state.autoCatch = false;
+                        state.autoFish = false;
+                        console.log('\n🚨 CAPTCHA DETECTED! All auto modes OFF.\n');
+                        console.log('👉 Hãy nhập captcha thủ công, sau đó gõ "spawn" để bật lại.\n');
+                        found = true;
+                        break;
+                    }
+
+                    const rodClicked = await clickRod(page);
+                    if (rodClicked) {
+                        console.log('[F] 🎣 Cá cắn câu! Đã giựt cần!');
+                        found = await waitPokemon(page, state.autoCatch);
+                        break;
+                    }
+
+                    if (data && data.author && data.author.toLowerCase().includes('ocean')) {
+                        for (let r = 0; r < 10; r++) {
+                            await new Promise(r2 => setTimeout(r2, 500));
+                            const rClicked = await clickRod(page);
+                            if (rClicked) {
+                                console.log('[F] 🎣 Cá cắn câu! Đã giựt cần!');
+                                found = await waitPokemon(page, state.autoCatch);
+                                break;
+                            }
+                        }
+                        if (!found) {
+                            console.log('[F] 😴 Không có cá cắn câu.');
+                            found = true;
+                        }
+                        break;
+                    }
+                }
+                if (!found) console.log('[F] ⚠️ Bot không phản hồi kịp thời.');
+            } else if (state.autoSpawn) {
                 console.log(`[S] Sending spawn command...`);
                 await page.locator(inputSelector).click();
                 await page.keyboard.press('Control+a');
@@ -61,25 +182,7 @@ async function startAutoPokemeow() {
                 let foundAnyReply = false;
                 for (let i = 0; i < 30; i++) { 
                     await new Promise(r => setTimeout(r, 500));
-                    const data = await page.evaluate(() => {
-                        const msgs = document.querySelectorAll('[role="article"]');
-                        const msg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
-                        if (!msg) return null;
-                        const footer = msg.querySelector('[class*="embedFooterText"]');
-                        if (!footer) return null;
-                        const embed = footer.closest('[class*="embedFull"]');
-                        if (!embed) return null;
-                        const desc = embed.querySelector('[class*="embedDescription"]');
-                        const author = embed.querySelector('[class*="embedAuthorName"]');
-                        const nameEl = desc?.querySelector('strong:last-of-type');
-                        return {
-                            content: desc?.textContent || '',
-                            footer: footer.textContent || '',
-                            full: embed.textContent,
-                            author: author?.textContent || '',
-                            pokeName: nameEl?.textContent?.trim() || ''
-                        };
-                    });
+                    const data = await checkEmbed(page);
 
                     if (data && (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha'))) {
                         state.autoSpawn = false;
@@ -131,25 +234,7 @@ async function startAutoPokemeow() {
                     console.log('\n✅ CAPTCHA SOLVED! Auto-Spawn & Auto-Catch ON.\n');
                 }
 
-                const data = await page.evaluate(() => {
-                    const msgs = document.querySelectorAll('[role="article"]');
-                    const msg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
-                    if (!msg) return null;
-                    const footer = msg.querySelector('[class*="embedFooterText"]');
-                    if (!footer) return null;
-                    const embed = footer.closest('[class*="embedFull"]');
-                    if (!embed) return null;
-                    const desc = embed.querySelector('[class*="embedDescription"]');
-                    const author = embed.querySelector('[class*="embedAuthorName"]');
-                    const nameEl = desc?.querySelector('strong:last-of-type');
-                    return {
-                        content: desc?.textContent || '',
-                        footer: footer.textContent || '',
-                        full: embed.textContent,
-                        author: author?.textContent || '',
-                        pokeName: nameEl?.textContent?.trim() || ''
-                    };
-                });
+                const data = await checkEmbed(page);
 
                 if (data && (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha'))) {
                     state.autoSpawn = false;

@@ -27,12 +27,13 @@ Lần đầu chạy sẽ mở Chrome, đăng nhập Discord thủ công. Dữ li
 
 | Lệnh | Chức năng |
 |------|-----------|
-| `spawn` | Bật/tắt auto spawn |
+| `spawn` | Bật/tắt auto spawn (`;p`) |
 | `catch` | Bật/tắt auto catch |
+| `fish` | Bật/tắt auto fish (`;f`) |
 | `status` | Xem trạng thái |
 | `exit` | Thoát |
 
-## Cách hoạt động
+## Spawn (`;p`)
 
 1. Gửi lệnh `;p` để spawn Pokémon
 2. Dùng `[role="article"]` để lấy message cuối
@@ -40,7 +41,7 @@ Lần đầu chạy sẽ mở Chrome, đăng nhập Discord thủ công. Dữ li
 4. Lấy độ hiếm từ footer
 5. Chọn ball theo độ hiếm và click
 
-## Ball theo độ hiếm
+### Ball theo độ hiếm
 
 | Độ hiếm | Ball tối đa | Thử lần lượt |
 |---------|-------------|-------------|
@@ -49,6 +50,18 @@ Lần đầu chạy sẽ mở Chrome, đăng nhập Discord thủ công. Dữ li
 | super rare | ultraball | ultraball → greatball → pokeball |
 | ultra rare / legendary | masterball | masterball → premierball → ultraball → greatball → pokeball |
 
+## Fishing (`;f`)
+
+1. Gửi lệnh `;f` để câu cá
+2. Chờ embed phản hồi từ PokéMeow
+3. Nếu có nút cần câu → tự động click (cá cắn câu)
+4. Chờ Pokémon xuất hiện → bắt bằng **pokeball** (mặc định)
+5. Nếu không có nút cần câu → không có cá cắn câu
+
+### Luân phiên Spawn & Fish
+
+Khi cả `spawn` và `fish` đều bật, tool tự động luân phiên giữa `;p` và `;f` sau mỗi chu kỳ.
+
 ## Captcha
 
-Khi gặp captcha, auto spawn và catch tự tắt. Sau khi nhập captcha thủ công và có tin nhắn "Thank you, you may continue playing!", bot tự động bật lại.
+Khi gặp captcha, tất cả auto mode tự tắt. Sau khi nhập captcha thủ công và có tin nhắn "Thank you, you may continue playing!", bot tự động bật lại spawn, catch.
