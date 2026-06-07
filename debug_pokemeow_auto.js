@@ -142,6 +142,18 @@ async function startAutoPokemeow() {
 
     const inputSelector = '[role="textbox"]';
 
+    const getBanWait = async () => {
+        const el = page.locator('[role="article"]').last().locator('[class*="messageContent"]').last();
+        if (await el.count() === 0) return null;
+        const text = await el.textContent();
+        if (text.includes('You can now catch')) return 0;
+        const m = text.match(/until\s+(.+?)\s+to catch/);
+        if (!m) return null;
+        const banUntil = new Date(m[1].replace(' at ', ' '));
+        const wait = banUntil.getTime() - Date.now();
+        return wait > 0 ? wait : 0;
+    };
+
     const execFish = async () => {
         log('[F] 🎣 Đang câu cá...');
         await page.locator(inputSelector).click();
@@ -162,6 +174,18 @@ async function startAutoPokemeow() {
                 state.autoFish = false;
                 log('\n🚨 CAPTCHA DETECTED! All auto modes OFF.\n');
                 log('⏳ Đợi captcha được giải, sẽ tự động resume...\n');
+                found = true;
+                break;
+            }
+
+            const banWait = await getBanWait();
+            if (banWait === 0) {
+                log('[F] ✅ Ban đã hết, tiếp tục...');
+                found = true;
+                break;
+            } else if (banWait) {
+                log('[F] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...');
+                await new Promise(r => setTimeout(r, banWait + 2000));
                 found = true;
                 break;
             }
@@ -223,6 +247,18 @@ async function startAutoPokemeow() {
                 break;
             }
 
+            const banWait = await getBanWait();
+            if (banWait === 0) {
+                log('[S] ✅ Ban đã hết, tiếp tục...');
+                foundAnyReply = true;
+                break;
+            } else if (banWait) {
+                log('[S] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...');
+                await new Promise(r => setTimeout(r, banWait + 2000));
+                foundAnyReply = true;
+                break;
+            }
+
             if (data && data.pokeName) {
                 const firstLine = data.footer.split('\n')[0].trim();
                 const logStr = `🐾 Phát hiện: ${data.pokeName} - ${firstLine}`;
@@ -257,14 +293,8 @@ async function startAutoPokemeow() {
             const now = Date.now();
 
             if (!state.autoSpawn && !state.autoFish) {
-                const solved = await page.evaluate(() => {
-                    const msgs = document.querySelectorAll('[role="article"]');
-                    const msg = msgs.length > 0 ? msgs[msgs.length - 1] : null;
-                    if (!msg) return false;
-                    const c = msg.querySelector('[class*="messageContent"]')?.textContent || '';
-                    return c.includes('Thank you') && c.includes('continue playing');
-                });
-                if (solved && savedState) {
+                const solved = savedState && await page.locator('[role="article"]').locator('[class*="messageContent"]').filter({ hasText: 'Thank you' }).count() > 0;
+                if (solved) {
                     state.autoSpawn = savedState.autoSpawn;
                     state.autoCatch = savedState.autoCatch;
                     state.autoFish = savedState.autoFish;
@@ -273,14 +303,32 @@ async function startAutoPokemeow() {
                     savedState = null;
                 }
 
+                const banned = savedState && await page.locator('[role="article"]').locator('[class*="messageContent"]').filter({ hasText: 'temporarily banned' }).count() > 0;
+                if (banned) {
+                    log('\n❌ CAPTCHA FAILED! Đã bị ban tạm thời.\n');
+                    log('⏳ Chờ 900s để tự động resume...\n');
+                    await new Promise(r => setTimeout(r, 900000));
+                    state.autoSpawn = savedState.autoSpawn;
+                    state.autoCatch = savedState.autoCatch;
+                    state.autoFish = savedState.autoFish;
+                    log('\n✅ Đã hết ban, restored previous state.\n');
+                    log(`[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Catch: ${state.autoCatch} | Auto Fish: ${state.autoFish}\n`);
+                    state.banServedAt = Date.now();
+                    savedState = null;
+                }
+
                 const data = await checkEmbed(page);
                 if (data && (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha'))) {
-                    if (!savedState) savedState = { autoSpawn: state.autoSpawn, autoCatch: state.autoCatch, autoFish: state.autoFish };
-                    state.autoSpawn = false;
-                    state.autoCatch = false;
-                    state.autoFish = false;
-                    log('\n🚨 CAPTCHA DETECTED! All auto modes OFF.\n');
-                    log('⏳ Đợi captcha được giải, sẽ tự động resume...\n');
+                    if (state.banServedAt && Date.now() - state.banServedAt < 10000) {
+                        // skip stale captcha embed right after ban
+                    } else if (!savedState) {
+                        savedState = { autoSpawn: state.autoSpawn, autoCatch: state.autoCatch, autoFish: state.autoFish };
+                        state.autoSpawn = false;
+                        state.autoCatch = false;
+                        state.autoFish = false;
+                        log('\n🚨 CAPTCHA DETECTED! All auto modes OFF.\n');
+                        log('⏳ Đợi captcha được giải, sẽ tự động resume...\n');
+                    }
                 } else if (data && data.pokeName) {
                     const firstLine = data.footer.split('\n')[0].trim();
                     const logStr = `🐾 Phát hiện: ${data.pokeName} - ${firstLine}`;
