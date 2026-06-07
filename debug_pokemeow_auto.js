@@ -7,6 +7,18 @@ function ts() {
 function log(...args) {
     console.log(`[${ts()}]`, ...args);
 }
+async function getLastMessages(page, n) {
+    return await page.evaluate((count) => {
+        return Array.from(document.querySelectorAll('[role="article"]'))
+            .slice(-count)
+            .map(a => a.textContent?.trim() || '')
+            .join('\n---\n');
+    }, n);
+}
+async function hasTextInMessages(page, text, n) {
+    const msgs = await getLastMessages(page, n);
+    return msgs.toLowerCase().includes(text.toLowerCase());
+}
 
 async function tryCatch(page, maxBall) {
     const hierarchy = ['pokeball', 'greatball', 'ultraball', 'premierball', 'masterball'];
@@ -108,8 +120,8 @@ async function checkEmbed(page) {
 }
 
 const USER_DATA_DIR = './pokemeow_user_data';
-const TARGET_URL = 'https://discord.com/channels/@me'; 
-const SPAWN_COMMAND = ';p'; 
+const TARGET_URL = 'https://discord.com/channels/@me';
+const SPAWN_COMMAND = ';p';
 const FISH_COMMAND = ';f';
 
 let state = { autoSpawn: true, autoCatch: true, autoFish: false, isRunning: false, lastSpawn: Date.now(), lastFish: Date.now() };
@@ -143,9 +155,8 @@ async function startAutoPokemeow() {
     const inputSelector = '[role="textbox"]';
 
     const getBanWait = async () => {
-        const el = page.locator('[role="article"]').last().locator('[class*="messageContent"]').last();
-        if (await el.count() === 0) return null;
-        const text = await el.textContent();
+        const text = await getLastMessages(page, 1);
+        if (!text) return null;
         if (text.includes('You can now catch')) return 0;
         const m = text.match(/until\s+(.+?)\s+to catch/);
         if (!m) return null;
@@ -293,8 +304,8 @@ async function startAutoPokemeow() {
             const now = Date.now();
 
             if (!state.autoSpawn && !state.autoFish) {
-                const solved = savedState && await page.locator('[role="article"]').locator('[class*="messageContent"]').filter({ hasText: 'Thank you' }).count() > 0;
-                if (solved) {
+                const solved = await hasTextInMessages(page, 'Thank you', 5);
+                if (savedState && solved) {
                     state.autoSpawn = savedState.autoSpawn;
                     state.autoCatch = savedState.autoCatch;
                     state.autoFish = savedState.autoFish;
@@ -303,8 +314,8 @@ async function startAutoPokemeow() {
                     savedState = null;
                 }
 
-                const banned = savedState && await page.locator('[role="article"]').locator('[class*="messageContent"]').filter({ hasText: 'temporarily banned' }).count() > 0;
-                if (banned) {
+                const banned = await hasTextInMessages(page, 'temporarily banned', 1);
+                if (savedState && banned) {
                     log('\n❌ CAPTCHA FAILED! Đã bị ban tạm thời.\n');
                     log('⏳ Chờ 900s để tự động resume...\n');
                     await new Promise(r => setTimeout(r, 900000));
