@@ -7,15 +7,30 @@ function ts() {
 function log(...args) {
     console.log(`[${ts()}]`, ...args);
 }
+const R = (t, r, g, b) => `\x1b[38;2;${r};${g};${b}m${t}\x1b[0m`;
+const PC = (n, r) => {
+    const m = [['legendary',160,7,248],['shiny',255,153,204],['super rare',248,244,7],['rare',251,138,8],['uncommon',19,181,231],['common',8,85,251]];
+    const l = (r||'').toLowerCase();
+    for (const [k,...c] of m) if (l.includes(k)) return R(n,...c);
+    return R(n,234,37,11);
+};
+let _cachedPid = 0;
+
 async function showCaptchaAlert(page) {
     const { execSync } = require('child_process');
-    let pid = 0;
-    try {
-        const browser = page.context().browser();
-        if (browser && browser.process) pid = (browser.process()?.pid) || 0;
-    } catch { }
+    if (!_cachedPid) {
+        try {
+            const browser = page.context().browser();
+            if (browser && browser.process) _cachedPid = (browser.process()?.pid) || 0;
+        } catch { }
+    }
     const script = `
         Add-Type -AssemblyName System.Windows.Forms;
+        Add-Type -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int s);
+[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+'@ -Name "W" -Namespace W -PassThru | Out-Null;
         [System.Console]::Beep(800, 300);
         [System.Windows.Forms.MessageBox]::Show(
             "🚨 CAPTCHA DETECTED!\nBot đã tự động tắt hết auto mode.\nVui lòng giải captcha trong Discord ngay!",
@@ -27,7 +42,20 @@ async function showCaptchaAlert(page) {
         );
         Start-Sleep -Milliseconds 200;
         $wshell = New-Object -ComObject WScript.Shell;
-        ${pid ? `$wshell.AppActivate(${pid});` : `$wshell.AppActivate("Chrome");`}
+        $wshell.SendKeys("%");
+        Start-Sleep -Milliseconds 100;
+        ${_cachedPid ? `
+        try {
+            $p = [System.Diagnostics.Process]::GetProcessById(${_cachedPid});
+            $h = $p.MainWindowHandle;
+            if ($h -ne [IntPtr]::Zero) {
+                [W.W]::ShowWindowAsync($h, 9) | Out-Null;
+                [W.W]::SetForegroundWindow($h) | Out-Null;
+                [W.W]::ShowWindowAsync($h, 3) | Out-Null;
+            }
+        } catch {
+            $wshell.AppActivate("Chrome");
+        }` : `$wshell.AppActivate("Chrome");`}
     `;
     try {
         execSync(script, { shell: 'powershell', timeout: 0 });
@@ -86,7 +114,7 @@ async function waitPokemon(page, autoCatch) {
                 return true;
             }
             if (poke.footer && poke.footer.includes('Balls left') && poke.pokeName && poke.author.toLowerCase().includes('wild')) {
-                log(`[F] 🐟 ${poke.pokeName} xuất hiện!`);
+                log(`[F] 🐟 ${PC(poke.pokeName, poke.footer)} xuất hiện!`);
                 if (autoCatch) {
                     await new Promise(r => setTimeout(r, 3000));
                     const used = await tryCatch(page, 'pokeball');
@@ -96,7 +124,7 @@ async function waitPokemon(page, autoCatch) {
                         log(`[F] ⚠️ Không click được nút bắt`);
                     }
                 } else {
-                    log(`[F] ${poke.pokeName} -> [AUTO-CATCH OFF]`);
+                    log(`[F] ${PC(poke.pokeName, poke.footer)} -> [AUTO-CATCH OFF]`);
                 }
                 return true;
             }
@@ -113,11 +141,11 @@ async function checkCatchResult(page, label) {
         if (data) {
             const full = data.full;
             if (full.includes('Great work') || full.includes('You caught a')) {
-                log(`${label} ✅ Bắt thành công ${data.pokeName}!`);
+                log(`${label} ✅ Bắt thành công ${PC(data.pokeName, data.footer)}!`);
                 return true;
             }
             if (full.includes('broke out') || full.includes('got away')) {
-                log(`${label} ❌ ${data.pokeName} đã thoát!`);
+                log(`${label} ❌ ${PC(data.pokeName, data.footer)} đã thoát!`);
                 return false;
             }
         }
@@ -302,7 +330,7 @@ async function startAutoPokemeow() {
 
             if (data && data.pokeName) {
                 const firstLine = data.footer.split('\n')[0].trim();
-                const logStr = `🐾 Phát hiện: ${data.pokeName} - ${firstLine}`;
+                const logStr = `🐾 Phát hiện: ${PC(`${data.pokeName} - ${firstLine}`, data.footer)}`;
                 log(`[S] ${logStr}`);
 
                 if (state.autoCatch) {
@@ -373,7 +401,7 @@ async function startAutoPokemeow() {
                     }
                 } else if (data && data.pokeName) {
                     const firstLine = data.footer.split('\n')[0].trim();
-                    const logStr = `🐾 Phát hiện: ${data.pokeName} - ${firstLine}`;
+                    const logStr = `🐾 Phát hiện: ${PC(`${data.pokeName} - ${firstLine}`, data.footer)}`;
                     log(`[S] ${logStr}`);
                     if (state.autoCatch) {
                         await new Promise(r => setTimeout(r, 3000));
