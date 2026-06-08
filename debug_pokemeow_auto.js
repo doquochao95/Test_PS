@@ -140,7 +140,7 @@ async function waitPokemon(page, autoCatch) {
             if (poke.footer && poke.footer.includes('Balls left') && poke.pokeName && poke.author.toLowerCase().includes('wild')) {
                 log(`[F] 🐟 ${PC(poke.pokeName, poke.footer)} xuất hiện!`);
                 if (autoCatch) {
-                    await delay(rand(1000, 3000));
+                    await delay(rand(1000, 2000));
                     const used = await tryCatch(page, 'pokeball');
                     if (used) {
                         await checkCatchResult(page, '[F]');
@@ -376,7 +376,7 @@ async function startAutoPokemeow() {
                 log(`[S] ${logStr}`);
 
                 if (state.autoCatch) {
-                    await delay(rand(1000, 3000));
+                    await delay(rand(1000, 2000));
                     let maxBall = 'masterball';
                     const low = firstLine.toLowerCase();
                     if (low.includes('common') || low.includes('uncommon')) maxBall = 'pokeball';
@@ -446,7 +446,7 @@ async function startAutoPokemeow() {
                     const logStr = `🐾 Phát hiện: ${PC(`${data.pokeName} - ${firstLine}`, data.footer)}`;
                     log(`[S] ${logStr}`);
                     if (state.autoCatch) {
-                        await delay(rand(1000, 3000));
+                        await delay(rand(1000, 2000));
                         let maxBall = 'masterball';
                         const low = firstLine.toLowerCase();
                         if (low.includes('common') || low.includes('uncommon')) maxBall = 'pokeball';
