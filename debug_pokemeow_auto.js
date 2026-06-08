@@ -7,6 +7,35 @@ function ts() {
 function log(...args) {
     console.log(`[${ts()}]`, ...args);
 }
+async function showCaptchaAlert(page) {
+    const { execSync } = require('child_process');
+    let winTitle = '';
+    try { winTitle = await page.evaluate(() => document.title); } catch { }
+    const safeTitle = winTitle.replace(/"/g, '""');
+    const script = `
+        Add-Type -AssemblyName System.Windows.Forms;
+        [System.Console]::Beep(800, 300);
+        [System.Windows.Forms.MessageBox]::Show(
+            "🚨 CAPTCHA DETECTED!\nBot đã tự động tắt hết auto mode.\nVui lòng giải captcha trong Discord ngay!",
+            "🚨 CAPTCHA ALERT",
+            [System.Windows.Forms.MessageBoxButtons]::OK,
+            [System.Windows.Forms.MessageBoxIcon]::Warning,
+            [System.Windows.Forms.MessageBoxDefaultButton]::Button1,
+            [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly
+        );
+        Start-Sleep -Milliseconds 200;
+        $wshell = New-Object -ComObject WScript.Shell;
+        $wshell.AppActivate("${safeTitle}");
+        if (-not $wshell.AppActivate("${safeTitle}")) {
+            $wshell.AppActivate("Chrome");
+        }
+    `;
+    try {
+        execSync(script, { shell: 'powershell', timeout: 0 });
+    } catch (e) {
+        log('[ALERT] Không thể hiện popup:', e.message);
+    }
+}
 async function getLastMessages(page, n) {
     return await page.evaluate((count) => {
         return Array.from(document.querySelectorAll('[role="article"]'))
@@ -185,6 +214,7 @@ async function startAutoPokemeow() {
                 state.autoFish = false;
                 log('\n🚨 CAPTCHA DETECTED! All auto modes OFF.\n');
                 log('⏳ Đợi captcha được giải, sẽ tự động resume...\n');
+                showCaptchaAlert(page);
                 found = true;
                 break;
             }
@@ -254,6 +284,7 @@ async function startAutoPokemeow() {
                 state.autoFish = false;
                 log('\n🚨 CAPTCHA DETECTED! All auto modes OFF.\n');
                 log('⏳ Đợi captcha được giải, sẽ tự động resume...\n');
+                showCaptchaAlert(page);
                 foundAnyReply = true;
                 break;
             }
@@ -339,6 +370,7 @@ async function startAutoPokemeow() {
                         state.autoFish = false;
                         log('\n🚨 CAPTCHA DETECTED! All auto modes OFF.\n');
                         log('⏳ Đợi captcha được giải, sẽ tự động resume...\n');
+                        showCaptchaAlert();
                     }
                 } else if (data && data.pokeName) {
                     const firstLine = data.footer.split('\n')[0].trim();
