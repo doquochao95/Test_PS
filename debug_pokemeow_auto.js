@@ -9,9 +9,11 @@ function log(...args) {
 }
 async function showCaptchaAlert(page) {
     const { execSync } = require('child_process');
-    let winTitle = '';
-    try { winTitle = await page.evaluate(() => document.title); } catch { }
-    const safeTitle = winTitle.replace(/"/g, '""');
+    let pid = 0;
+    try {
+        const browser = page.context().browser();
+        if (browser && browser.process) pid = (browser.process()?.pid) || 0;
+    } catch { }
     const script = `
         Add-Type -AssemblyName System.Windows.Forms;
         [System.Console]::Beep(800, 300);
@@ -25,10 +27,7 @@ async function showCaptchaAlert(page) {
         );
         Start-Sleep -Milliseconds 200;
         $wshell = New-Object -ComObject WScript.Shell;
-        $wshell.AppActivate("${safeTitle}");
-        if (-not $wshell.AppActivate("${safeTitle}")) {
-            $wshell.AppActivate("Chrome");
-        }
+        ${pid ? `$wshell.AppActivate(${pid});` : `$wshell.AppActivate("Chrome");`}
     `;
     try {
         execSync(script, { shell: 'powershell', timeout: 0 });
