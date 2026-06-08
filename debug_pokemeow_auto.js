@@ -7,6 +7,22 @@ function ts() {
 function log(...args) {
     console.log(`[${ts()}]`, ...args);
 }
+const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+const delay = (ms) => new Promise(r => setTimeout(r, ms));
+const humanType = async (page, text) => {
+    for (const ch of text) {
+        await page.keyboard.type(ch, { delay: rand(40, 120) });
+    }
+};
+const humanMove = async (page, locator) => {
+    try {
+        const box = await locator.boundingBox();
+        if (box) {
+            await page.mouse.move(box.x + rand(5, box.width - 5), box.y + rand(5, box.height - 5), { steps: rand(8, 20) });
+            await delay(rand(100, 300));
+        }
+    } catch { }
+};
 const R = (t, r, g, b) => `\x1b[38;2;${r};${g};${b}m${t}\x1b[0m`;
 const PC = (n, r) => {
     const m = [['legendary',160,7,248],['shiny',255,153,204],['super rare',248,244,7],['rare',251,138,8],['uncommon',19,181,231],['common',8,85,251]];
@@ -14,23 +30,30 @@ const PC = (n, r) => {
     for (const [k,...c] of m) if (l.includes(k)) return R(n,...c);
     return R(n,234,37,11);
 };
-let _cachedPid = 0;
-
 async function showCaptchaAlert(page) {
     const { execSync } = require('child_process');
-    if (!_cachedPid) {
-        try {
-            const browser = page.context().browser();
-            if (browser && browser.process) _cachedPid = (browser.process()?.pid) || 0;
-        } catch { }
-    }
+    const path = require('path');
+    const userDataDir = path.resolve(USER_DATA_DIR);
+    let hintPid = 0;
+    try {
+        const browser = page.context().browser();
+        if (browser && browser.process) hintPid = (browser.process()?.pid) || 0;
+    } catch { }
     const script = `
         Add-Type -AssemblyName System.Windows.Forms;
         Add-Type -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int s);
 [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
+[DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr h, bool a);
 '@ -Name "W" -Namespace W -PassThru | Out-Null;
+        function Activate($h) {
+            if ($h -eq [IntPtr]::Zero) { return $false }
+            [W.W]::ShowWindowAsync($h, 9) | Out-Null;
+            [W.W]::SwitchToThisWindow($h, $true) | Out-Null;
+            [W.W]::SetForegroundWindow($h) | Out-Null;
+            [W.W]::ShowWindowAsync($h, 3) | Out-Null;
+            return $true
+        }
         [System.Console]::Beep(800, 300);
         [System.Windows.Forms.MessageBox]::Show(
             "🚨 CAPTCHA DETECTED!\nBot đã tự động tắt hết auto mode.\nVui lòng giải captcha trong Discord ngay!",
@@ -40,22 +63,19 @@ async function showCaptchaAlert(page) {
             [System.Windows.Forms.MessageBoxDefaultButton]::Button1,
             [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly
         );
-        Start-Sleep -Milliseconds 200;
+        Start-Sleep -Milliseconds 300;
         $wshell = New-Object -ComObject WScript.Shell;
         $wshell.SendKeys("%");
-        Start-Sleep -Milliseconds 100;
-        ${_cachedPid ? `
-        try {
-            $p = [System.Diagnostics.Process]::GetProcessById(${_cachedPid});
-            $h = $p.MainWindowHandle;
-            if ($h -ne [IntPtr]::Zero) {
-                [W.W]::ShowWindowAsync($h, 9) | Out-Null;
-                [W.W]::SetForegroundWindow($h) | Out-Null;
-                [W.W]::ShowWindowAsync($h, 3) | Out-Null;
+        Start-Sleep -Milliseconds 200;
+        $ok = $false;
+        if (${hintPid} -ne 0) { try { $ok = Activate((Get-Process -Id ${hintPid}).MainWindowHandle) } catch {} }
+        if (-not $ok) {
+            Get-WmiObject Win32_Process -Filter "name='chrome.exe'" | Where-Object { $_.CommandLine -match [regex]::Escape('${userDataDir}') } | Select-Object -First 1 | ForEach-Object {
+                $ok = Activate((Get-Process -Id $_.ProcessId).MainWindowHandle)
             }
-        } catch {
-            $wshell.AppActivate("Chrome");
-        }` : `$wshell.AppActivate("Chrome");`}
+        }
+        if (-not $ok) { $wshell.AppActivate("Discord") }
+        if (-not $ok) { $wshell.AppActivate("Chrome") }
     `;
     try {
         execSync(script, { shell: 'powershell', timeout: 0 });
@@ -84,6 +104,7 @@ async function tryCatch(page, maxBall) {
         const btn = page.locator(`button:not([disabled]):has(img[alt*="${ball}"])`).last();
         if (await btn.count() > 0) {
             try {
+                await humanMove(page, btn);
                 await btn.click({ timeout: 3000 });
                 return ball;
             } catch { }
@@ -97,6 +118,7 @@ async function clickRod(page) {
     const btn = msg.locator('button:not([disabled])').last();
     if (await btn.count() > 0) {
         try {
+            await humanMove(page, btn);
             await btn.click({ timeout: 3000 });
             return true;
         } catch { }
@@ -106,7 +128,7 @@ async function clickRod(page) {
 
 async function waitPokemon(page, autoCatch) {
     for (let j = 0; j < 30; j++) {
-        await new Promise(r => setTimeout(r, 500));
+        await delay(rand(400, 700));
         const poke = await checkEmbed(page);
         if (poke && poke.author) {
             if (poke.full.toLowerCase().includes('got away')) {
@@ -116,7 +138,7 @@ async function waitPokemon(page, autoCatch) {
             if (poke.footer && poke.footer.includes('Balls left') && poke.pokeName && poke.author.toLowerCase().includes('wild')) {
                 log(`[F] 🐟 ${PC(poke.pokeName, poke.footer)} xuất hiện!`);
                 if (autoCatch) {
-                    await new Promise(r => setTimeout(r, 3000));
+                    await delay(rand(2000, 5000));
                     const used = await tryCatch(page, 'pokeball');
                     if (used) {
                         await checkCatchResult(page, '[F]');
@@ -136,7 +158,7 @@ async function waitPokemon(page, autoCatch) {
 
 async function checkCatchResult(page, label) {
     for (let j = 0; j < 50; j++) {
-        await new Promise(r => setTimeout(r, 500));
+        await delay(rand(400, 700));
         const data = await checkEmbed(page);
         if (data) {
             const full = data.full;
@@ -223,15 +245,20 @@ async function startAutoPokemeow() {
 
     const execFish = async () => {
         log('[F] 🎣 Đang câu cá...');
+        await delay(rand(500, 1500));
         await page.locator(inputSelector).click();
+        await delay(rand(200, 500));
         await page.keyboard.press('Control+a');
+        await delay(rand(100, 300));
         await page.keyboard.press('Delete');
-        await page.keyboard.type(FISH_COMMAND, { delay: 60 });
+        await delay(rand(200, 400));
+        await humanType(page, FISH_COMMAND);
+        await delay(rand(200, 500));
         await page.keyboard.press('Enter');
 
         let found = false;
         for (let i = 0; i < 30; i++) {
-            await new Promise(r => setTimeout(r, 500));
+            await delay(rand(400, 700));
             const data = await checkEmbed(page);
 
             if (data && (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha'))) {
@@ -273,7 +300,7 @@ async function startAutoPokemeow() {
 
             if (data && data.author && data.author.toLowerCase().includes('ocean')) {
                 for (let r = 0; r < 10; r++) {
-                    await new Promise(r2 => setTimeout(r2, 500));
+                    await delay(rand(400, 700));
                     const rClicked = await clickRod(page);
                     if (rClicked) {
                         log('[F] 🎣 Cá cắn câu! Đã giựt cần!');
@@ -293,15 +320,20 @@ async function startAutoPokemeow() {
 
     const execSpawn = async () => {
         log('[S] 🌿 Đang săn Pokémon...');
+        await delay(rand(500, 1500));
         await page.locator(inputSelector).click();
+        await delay(rand(200, 500));
         await page.keyboard.press('Control+a');
+        await delay(rand(100, 300));
         await page.keyboard.press('Delete');
-        await page.keyboard.type(SPAWN_COMMAND, { delay: 60 });
+        await delay(rand(200, 400));
+        await humanType(page, SPAWN_COMMAND);
+        await delay(rand(200, 500));
         await page.keyboard.press('Enter');
 
         let foundAnyReply = false;
         for (let i = 0; i < 30; i++) {
-            await new Promise(r => setTimeout(r, 500));
+            await delay(rand(400, 700));
             const data = await checkEmbed(page);
 
             if (data && (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha'))) {
@@ -334,7 +366,7 @@ async function startAutoPokemeow() {
                 log(`[S] ${logStr}`);
 
                 if (state.autoCatch) {
-                    await new Promise(r => setTimeout(r, 3000));
+                    await delay(rand(2000, 5000));
                     let maxBall = 'masterball';
                     const low = firstLine.toLowerCase();
                     if (low.includes('common') || low.includes('uncommon')) maxBall = 'pokeball';
@@ -404,7 +436,7 @@ async function startAutoPokemeow() {
                     const logStr = `🐾 Phát hiện: ${PC(`${data.pokeName} - ${firstLine}`, data.footer)}`;
                     log(`[S] ${logStr}`);
                     if (state.autoCatch) {
-                        await new Promise(r => setTimeout(r, 3000));
+                        await delay(rand(2000, 5000));
                         let maxBall = 'masterball';
                         const low = firstLine.toLowerCase();
                         if (low.includes('common') || low.includes('uncommon')) maxBall = 'pokeball';
@@ -421,33 +453,35 @@ async function startAutoPokemeow() {
                     }
                 }
 
-                await new Promise(r => setTimeout(r, 1000));
+                await delay(rand(800, 1500));
                 continue;
             }
 
             if (state.autoSpawn && !state.isRunning) {
                 const elapsed = now - state.lastSpawn;
-                if (elapsed >= COOLDOWN.spawn + Math.floor(Math.random() * 5000)) {
+                if (elapsed >= COOLDOWN.spawn + rand(1000, 8000)) {
                     state.isRunning = true;
                     await execSpawn();
                     state.lastSpawn = Date.now();
                     state.isRunning = false;
+                    if (Math.random() < 0.15) await delay(rand(3000, 8000));
                     continue;
                 }
             }
 
             if (state.autoFish && !state.isRunning) {
                 const elapsed = now - state.lastFish;
-                if (elapsed >= COOLDOWN.fish + Math.floor(Math.random() * 5000)) {
+                if (elapsed >= COOLDOWN.fish + rand(1000, 8000)) {
                     state.isRunning = true;
                     await execFish();
                     state.lastFish = Date.now();
                     state.isRunning = false;
+                    if (Math.random() < 0.15) await delay(rand(3000, 8000));
                     continue;
                 }
             }
 
-            await new Promise(r => setTimeout(r, 500));
+            await delay(rand(400, 900));
         } catch (err) { console.error('Lỗi:', err.message); }
     }
 }
