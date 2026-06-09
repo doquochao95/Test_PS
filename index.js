@@ -309,7 +309,7 @@ async function startAutoPokemeow() {
             const rarity = await readRarityFromEmbed(data);
             log(`[S] 🐾 Phát hiện: ${colorByRarity(`${data.pokeName} - ${rarity}`, rarity)}`);
             log(`[S] (idle catch)`);
-            await delay(rand(1000, 2000));
+            await delay(rand(500, 1000));
             const used = await tryCatch(page, rarity);
             if (used) {
                 const result = await checkCatchResult(page, '[S]', stats);
