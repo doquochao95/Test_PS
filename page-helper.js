@@ -37,14 +37,17 @@ async function checkEmbed(page) {
     });
 }
 
-async function tryCatch(page, rarity) {
-    const maxBall = getMaxBall(rarity);
-    const hierarchy = ['pokeball', 'greatball', 'ultraball', 'premierball', 'masterball'];
-    const maxIdx = hierarchy.indexOf(maxBall);
-    const allowed = hierarchy.slice(0, maxIdx + 1).reverse();
+async function tryCatch(page, rarity, isFishing) {
+    const hierarchy = ['pokeball', 'greatball', 'ultraball', 'premierball', 'diveball', 'masterball'];
+    const maxIdx = hierarchy.indexOf(getMaxBall(rarity));
+    const allowed = isFishing
+        ? hierarchy.slice(0, hierarchy.indexOf('diveball') + 1).reverse()
+        : hierarchy.slice(0, maxIdx + 1).reverse();
+
     const lastMsg = page.locator('[role="article"]').last();
-    for (const ball of allowed) {
-        for (let retry = 0; retry < 6; retry++) {
+
+    async function findAndClick(balls) {
+        for (const ball of balls) {
             const btn = lastMsg.locator(`button:not([disabled]):has(img[alt*="${ball}" i])`);
             if (await btn.count() > 0) {
                 try {
@@ -53,8 +56,17 @@ async function tryCatch(page, rarity) {
                     return ball;
                 } catch { }
             }
-            await delay(500);
         }
+        return null;
+    }
+
+    const result = await findAndClick(allowed);
+    if (result) return result;
+
+    for (let retry = 0; retry < 4; retry++) {
+        await delay(600);
+        const r = await findAndClick(allowed);
+        if (r) return r;
     }
     return null;
 }

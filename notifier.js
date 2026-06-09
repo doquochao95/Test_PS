@@ -94,24 +94,43 @@ async function sendWebhook(message) {
 async function sendCatchWebhook(pokeName, rarity, success) {
     if (!CONFIG.WEBHOOK_URL) return;
     const gifUrl = getPokemonGifUrl(pokeName);
-    const title = success ? `✅ ${pokeName} caught!` : `💔 ${pokeName} escaped!`;
     const color = success ? getColorByRarity(rarity) : 0xFF0000;
-    const description = rarity?.split('\n')[0] || '';
-    let content = '';
-    if (CONFIG.DISCORD_USER_ID) {
-        content = `<@${CONFIG.DISCORD_USER_ID}>`;
-    }
+    const mention = CONFIG.DISCORD_USER_ID ? `<@${CONFIG.DISCORD_USER_ID}>` : '';
+    const rarityText = (rarity?.split('\n')[0] || '').toLowerCase();
+
+    const successTitle = [
+        `Chúc mừng đã kết duyên cùng **${pokeName}**! 💕`,
+        `Hạnh phúc lứa đôi × **${pokeName}** 💍`,
+        `Ơn giời, **${pokeName}** đã về tay chủ mới! 🎉`,
+        `Vừa chốt đơn thành công **${pokeName}** 📦✅`,
+        `Tình yêu sét đánh 💘 **${pokeName}**`,
+        `**${pokeName}** đã xiêu lòng! 🥰`,
+    ];
+    const failTitle = [
+        `Đã tìm được tình yêu **${pokeName}**, nhưng **${pokeName}** đã bỏ đi... 💔`,
+        `Định mệnh chưa se duyên với **${pokeName}** 😭`,
+        `**${pokeName}** đã lướt qua như một cơn gió... 💨`,
+        `Tình yêu chớm nở × **${pokeName}**... nhưng không thể đến được với nhau 💔`,
+        `Vừa bị **${pokeName}** đá! 😢`,
+        `**${pokeName}** đã từ chối lời tỏ tình... 👋`,
+    ];
+
+    const titles = success ? successTitle : failTitle;
+    const embedTitle = titles[Math.floor(Math.random() * titles.length)];
+    const now = new Date();
+
     try {
         await fetch(CONFIG.WEBHOOK_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                content,
+                content: mention || undefined,
                 embeds: [{
-                    title,
-                    description,
+                    title: embedTitle,
+                    description: `Độ hiếm: **${rarityText || 'unknown'}**`,
                     color,
                     thumbnail: { url: gifUrl },
+                    footer: { text: `🕐 ${now.toLocaleTimeString('vi-VN')} • ${now.toLocaleDateString('vi-VN')}` },
                 }],
             }),
         });
