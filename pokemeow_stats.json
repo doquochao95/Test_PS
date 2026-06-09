@@ -1,9 +1,9 @@
 {
-  "totalSpawn": 14,
+  "totalSpawn": 101,
   "totalFish": 0,
-  "totalCatchAttempts": 14,
-  "successCatch": 10,
-  "failedCatch": 4,
+  "totalCatchAttempts": 94,
+  "successCatch": 76,
+  "failedCatch": 18,
   "byRarity": {
     "rarity: uncommon (30% encounter rate)\nuncommon streak: 2\n\npokemon roll: 27\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 80  •  greatballs: 56\nultraballs: 29  •  masterballs: 0\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 412 pokecoins!": 1,
     "rarity: uncommon (30% encounter rate)\nuncommon streak: 3\n\npokemon roll: 42\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 79  •  greatballs: 56\nultraballs: 29  •  masterballs: 0\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 380 pokecoins!": 1,
@@ -18,7 +18,87 @@
     "rarity: legendary (less than 1% encounter rate)\nlegendary streak: 1\nxerneas has been added to your pokedex.\n\npokemon roll: 54\nyour catch rate: 60\n\n═════ balls left ═════\npokeballs: 73  •  greatballs: 54\nultraballs: 29  •  masterballs: 0\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 20,482 pokecoins!": 1,
     "rarity: common (40% encounter rate)\ncommon streak: 2\n\npokemon roll: 9\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 72  •  greatballs: 54\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 226 pokecoins!": 1,
     "rarity: rare (27% encounter rate)\nrare streak: 1\n\npokemon roll: 51\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 72  •  greatballs: 53\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 660 pokecoins!": 1,
-    "rarity: rare (27% encounter rate)\nyour rare streak of 1 has been reset!\n\npokemon roll: 56\nyour catch rate: 45\n\n═════ balls left ═════\npokeballs: 72  •  greatballs: 52\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1": 1
+    "rarity: rare (27% encounter rate)\nyour rare streak of 1 has been reset!\n\npokemon roll: 56\nyour catch rate: 45\n\n═════ balls left ═════\npokeballs: 72  •  greatballs: 52\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: common (40% encounter rate)\nyour common streak of 2 has been reset!\n\npokemon roll: 99\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 71  •  greatballs: 52\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: rare (27% encounter rate)\nrare streak: 1\n\npokemon roll: 21\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 71  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 765 pokecoins!": 1,
+    "rarity: common (40% encounter rate)\ncommon streak: 1\n\npokemon roll: 12\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 70  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 287 pokecoins!": 1,
+    "rarity: common (40% encounter rate)\ncommon streak: 2\n\npokemon roll: 51\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 69  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 290 pokecoins!": 1,
+    "rarity: uncommon (30% encounter rate)\nuncommon streak: 6\n\npokemon roll: 62\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 68  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 475 pokecoins!": 1,
+    "rarity: uncommon (30% encounter rate)\nuncommon streak: 7\ntirtouga has been added to your pokedex.\n\npokemon roll: 54\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 67  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 411 pokecoins!": 1,
+    "rarity: uncommon (30% encounter rate)\nuncommon streak: 8\n\npokemon roll: 30\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 66  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 501 pokecoins!": 1,
+    "rarity: uncommon (30% encounter rate)\nuncommon streak: 9\n\npokemon roll: 55\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 65  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 486 pokecoins!": 1,
+    "rarity: super rare (2% encounter rate)\n\npokemon roll: 74\nyour catch rate: 60\n\n═════ balls left ═════\npokeballs: 65  •  greatballs: 51\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: rare (27% encounter rate)\nrare streak: 2\n\npokemon roll: 64\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 65  •  greatballs: 50\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 607 pokecoins!": 1,
+    "rarity: common (40% encounter rate)\ncommon streak: 3\n\npokemon roll: 52\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 64  •  greatballs: 50\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 175 pokecoins!": 1,
+    "rarity: rare (27% encounter rate)\nrare streak: 3\n\npokemon roll: 57\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 64  •  greatballs: 49\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 563 pokecoins!": 1,
+    "rarity: common (40% encounter rate)\ncommon streak: 4\n\npokemon roll: 84\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 63  •  greatballs: 49\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 236 pokecoins!": 1,
+    "rarity: rare (27% encounter rate)\nrare streak: 4\n\npokemon roll: 63\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 63  •  greatballs: 48\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 714 pokecoins!": 1,
+    "rarity: common (40% encounter rate)\ncommon streak: 5\n\npokemon roll: 81\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 62  •  greatballs: 48\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 239 pokecoins!": 1,
+    "rarity: common (40% encounter rate)\ncommon streak: 6\n\npokemon roll: 14\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 61  •  greatballs: 48\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 292 pokecoins!": 1,
+    "rarity: uncommon (30% encounter rate)\nuncommon streak: 10\n\npokemon roll: 26\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 60  •  greatballs: 48\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 393 pokecoins!": 1,
+    "rarity: uncommon (30% encounter rate)\nyour uncommon streak of 10 has been reset!\n\npokemon roll: 81\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 59  •  greatballs: 48\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: rare (27% encounter rate)\nyour rare streak of 4 has been reset!\n\npokemon roll: 70\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 59  •  greatballs: 47\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: super rare (2% encounter rate)\n\npokemon roll: 92\nyour catch rate: 60\n\n═════ balls left ═════\npokeballs: 59  •  greatballs: 47\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: uncommon (30% encounter rate)\nuncommon streak: 1\n\npokemon roll: 20\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 58  •  greatballs: 47\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 470 pokecoins!": 1,
+    "rarity: uncommon (30% encounter rate)\nuncommon streak: 2\n\npokemon roll: 38\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 57  •  greatballs: 47\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 396 pokecoins!": 1,
+    "rarity: common (40% encounter rate)\ncommon streak: 7\n\npokemon roll: 58\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 56  •  greatballs: 47\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 246 pokecoins!": 1,
+    "rarity: common (40% encounter rate)\ncommon streak: 8\n\npokemon roll: 85\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 55  •  greatballs: 47\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 190 pokecoins!": 1,
+    "rarity: uncommon (30% encounter rate)\nyour uncommon streak of 2 has been reset!\n\npokemon roll: 81\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 54  •  greatballs: 47\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: rare (27% encounter rate)\nrare streak: 1\n\npokemon roll: 59\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 54  •  greatballs: 46\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 588 pokecoins!": 1,
+    "rarity: uncommon (30% encounter rate)\nuncommon streak: 1\n\npokemon roll: 27\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 53  •  greatballs: 46\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 438 pokecoins!": 1,
+    "rarity: uncommon (30% encounter rate)\nuncommon streak: 2\n\npokemon roll: 73\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 52  •  greatballs: 46\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 276 pokecoins!": 1,
+    "rarity: common (40% encounter rate)\nyour common streak of 8 has been reset!\n\npokemon roll: 96\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 51  •  greatballs: 46\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: uncommon (30% encounter rate)\nuncommon streak: 3\n\npokemon roll: 19\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 50  •  greatballs: 46\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 437 pokecoins!": 1,
+    "rarity: rare (27% encounter rate)\nrare streak: 2\n\npokemon roll: 22\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 50  •  greatballs: 45\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 711 pokecoins!": 1,
+    "rarity: uncommon (30% encounter rate)\nuncommon streak: 4\n\npokemon roll: 8\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 49  •  greatballs: 45\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 374 pokecoins!": 1,
+    "rarity: rare (27% encounter rate)\nyour rare streak of 2 has been reset!\n\npokemon roll: 86\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 149  •  greatballs: 44\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: common (40% encounter rate)\ncommon streak: 1\n\npokemon roll: 45\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 148  •  greatballs: 44\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 298 pokecoins!": 1,
+    "rarity: uncommon (30% encounter rate)\nuncommon streak: 5\n\npokemon roll: 62\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 147  •  greatballs: 44\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 271 pokecoins!": 1,
+    "rarity: uncommon (30% encounter rate)\nuncommon streak: 6\n\npokemon roll: 18\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 149  •  greatballs: 46\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 363 pokecoins!": 1,
+    "rarity: uncommon (30% encounter rate)\nuncommon streak: 7\n\npokemon roll: 20\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 148  •  greatballs: 46\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 255 pokecoins!": 1,
+    "rarity: rare (27% encounter rate)\nrare streak: 1\n\npokemon roll: 13\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 148  •  greatballs: 45\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 799 pokecoins!": 1,
+    "rarity: rare (27% encounter rate)\nrare streak: 2\n\npokemon roll: 63\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 148  •  greatballs: 44\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 557 pokecoins!": 1,
+    "rarity: rare (27% encounter rate)\nyour rare streak of 2 has been reset!\n\npokemon roll: 71\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 148  •  greatballs: 43\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: common (40% encounter rate)\ncommon streak: 2\n\npokemon roll: 14\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 147  •  greatballs: 43\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 256 pokecoins!": 1,
+    "rarity: common (40% encounter rate)\ncommon streak: 3\n\npokemon roll: 0\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 178  •  greatballs: 52\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 165 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 8\n\npokemon roll: 32\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 177  •  greatballs: 52\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 330 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 9\n\npokemon roll: 28\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 176  •  greatballs: 52\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 494 pokecoins!": 1,
+    "rarity: rare (35% encounter rate)\nrare streak: 1\n\npokemon roll: 21\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 176  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 860 pokecoins!": 1,
+    "rarity: rare (35% encounter rate)\nrare streak: 2\n\npokemon roll: 63\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 176  •  greatballs: 50\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 609 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nyour uncommon streak of 9 has been reset!\n\npokemon roll: 84\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 175  •  greatballs: 50\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: common (12% encounter rate)\ncommon streak: 4\n\npokemon roll: 11\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 174  •  greatballs: 50\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 285 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 1\n\npokemon roll: 21\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 173  •  greatballs: 50\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 320 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 2\n\npokemon roll: 8\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 172  •  greatballs: 50\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 442 pokecoins!": 1,
+    "rarity: rare (35% encounter rate)\nrare streak: 3\n\npokemon roll: 36\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 172  •  greatballs: 49\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 451 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 3\n\npokemon roll: 35\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 171  •  greatballs: 49\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 439 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nyour uncommon streak of 3 has been reset!\n\npokemon roll: 80\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 170  •  greatballs: 49\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: common (12% encounter rate)\ncommon streak: 5\n\npokemon roll: 12\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 169  •  greatballs: 49\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 298 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\n\npokemon roll: 92\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 168  •  greatballs: 49\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 1\n\npokemon roll: 10\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 167  •  greatballs: 49\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 303 pokecoins!": 1,
+    "rarity: rare (35% encounter rate)\nrare streak: 4\n\npokemon roll: 15\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 167  •  greatballs: 48\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 522 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 2\n\npokemon roll: 4\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 166  •  greatballs: 48\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 412 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 3\n\npokemon roll: 53\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 165  •  greatballs: 48\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 471 pokecoins!": 1,
+    "rarity: rare (35% encounter rate)\nrare streak: 5\n\npokemon roll: 2\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 165  •  greatballs: 47\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 745 pokecoins!": 1,
+    "rarity: rare (35% encounter rate)\nrare streak: 6\n\npokemon roll: 16\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 165  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 772 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 4\n\npokemon roll: 69\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 164  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 487 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 5\n\npokemon roll: 14\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 163  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 494 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 6\n\npokemon roll: 13\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 162  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 304 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 7\n\npokemon roll: 53\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 161  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 341 pokecoins!": 1,
+    "rarity: common (12% encounter rate)\ncommon streak: 6\n\npokemon roll: 54\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 160  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 138 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 8\n\npokemon roll: 27\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 159  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 407 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 9\n\npokemon roll: 14\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 158  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 464 pokecoins!": 1,
+    "rarity: super rare (4% encounter rate)\nsuper rare streak: 1\n\npokemon roll: 59\nyour catch rate: 60\n\n═════ balls left ═════\npokeballs: 158  •  greatballs: 46\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 2,237 pokecoins!": 1,
+    "rarity: uncommon (48% encounter rate)\nuncommon streak: 10\n\npokemon roll: 29\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 157  •  greatballs: 46\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 368 pokecoins!": 1,
+    "rarity: common (40% encounter rate)\ncommon streak: 7\n\npokemon roll: 73\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 156  •  greatballs: 46\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 244 pokecoins!": 1,
+    "rarity: rare (27% encounter rate)\nrare streak: 7\n\npokemon roll: 0\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 156  •  greatballs: 45\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 837 pokecoins!": 1,
+    "rarity: common (40% encounter rate)\nyour common streak of 7 has been reset!\n\npokemon roll: 98\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 155  •  greatballs: 45\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: rare (27% encounter rate)\nrare streak: 8\n\npokemon roll: 15\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 155  •  greatballs: 44\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 849 pokecoins!": 1,
+    "rarity: uncommon (50% encounter rate)\nuncommon streak: 11\n\npokemon roll: 2\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 154  •  greatballs: 44\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 306 pokecoins!": 1,
+    "rarity: uncommon (50% encounter rate)\nuncommon streak: 12\n\npokemon roll: 52\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 153  •  greatballs: 44\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 330 pokecoins!": 1,
+    "rarity: rare (31% encounter rate)\nyour rare streak of 8 has been reset!\n\npokemon roll: 69\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 153  •  greatballs: 43\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1": 1,
+    "rarity: uncommon (50% encounter rate)\nuncommon streak: 13\n\npokemon roll: 29\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 152  •  greatballs: 43\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 414 pokecoins!": 1,
+    "rarity: uncommon (50% encounter rate)\nuncommon streak: 14\n\npokemon roll: 29\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 151  •  greatballs: 43\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 316 pokecoins!": 1,
+    "rarity: uncommon (50% encounter rate)\nuncommon streak: 15\n\npokemon roll: 13\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 150  •  greatballs: 43\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 466 pokecoins!": 1
   },
   "legendaryCount": 1,
   "sessionCount": 0,
@@ -107,6 +187,486 @@
       "rarity": "rarity: rare (27% encounter rate)\nyour rare streak of 1 has been reset!\n\npokemon roll: 56\nyour catch rate: 45\n\n═════ balls left ═════\npokeballs: 72  •  greatballs: 52\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1",
       "success": false,
       "time": 1780965581646
+    },
+    {
+      "pokeName": "Ledyba",
+      "rarity": "rarity: common (40% encounter rate)\nyour common streak of 2 has been reset!\n\npokemon roll: 99\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 71  •  greatballs: 52\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1",
+      "success": false,
+      "time": 1780965964014
+    },
+    {
+      "pokeName": "Hakamo-o",
+      "rarity": "rarity: rare (27% encounter rate)\nrare streak: 1\n\npokemon roll: 21\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 71  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 765 pokecoins!",
+      "success": true,
+      "time": 1780965982265
+    },
+    {
+      "pokeName": "Surskit",
+      "rarity": "rarity: common (40% encounter rate)\ncommon streak: 1\n\npokemon roll: 12\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 70  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 287 pokecoins!",
+      "success": true,
+      "time": 1780966006732
+    },
+    {
+      "pokeName": "Teddiursa",
+      "rarity": "rarity: common (40% encounter rate)\ncommon streak: 2\n\npokemon roll: 51\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 69  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 290 pokecoins!",
+      "success": true,
+      "time": 1780966032171
+    },
+    {
+      "pokeName": "Gible",
+      "rarity": "rarity: uncommon (30% encounter rate)\nuncommon streak: 6\n\npokemon roll: 62\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 68  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 475 pokecoins!",
+      "success": true,
+      "time": 1780966052688
+    },
+    {
+      "pokeName": "Tirtouga",
+      "rarity": "rarity: uncommon (30% encounter rate)\nuncommon streak: 7\ntirtouga has been added to your pokedex.\n\npokemon roll: 54\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 67  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 411 pokecoins!",
+      "success": true,
+      "time": 1780966069598
+    },
+    {
+      "pokeName": "Illumise",
+      "rarity": "rarity: uncommon (30% encounter rate)\nuncommon streak: 8\n\npokemon roll: 30\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 66  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 501 pokecoins!",
+      "success": true,
+      "time": 1780966086950
+    },
+    {
+      "pokeName": "Goomy",
+      "rarity": "rarity: uncommon (30% encounter rate)\nuncommon streak: 9\n\npokemon roll: 55\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 65  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 486 pokecoins!",
+      "success": true,
+      "time": 1780966107358
+    },
+    {
+      "pokeName": "Alakazam",
+      "rarity": "rarity: super rare (2% encounter rate)\n\npokemon roll: 74\nyour catch rate: 60\n\n═════ balls left ═════\npokeballs: 65  •  greatballs: 51\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1",
+      "success": false,
+      "time": 1780966145828
+    },
+    {
+      "pokeName": "Cryogonal",
+      "rarity": "rarity: rare (27% encounter rate)\nrare streak: 2\n\npokemon roll: 64\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 65  •  greatballs: 50\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 607 pokecoins!",
+      "success": true,
+      "time": 1780966164139
+    },
+    {
+      "pokeName": "Spearow",
+      "rarity": "rarity: common (40% encounter rate)\ncommon streak: 3\n\npokemon roll: 52\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 64  •  greatballs: 50\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 175 pokecoins!",
+      "success": true,
+      "time": 1780966184011
+    },
+    {
+      "pokeName": "Vivillon",
+      "rarity": "rarity: rare (27% encounter rate)\nrare streak: 3\n\npokemon roll: 57\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 64  •  greatballs: 49\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 563 pokecoins!",
+      "success": true,
+      "time": 1780966204038
+    },
+    {
+      "pokeName": "Corphish",
+      "rarity": "rarity: common (40% encounter rate)\ncommon streak: 4\n\npokemon roll: 84\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 63  •  greatballs: 49\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 236 pokecoins!",
+      "success": true,
+      "time": 1780966232786
+    },
+    {
+      "pokeName": "Skarmory",
+      "rarity": "rarity: rare (27% encounter rate)\nrare streak: 4\n\npokemon roll: 63\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 63  •  greatballs: 48\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 714 pokecoins!",
+      "success": true,
+      "time": 1780966247999
+    },
+    {
+      "pokeName": "Psyduck",
+      "rarity": "rarity: common (40% encounter rate)\ncommon streak: 5\n\npokemon roll: 81\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 62  •  greatballs: 48\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 239 pokecoins!",
+      "success": true,
+      "time": 1780966268700
+    },
+    {
+      "pokeName": "Sandshrew",
+      "rarity": "rarity: common (40% encounter rate)\ncommon streak: 6\n\npokemon roll: 14\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 61  •  greatballs: 48\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 292 pokecoins!",
+      "success": true,
+      "time": 1780966299933
+    },
+    {
+      "pokeName": "Girafarig",
+      "rarity": "rarity: uncommon (30% encounter rate)\nuncommon streak: 10\n\npokemon roll: 26\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 60  •  greatballs: 48\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 393 pokecoins!",
+      "success": true,
+      "time": 1780966356775
+    },
+    {
+      "pokeName": "Seadra",
+      "rarity": "rarity: uncommon (30% encounter rate)\nyour uncommon streak of 10 has been reset!\n\npokemon roll: 81\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 59  •  greatballs: 48\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1",
+      "success": false,
+      "time": 1780966379833
+    },
+    {
+      "pokeName": "Clawitzer",
+      "rarity": "rarity: rare (27% encounter rate)\nyour rare streak of 4 has been reset!\n\npokemon roll: 70\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 59  •  greatballs: 47\nultraballs: 33  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1",
+      "success": false,
+      "time": 1780966406374
+    },
+    {
+      "pokeName": "Spiritomb",
+      "rarity": "rarity: super rare (2% encounter rate)\n\npokemon roll: 92\nyour catch rate: 60\n\n═════ balls left ═════\npokeballs: 59  •  greatballs: 47\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1",
+      "success": false,
+      "time": 1780966426767
+    },
+    {
+      "pokeName": "Delibird",
+      "rarity": "rarity: uncommon (30% encounter rate)\nuncommon streak: 1\n\npokemon roll: 20\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 58  •  greatballs: 47\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 470 pokecoins!",
+      "success": true,
+      "time": 1780966448470
+    },
+    {
+      "pokeName": "Golduck",
+      "rarity": "rarity: uncommon (30% encounter rate)\nuncommon streak: 2\n\npokemon roll: 38\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 57  •  greatballs: 47\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 396 pokecoins!",
+      "success": true,
+      "time": 1780966469168
+    },
+    {
+      "pokeName": "Woobat",
+      "rarity": "rarity: common (40% encounter rate)\ncommon streak: 7\n\npokemon roll: 58\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 56  •  greatballs: 47\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 246 pokecoins!",
+      "success": true,
+      "time": 1780966487952
+    },
+    {
+      "pokeName": "Houndour",
+      "rarity": "rarity: common (40% encounter rate)\ncommon streak: 8\n\npokemon roll: 85\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 55  •  greatballs: 47\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 190 pokecoins!",
+      "success": true,
+      "time": 1780966504812
+    },
+    {
+      "pokeName": "Delibird",
+      "rarity": "rarity: uncommon (30% encounter rate)\nyour uncommon streak of 2 has been reset!\n\npokemon roll: 81\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 54  •  greatballs: 47\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1",
+      "success": false,
+      "time": 1780966524686
+    },
+    {
+      "pokeName": "Azumarill",
+      "rarity": "rarity: rare (27% encounter rate)\nrare streak: 1\n\npokemon roll: 59\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 54  •  greatballs: 46\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 588 pokecoins!",
+      "success": true,
+      "time": 1780966549736
+    },
+    {
+      "pokeName": "Shellos",
+      "rarity": "rarity: uncommon (30% encounter rate)\nuncommon streak: 1\n\npokemon roll: 27\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 53  •  greatballs: 46\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 438 pokecoins!",
+      "success": true,
+      "time": 1780966577634
+    },
+    {
+      "pokeName": "Lairon",
+      "rarity": "rarity: uncommon (30% encounter rate)\nuncommon streak: 2\n\npokemon roll: 73\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 52  •  greatballs: 46\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 276 pokecoins!",
+      "success": true,
+      "time": 1780966602325
+    },
+    {
+      "pokeName": "Rattata",
+      "rarity": "rarity: common (40% encounter rate)\nyour common streak of 8 has been reset!\n\npokemon roll: 96\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 51  •  greatballs: 46\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1",
+      "success": false,
+      "time": 1780966628035
+    },
+    {
+      "pokeName": "Dratini",
+      "rarity": "rarity: uncommon (30% encounter rate)\nuncommon streak: 3\n\npokemon roll: 19\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 50  •  greatballs: 46\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 437 pokecoins!",
+      "success": true,
+      "time": 1780967192217
+    },
+    {
+      "pokeName": "Sudowoodo",
+      "rarity": "rarity: rare (27% encounter rate)\nrare streak: 2\n\npokemon roll: 22\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 50  •  greatballs: 45\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 711 pokecoins!",
+      "success": true,
+      "time": 1780967218916
+    },
+    {
+      "pokeName": "Bruxish",
+      "rarity": "rarity: uncommon (30% encounter rate)\nuncommon streak: 4\n\npokemon roll: 8\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 49  •  greatballs: 45\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 374 pokecoins!",
+      "success": true,
+      "time": 1780967238219
+    },
+    {
+      "pokeName": "Smeargle",
+      "rarity": "rarity: rare (27% encounter rate)\nyour rare streak of 2 has been reset!\n\npokemon roll: 86\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 149  •  greatballs: 44\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1",
+      "success": false,
+      "time": 1780967259259
+    },
+    {
+      "pokeName": "Drowzee",
+      "rarity": "rarity: common (40% encounter rate)\ncommon streak: 1\n\npokemon roll: 45\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 148  •  greatballs: 44\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 298 pokecoins!",
+      "success": true,
+      "time": 1780967278291
+    },
+    {
+      "pokeName": "Stufful",
+      "rarity": "rarity: uncommon (30% encounter rate)\nuncommon streak: 5\n\npokemon roll: 62\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 147  •  greatballs: 44\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 271 pokecoins!",
+      "success": true,
+      "time": 1780967294092
+    },
+    {
+      "pokeName": "Gible",
+      "rarity": "rarity: uncommon (30% encounter rate)\nuncommon streak: 6\n\npokemon roll: 18\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 149  •  greatballs: 46\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 363 pokecoins!",
+      "success": true,
+      "time": 1780967580092
+    },
+    {
+      "pokeName": "Dugtrio",
+      "rarity": "rarity: uncommon (30% encounter rate)\nuncommon streak: 7\n\npokemon roll: 20\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 148  •  greatballs: 46\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 255 pokecoins!",
+      "success": true,
+      "time": 1780967606391
+    },
+    {
+      "pokeName": "Piloswine",
+      "rarity": "rarity: rare (27% encounter rate)\nrare streak: 1\n\npokemon roll: 13\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 148  •  greatballs: 45\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 799 pokecoins!",
+      "success": true,
+      "time": 1780967632770
+    },
+    {
+      "pokeName": "Sigilyph",
+      "rarity": "rarity: rare (27% encounter rate)\nrare streak: 2\n\npokemon roll: 63\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 148  •  greatballs: 44\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 557 pokecoins!",
+      "success": true,
+      "time": 1780967651455
+    },
+    {
+      "pokeName": "Tentacruel",
+      "rarity": "rarity: rare (27% encounter rate)\nyour rare streak of 2 has been reset!\n\npokemon roll: 71\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 148  •  greatballs: 43\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1",
+      "success": false,
+      "time": 1780967671862
+    },
+    {
+      "pokeName": "Fletchling",
+      "rarity": "rarity: common (40% encounter rate)\ncommon streak: 2\n\npokemon roll: 14\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 147  •  greatballs: 43\nultraballs: 32  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 256 pokecoins!",
+      "success": true,
+      "time": 1780967687073
+    },
+    {
+      "pokeName": "Hoppip",
+      "rarity": "rarity: common (40% encounter rate)\ncommon streak: 3\n\npokemon roll: 0\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 178  •  greatballs: 52\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 165 pokecoins!",
+      "success": true,
+      "time": 1780967708291
+    },
+    {
+      "pokeName": "Sandslash",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 8\n\npokemon roll: 32\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 177  •  greatballs: 52\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 330 pokecoins!",
+      "success": true,
+      "time": 1780967749220
+    },
+    {
+      "pokeName": "Nidorino",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 9\n\npokemon roll: 28\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 176  •  greatballs: 52\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 494 pokecoins!",
+      "success": true,
+      "time": 1780967779582
+    },
+    {
+      "pokeName": "Abomasnow",
+      "rarity": "rarity: rare (35% encounter rate)\nrare streak: 1\n\npokemon roll: 21\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 176  •  greatballs: 51\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 860 pokecoins!",
+      "success": true,
+      "time": 1780967802112
+    },
+    {
+      "pokeName": "Medicham",
+      "rarity": "rarity: rare (35% encounter rate)\nrare streak: 2\n\npokemon roll: 63\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 176  •  greatballs: 50\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 609 pokecoins!",
+      "success": true,
+      "time": 1780967832366
+    },
+    {
+      "pokeName": "Dewpider",
+      "rarity": "rarity: uncommon (48% encounter rate)\nyour uncommon streak of 9 has been reset!\n\npokemon roll: 84\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 175  •  greatballs: 50\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1",
+      "success": false,
+      "time": 1780968037592
+    },
+    {
+      "pokeName": "Bunnelby",
+      "rarity": "rarity: common (12% encounter rate)\ncommon streak: 4\n\npokemon roll: 11\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 174  •  greatballs: 50\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 285 pokecoins!",
+      "success": true,
+      "time": 1780968054243
+    },
+    {
+      "pokeName": "Nuzleaf",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 1\n\npokemon roll: 21\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 173  •  greatballs: 50\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 320 pokecoins!",
+      "success": true,
+      "time": 1780968072152
+    },
+    {
+      "pokeName": "Blitzle",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 2\n\npokemon roll: 8\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 172  •  greatballs: 50\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 442 pokecoins!",
+      "success": true,
+      "time": 1780968097759
+    },
+    {
+      "pokeName": "Doublade",
+      "rarity": "rarity: rare (35% encounter rate)\nrare streak: 3\n\npokemon roll: 36\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 172  •  greatballs: 49\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 451 pokecoins!",
+      "success": true,
+      "time": 1780968212442
+    },
+    {
+      "pokeName": "Cranidos",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 3\n\npokemon roll: 35\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 171  •  greatballs: 49\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 439 pokecoins!",
+      "success": true,
+      "time": 1780968236703
+    },
+    {
+      "pokeName": "Sandygast",
+      "rarity": "rarity: uncommon (48% encounter rate)\nyour uncommon streak of 3 has been reset!\n\npokemon roll: 80\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 170  •  greatballs: 49\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1",
+      "success": false,
+      "time": 1780968258542
+    },
+    {
+      "pokeName": "Numel",
+      "rarity": "rarity: common (12% encounter rate)\ncommon streak: 5\n\npokemon roll: 12\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 169  •  greatballs: 49\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 298 pokecoins!",
+      "success": true,
+      "time": 1780968278975
+    },
+    {
+      "pokeName": "Lairon",
+      "rarity": "rarity: uncommon (48% encounter rate)\n\npokemon roll: 92\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 168  •  greatballs: 49\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1",
+      "success": false,
+      "time": 1780968299296
+    },
+    {
+      "pokeName": "Machoke",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 1\n\npokemon roll: 10\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 167  •  greatballs: 49\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 303 pokecoins!",
+      "success": true,
+      "time": 1780968317837
+    },
+    {
+      "pokeName": "Golem",
+      "rarity": "rarity: rare (35% encounter rate)\nrare streak: 4\n\npokemon roll: 15\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 167  •  greatballs: 48\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 522 pokecoins!",
+      "success": true,
+      "time": 1780968336329
+    },
+    {
+      "pokeName": "Machoke",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 2\n\npokemon roll: 4\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 166  •  greatballs: 48\nultraballs: 34  •  masterballs: 1\npremierballs: 1  •  duskballs: 6\nmoonballs: 1\n\nyou earned 412 pokecoins!",
+      "success": true,
+      "time": 1780968360867
+    },
+    {
+      "pokeName": "Unown",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 3\n\npokemon roll: 53\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 165  •  greatballs: 48\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 471 pokecoins!",
+      "success": true,
+      "time": 1780968387381
+    },
+    {
+      "pokeName": "Hypno",
+      "rarity": "rarity: rare (35% encounter rate)\nrare streak: 5\n\npokemon roll: 2\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 165  •  greatballs: 47\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 745 pokecoins!",
+      "success": true,
+      "time": 1780968402462
+    },
+    {
+      "pokeName": "Donphan",
+      "rarity": "rarity: rare (35% encounter rate)\nrare streak: 6\n\npokemon roll: 16\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 165  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 772 pokecoins!",
+      "success": true,
+      "time": 1780968426194
+    },
+    {
+      "pokeName": "Swellow",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 4\n\npokemon roll: 69\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 164  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 487 pokecoins!",
+      "success": true,
+      "time": 1780968447986
+    },
+    {
+      "pokeName": "Poliwhirl",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 5\n\npokemon roll: 14\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 163  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 494 pokecoins!",
+      "success": true,
+      "time": 1780968486219
+    },
+    {
+      "pokeName": "Shelmet",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 6\n\npokemon roll: 13\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 162  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 304 pokecoins!",
+      "success": true,
+      "time": 1780968513081
+    },
+    {
+      "pokeName": "Komala",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 7\n\npokemon roll: 53\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 161  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 341 pokecoins!",
+      "success": true,
+      "time": 1780968540652
+    },
+    {
+      "pokeName": "Cacnea",
+      "rarity": "rarity: common (12% encounter rate)\ncommon streak: 6\n\npokemon roll: 54\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 160  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 138 pokecoins!",
+      "success": true,
+      "time": 1780968561550
+    },
+    {
+      "pokeName": "Pikachu",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 8\n\npokemon roll: 27\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 159  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 407 pokecoins!",
+      "success": true,
+      "time": 1780968583319
+    },
+    {
+      "pokeName": "Volbeat",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 9\n\npokemon roll: 14\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 158  •  greatballs: 46\nultraballs: 34  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 464 pokecoins!",
+      "success": true,
+      "time": 1780968609002
+    },
+    {
+      "pokeName": "Hawlucha",
+      "rarity": "rarity: super rare (4% encounter rate)\nsuper rare streak: 1\n\npokemon roll: 59\nyour catch rate: 60\n\n═════ balls left ═════\npokeballs: 158  •  greatballs: 46\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 2,237 pokecoins!",
+      "success": true,
+      "time": 1780968638936
+    },
+    {
+      "pokeName": "Munna",
+      "rarity": "rarity: uncommon (48% encounter rate)\nuncommon streak: 10\n\npokemon roll: 29\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 157  •  greatballs: 46\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 368 pokecoins!",
+      "success": true,
+      "time": 1780969241210
+    },
+    {
+      "pokeName": "Barboach",
+      "rarity": "rarity: common (40% encounter rate)\ncommon streak: 7\n\npokemon roll: 73\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 156  •  greatballs: 46\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 244 pokecoins!",
+      "success": true,
+      "time": 1780969279755
+    },
+    {
+      "pokeName": "Dodrio",
+      "rarity": "rarity: rare (27% encounter rate)\nrare streak: 7\n\npokemon roll: 0\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 156  •  greatballs: 45\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 837 pokecoins!",
+      "success": true,
+      "time": 1780969298112
+    },
+    {
+      "pokeName": "Mareep",
+      "rarity": "rarity: common (40% encounter rate)\nyour common streak of 7 has been reset!\n\npokemon roll: 98\nyour catch rate: 85\n\n═════ balls left ═════\npokeballs: 155  •  greatballs: 45\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1",
+      "success": false,
+      "time": 1780969326244
+    },
+    {
+      "pokeName": "Carnivine",
+      "rarity": "rarity: rare (27% encounter rate)\nrare streak: 8\n\npokemon roll: 15\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 155  •  greatballs: 44\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 849 pokecoins!",
+      "success": true,
+      "time": 1780969346107
+    },
+    {
+      "pokeName": "Furret",
+      "rarity": "rarity: uncommon (50% encounter rate)\nuncommon streak: 11\n\npokemon roll: 2\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 154  •  greatballs: 44\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 306 pokecoins!",
+      "success": true,
+      "time": 1780969372156
+    },
+    {
+      "pokeName": "Pelipper",
+      "rarity": "rarity: uncommon (50% encounter rate)\nuncommon streak: 12\n\npokemon roll: 52\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 153  •  greatballs: 44\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 330 pokecoins!",
+      "success": true,
+      "time": 1780969396416
+    },
+    {
+      "pokeName": "Druddigon",
+      "rarity": "rarity: rare (31% encounter rate)\nyour rare streak of 8 has been reset!\n\npokemon roll: 69\nyour catch rate: 67\n\n═════ balls left ═════\npokeballs: 153  •  greatballs: 43\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1",
+      "success": false,
+      "time": 1780969422520
+    },
+    {
+      "pokeName": "Honedge",
+      "rarity": "rarity: uncommon (50% encounter rate)\nuncommon streak: 13\n\npokemon roll: 29\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 152  •  greatballs: 43\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 414 pokecoins!",
+      "success": true,
+      "time": 1780969453079
+    },
+    {
+      "pokeName": "Amaura",
+      "rarity": "rarity: uncommon (50% encounter rate)\nuncommon streak: 14\n\npokemon roll: 29\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 151  •  greatballs: 43\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 316 pokecoins!",
+      "success": true,
+      "time": 1780969470497
+    },
+    {
+      "pokeName": "Arbok",
+      "rarity": "rarity: uncommon (50% encounter rate)\nuncommon streak: 15\n\npokemon roll: 13\nyour catch rate: 75\n\n═════ balls left ═════\npokeballs: 150  •  greatballs: 43\nultraballs: 33  •  masterballs: 1\npremierballs: 2  •  duskballs: 6\nmoonballs: 1\n\nyou earned 466 pokecoins!",
+      "success": true,
+      "time": 1780969493738
     }
   ]
 }

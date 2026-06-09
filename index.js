@@ -6,7 +6,7 @@ const { log, rand, delay, humanType, randomScroll, naturalPause } = require('./h
 const {
     checkEmbed, tryCatch, clickRod, checkCatchResult,
     checkForCaptcha, checkForBan, readRarityFromEmbed,
-    hasTextInMessages,
+    getLastMessages, waitForFishPokemon,
 } = require('./page-helper');
 const { showCaptchaAlert, sendWebhook } = require('./notifier');
 
@@ -185,28 +185,17 @@ async function startAutoPokemeow() {
             const rodClicked = await clickRod(page);
             if (rodClicked) {
                 log('[F] 🎣 Cá cắn câu! Đã giựt cần!');
-                for (let j = 0; j < 30; j++) {
-                    if (messageChanged.flag) messageChanged.flag = false;
-                    await delay(rand(400, 700));
-                    const poke = await checkEmbed(page);
-                    if (!poke || !poke.author) continue;
-                    if (poke.full.toLowerCase().includes('got away')) {
-                        log('[F] 😞 Pokémon đã thoát!');
-                        found = true;
-                        break;
-                    }
-                    if (poke.footer && poke.footer.includes('Balls left') && poke.pokeName && poke.author.toLowerCase().includes('wild')) {
-                        const rarity = await readRarityFromEmbed(poke);
-                        log(`[F] 🐟 ${colorByRarity(poke.pokeName, rarity)} xuất hiện!`);
-                        await handleCatchResult('[F]', poke, rarity);
-                        found = true;
-                        break;
-                    }
-                }
-                if (!found) {
+                const fishResult = await waitForFishPokemon(page);
+                if (fishResult.type === 'gone') {
+                    log('[F] 😞 Pokémon đã thoát!');
+                } else if (fishResult.type === 'pokemon') {
+                    const { pokeName, footer } = fishResult;
+                    log(`[F] 🐟 ${colorByRarity(pokeName, footer)} xuất hiện!`);
+                    await handleCatchResult('[F]', fishResult.data, footer);
+                } else {
                     log('[F] ⚠️ Pokémon không xuất hiện kịp thời.');
-                    found = true;
                 }
+                found = true;
                 break;
             }
 
@@ -215,25 +204,16 @@ async function startAutoPokemeow() {
                     await delay(rand(400, 700));
                     if (await clickRod(page)) {
                         log('[F] 🎣 Cá cắn câu! Đã giựt cần!');
-                        for (let j = 0; j < 30; j++) {
-                            if (messageChanged.flag) messageChanged.flag = false;
-                            await delay(rand(400, 700));
-                            const poke = await checkEmbed(page);
-                            if (!poke || !poke.author) continue;
-                            if (poke.full.toLowerCase().includes('got away')) {
-                                log('[F] 😞 Pokémon đã thoát!');
-                                found = true;
-                                break;
-                            }
-                            if (poke.footer && poke.footer.includes('Balls left') && poke.pokeName && poke.author.toLowerCase().includes('wild')) {
-                                const rarity = await readRarityFromEmbed(poke);
-                                log(`[F] 🐟 ${colorByRarity(poke.pokeName, rarity)} xuất hiện!`);
-                                await handleCatchResult('[F]', poke, rarity);
-                                found = true;
-                                break;
-                            }
+                        const fishResult = await waitForFishPokemon(page);
+                        if (fishResult.type === 'gone') {
+                            log('[F] 😞 Pokémon đã thoát!');
+                        } else if (fishResult.type === 'pokemon') {
+                            const { pokeName, footer } = fishResult;
+                            log(`[F] 🐟 ${colorByRarity(pokeName, footer)} xuất hiện!`);
+                            await handleCatchResult('[F]', fishResult.data, footer);
+                        } else {
+                            log('[F] ⚠️ Pokémon không xuất hiện kịp thời.');
                         }
-                        if (!found) log('[F] ⚠️ Pokémon không xuất hiện kịp thời.');
                         found = true;
                         break;
                     }
@@ -288,8 +268,10 @@ async function startAutoPokemeow() {
     });
 
     async function idleHandler() {
-        const solved = await hasTextInMessages(page, 'Thank you', 5);
-        if (savedState && solved) {
+        const recentText = await getLastMessages(page, 5);
+        const lowerRecent = recentText.toLowerCase();
+
+        if (savedState && lowerRecent.includes('thank you')) {
             state.autoSpawn = savedState.autoSpawn;
             state.autoCatch = savedState.autoCatch;
             state.autoFish = savedState.autoFish;
@@ -299,8 +281,7 @@ async function startAutoPokemeow() {
             savedState = null;
         }
 
-        const banned = await hasTextInMessages(page, 'temporarily banned', 1);
-        if (savedState && banned) {
+        if (savedState && lowerRecent.includes('temporarily banned')) {
             log('\n❌ CAPTCHA FAILED! Đã bị ban tạm thời.\n');
             log('⏳ Chờ 900s để tự động resume...\n');
             if (CONFIG.WEBHOOK_URL) sendWebhook('❌ Captcha failed, banned for 15min');

@@ -27,7 +27,8 @@ function gaussianRandom(mean, std, min, max) {
 async function humanType(page, text) {
     for (const ch of text) {
         if (Math.random() < CONFIG.TYPO_CHANCE) {
-            const typo = String.fromCharCode(rand(97, 122));
+            const typoSet = 'abcdefghijklmnopqrstuvwxyz0123456789';
+            const typo = typoSet[rand(0, typoSet.length - 1)];
             await page.keyboard.type(typo, {
                 delay: gaussianRandom(CONFIG.HUMAN_TYPE_MEAN, CONFIG.HUMAN_TYPE_STD, CONFIG.HUMAN_TYPE_MIN, CONFIG.HUMAN_TYPE_MAX)
             });

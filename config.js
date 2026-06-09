@@ -22,7 +22,7 @@ const CONFIG = {
     LOG_FILE: path.resolve('./pokemeow.log'),
     STATS_FILE: path.resolve('./pokemeow_stats.json'),
     WEBHOOK_URL: process.env.POKEMEOW_WEBHOOK || '',
-    MAX_WAIT_CYCLES: 60,
+    DISCORD_USER_ID: process.env.DISCORD_USER_ID || '',
     POLL_INTERVAL_MS: 200,
     TYPO_CHANCE: 0.04,
     SKIP_CYCLE_CHANCE: 0.12,

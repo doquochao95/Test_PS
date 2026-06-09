@@ -42,14 +42,18 @@ async function tryCatch(page, rarity) {
     const hierarchy = ['pokeball', 'greatball', 'ultraball', 'premierball', 'masterball'];
     const maxIdx = hierarchy.indexOf(maxBall);
     const allowed = hierarchy.slice(0, maxIdx + 1).reverse();
+    const lastMsg = page.locator('[role="article"]').last();
     for (const ball of allowed) {
-        const btn = page.locator(`button:not([disabled]):has(img[alt*="${ball}"])`).last();
-        if (await btn.count() > 0) {
-            try {
-                await humanMove(page, btn);
-                await btn.click({ timeout: 3000 });
-                return ball;
-            } catch { }
+        for (let retry = 0; retry < 6; retry++) {
+            const btn = lastMsg.locator(`button:not([disabled]):has(img[alt*="${ball}" i])`);
+            if (await btn.count() > 0) {
+                try {
+                    await humanMove(page, btn);
+                    await btn.click({ timeout: 2000 });
+                    return ball;
+                } catch { }
+            }
+            await delay(500);
         }
     }
     return null;
@@ -57,13 +61,16 @@ async function tryCatch(page, rarity) {
 
 async function clickRod(page) {
     const msg = page.locator('[role="article"]').last();
-    const btn = msg.locator('button:not([disabled])').last();
-    if (await btn.count() > 0) {
-        try {
-            await humanMove(page, btn);
-            await btn.click({ timeout: 3000 });
-            return true;
-        } catch { }
+    for (let retry = 0; retry < 6; retry++) {
+        const btn = msg.locator('button:not([disabled])').last();
+        if (await btn.count() > 0) {
+            try {
+                await humanMove(page, btn);
+                await btn.click({ timeout: 2000 });
+                return true;
+            } catch { }
+        }
+        await delay(500);
     }
     return false;
 }
@@ -80,14 +87,20 @@ async function checkCatchResult(page, label, stats) {
             log(`${label} ✅ Bắt thành công ${colorByRarity(pokeName, rarity)}!`);
             stats.recordCatch(pokeName, rarity, true);
             const low = rarity.toLowerCase();
-            if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare')) {
+            if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
                 sendWebhook(`🎉 **${pokeName}** caught! (${rarity.split('\n')[0]})`);
             }
             return true;
         }
         if (full.includes('broke out') || full.includes('got away')) {
-            log(`${label} ❌ ${colorByRarity(data.pokeName || '', data.footer)} đã thoát!`);
-            stats.recordCatch(data.pokeName, data.footer, false);
+            const pokeName = data.pokeName || '';
+            const rarity = data.footer || '';
+            log(`${label} ❌ ${colorByRarity(pokeName, rarity)} đã thoát!`);
+            stats.recordCatch(pokeName, rarity, false);
+            const low = rarity.toLowerCase();
+            if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
+                sendWebhook(`💔 **${pokeName}** escaped! (${rarity.split('\n')[0]})`);
+            }
             return false;
         }
     }
@@ -119,16 +132,20 @@ async function readRarityFromEmbed(data) {
     return data.footer.split('\n')[0].trim();
 }
 
-async function waitForNewMessage(page, messageChanged, cycles) {
-    for (let i = 0; i < (cycles || 60); i++) {
-        if (messageChanged.flag) {
-            messageChanged.flag = false;
-            const data = await checkEmbed(page);
-            if (data) return data;
+async function waitForFishPokemon(page) {
+    const maxCycles = rand(30, 50);
+    for (let j = 0; j < maxCycles; j++) {
+        await delay(rand(400, 700));
+        const poke = await checkEmbed(page);
+        if (!poke || !poke.author) continue;
+        if (poke.full.toLowerCase().includes('got away')) {
+            return { type: 'gone' };
         }
-        await delay(200);
+        if (poke.footer && poke.footer.includes('Balls left') && poke.pokeName && poke.author.toLowerCase().includes('wild')) {
+            return { type: 'pokemon', pokeName: poke.pokeName, footer: poke.footer, data: poke };
+        }
     }
-    return null;
+    return { type: 'timeout' };
 }
 
 module.exports = {
@@ -141,5 +158,5 @@ module.exports = {
     checkForCaptcha,
     checkForBan,
     readRarityFromEmbed,
-    waitForNewMessage,
+    waitForFishPokemon,
 };

@@ -56,11 +56,15 @@ async function showCaptchaAlert(page) {
 
 async function sendWebhook(message) {
     if (!CONFIG.WEBHOOK_URL) return;
+    let content = message;
+    if (CONFIG.DISCORD_USER_ID) {
+        content = `<@${CONFIG.DISCORD_USER_ID}> ${message}`;
+    }
     try {
         await fetch(CONFIG.WEBHOOK_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ content: message }),
+            body: JSON.stringify({ content }),
         });
     } catch { }
 }
