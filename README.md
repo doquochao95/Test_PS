@@ -18,7 +18,7 @@ npx playwright install chromium
 ## Sử dụng
 
 ```bash
-node debug_pokemeow_auto.js
+npm start
 ```
 
 Lần đầu chạy sẽ mở Chrome, đăng nhập Discord thủ công. Dữ liệu session được lưu trong `pokemeow_user_data/` để lần sau tự động đăng nhập.
@@ -27,11 +27,11 @@ Lần đầu chạy sẽ mở Chrome, đăng nhập Discord thủ công. Dữ li
 
 | Lệnh | Chức năng |
 |------|-----------|
-| `spawn` | Bật/tắt auto spawn (`;p`) |
-| `catch` | Bật/tắt auto catch |
-| `fish` | Bật/tắt auto fish (`;f`) |
-| `status` | Xem trạng thái |
-| `exit` | Thoát |
+| `s` | Bật/tắt auto spawn (`;p`) |
+| `c` | Bật/tắt auto catch |
+| `f` | Bật/tắt auto fish (`;f`) |
+| `i` | Xem trạng thái + thống kê |
+| `e` | Thoát |
 
 ## Spawn (`;p`)
 
@@ -65,3 +65,32 @@ Khi cả `spawn` và `fish` đều bật, tool tự động luân phiên giữa 
 ## Captcha
 
 Khi gặp captcha, tất cả auto mode tự tắt. Sau khi nhập captcha thủ công và có tin nhắn "Thank you, you may continue playing!", bot tự động bật lại spawn, catch.
+
+## Cấu trúc project
+
+```
+├── index.js              # Orchestrator chính
+├── config.js             # Hằng số, cấu hình, helpers
+├── stats.js              # Thống kê bắt Pokémon
+├── human-behavior.js     # Hành vi giống người + log file
+├── page-helper.js        # DOM operations cho Discord
+├── notifier.js           # Popup Windows + webhook Discord
+├── pokemeow_user_data/   # Session Chrome (tự động tạo)
+└── pokemeow_stats.json   # Thống kê persisted (tự động tạo)
+```
+
+## Tính năng nâng cao
+
+- **Log file**: Mọi hoạt động được ghi vào `pokemeow.log`
+- **Thống kê**: Catch rate, số lượng theo rarity, lưu giữa các session
+- **Webhook**: Đặt biến môi trường `POKEMEOW_WEBHOOK` để nhận thông báo khi có rare/captcha
+- **Chống phát hiện**: Delay gõ phím theo phân phối Gaussian, di chuột jitter, scroll ngẫu nhiên
+- **Graceful shutdown**: Ctrl+C để lưu stats trước khi thoát
+
+## Webhook
+
+```bash
+# Windows PowerShell
+$env:POKEMEOW_WEBHOOK="https://discord.com/api/webhooks/..."
+npm start
+```

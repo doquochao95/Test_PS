@@ -1,0 +1,70 @@
+const fs = require('fs');
+const { CONFIG } = require('./config');
+
+class Stats {
+    constructor() {
+        this.data = this._load();
+    }
+
+    _load() {
+        try {
+            return JSON.parse(fs.readFileSync(CONFIG.STATS_FILE, 'utf8'));
+        } catch {
+            return {
+                totalSpawn: 0,
+                totalFish: 0,
+                totalCatchAttempts: 0,
+                successCatch: 0,
+                failedCatch: 0,
+                byRarity: {},
+                legendaryCount: 0,
+                sessionCount: 0,
+                startTime: Date.now(),
+                history: [],
+            };
+        }
+    }
+
+    save() {
+        try {
+            const toStore = { ...this.data, history: this.data.history.slice(-500) };
+            fs.writeFileSync(CONFIG.STATS_FILE, JSON.stringify(toStore, null, 2));
+        } catch { }
+    }
+
+    recordSpawn() {
+        this.data.totalSpawn++;
+    }
+
+    recordFish() {
+        this.data.totalFish++;
+    }
+
+    recordCatch(pokeName, rarity, success) {
+        this.data.totalCatchAttempts++;
+        if (success) this.data.successCatch++; else this.data.failedCatch++;
+        const key = (rarity || 'unknown').toLowerCase();
+        this.data.byRarity[key] = (this.data.byRarity[key] || 0) + 1;
+        if (key.includes('legendary')) this.data.legendaryCount++;
+        this.data.history.push({
+            pokeName,
+            rarity: key,
+            success,
+            time: Date.now(),
+        });
+    }
+
+    getSummary() {
+        const { totalCatchAttempts, successCatch, startTime, legendaryCount } = this.data;
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        const rate = totalCatchAttempts > 0 ? (successCatch / totalCatchAttempts * 100).toFixed(1) : 'N/A';
+        const parts = [
+            `📊 Catch: ${successCatch}/${totalCatchAttempts} (${rate}%)`,
+            `Legendary: ${legendaryCount}`,
+            `Elapsed: ${elapsed}s`,
+        ];
+        return parts.join(' | ');
+    }
+}
+
+module.exports = Stats;
