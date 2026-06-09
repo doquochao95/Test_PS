@@ -1,6 +1,6 @@
 const { getMaxBall, colorByRarity } = require('./config');
 const { log, rand, delay, humanMove } = require('./human-behavior');
-const { sendWebhook } = require('./notifier');
+const { sendCatchWebhook } = require('./notifier');
 
 async function getLastMessages(page, n) {
     return await page.evaluate((count) => {
@@ -88,7 +88,7 @@ async function checkCatchResult(page, label, stats) {
             stats.recordCatch(pokeName, rarity, true);
             const low = rarity.toLowerCase();
             if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
-                sendWebhook(`🎉 **${pokeName}** caught! (${rarity.split('\n')[0]})`);
+                sendCatchWebhook(pokeName, rarity, true);
             }
             return true;
         }
@@ -99,7 +99,7 @@ async function checkCatchResult(page, label, stats) {
             stats.recordCatch(pokeName, rarity, false);
             const low = rarity.toLowerCase();
             if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
-                sendWebhook(`💔 **${pokeName}** escaped! (${rarity.split('\n')[0]})`);
+                sendCatchWebhook(pokeName, rarity, false);
             }
             return false;
         }

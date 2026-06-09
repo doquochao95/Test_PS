@@ -54,11 +54,33 @@ async function showCaptchaAlert(page) {
     }
 }
 
+const POKEMON_GIF_BASE = 'https://play.pokemonshowdown.com/sprites/ani';
+
+function getPokemonGifUrl(name) {
+    const normalized = (name || '')
+        .toLowerCase()
+        .replace(/[^a-z0-9\s'-]/g, '')
+        .replace(/\s+/g, '-')
+        .replace(/'/g, '')
+        .replace(/-+$/, '');
+    return `${POKEMON_GIF_BASE}/${normalized}.gif`;
+}
+
+function getColorByRarity(rarity) {
+    const low = (rarity || '').toLowerCase();
+    if (low.includes('legendary') || low.includes('shiny')) return 0xA007F8;
+    if (low.includes('super rare')) return 0xF8F407;
+    if (low.includes('rare')) return 0xFB8A08;
+    if (low.includes('uncommon')) return 0x13B5E7;
+    if (low.includes('common')) return 0x0855FB;
+    return 0xEA250B;
+}
+
 async function sendWebhook(message) {
     if (!CONFIG.WEBHOOK_URL) return;
     let content = message;
     if (CONFIG.DISCORD_USER_ID) {
-        content = `<@${CONFIG.DISCORD_USER_ID}> ${message}`;
+        content = `<@${CONFIG.DISCORD_USER_ID}> ${content}`;
     }
     try {
         await fetch(CONFIG.WEBHOOK_URL, {
@@ -69,4 +91,31 @@ async function sendWebhook(message) {
     } catch { }
 }
 
-module.exports = { showCaptchaAlert, sendWebhook };
+async function sendCatchWebhook(pokeName, rarity, success) {
+    if (!CONFIG.WEBHOOK_URL) return;
+    const gifUrl = getPokemonGifUrl(pokeName);
+    const title = success ? `✅ ${pokeName} caught!` : `💔 ${pokeName} escaped!`;
+    const color = success ? getColorByRarity(rarity) : 0xFF0000;
+    const description = rarity?.split('\n')[0] || '';
+    let content = '';
+    if (CONFIG.DISCORD_USER_ID) {
+        content = `<@${CONFIG.DISCORD_USER_ID}>`;
+    }
+    try {
+        await fetch(CONFIG.WEBHOOK_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                content,
+                embeds: [{
+                    title,
+                    description,
+                    color,
+                    thumbnail: { url: gifUrl },
+                }],
+            }),
+        });
+    } catch { }
+}
+
+module.exports = { showCaptchaAlert, sendWebhook, sendCatchWebhook };
