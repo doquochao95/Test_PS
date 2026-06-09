@@ -90,7 +90,7 @@ async function startAutoPokemeow() {
             log(`${label} ${colorByRarity(data.pokeName || '', rarity)} -> [AUTO-CATCH OFF]`);
             return;
         }
-        await delay(rand(1000, 2000));
+        await delay(rand(500, 1000));
         const used = await tryCatch(page, rarity);
         if (used) {
             const result = await checkCatchResult(page, label, stats);
