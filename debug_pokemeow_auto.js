@@ -10,10 +10,10 @@ function log(...args) {
 const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
 const delay = (ms) => new Promise(r => setTimeout(r, ms));
 let catchCount = 0;
-let restThreshold = rand(50, 100);
+let restThreshold = rand(30, 60);
 const humanType = async (page, text) => {
     for (const ch of text) {
-        await page.keyboard.type(ch, { delay: rand(40, 120) });
+        await page.keyboard.type(ch, { delay: rand(200, 600) });
     }
 };
 const humanMove = async (page, locator) => {
@@ -21,7 +21,7 @@ const humanMove = async (page, locator) => {
         const box = await locator.boundingBox();
         if (box) {
             await page.mouse.move(box.x + rand(5, box.width - 5), box.y + rand(5, box.height - 5), { steps: rand(8, 20) });
-            await delay(rand(100, 300));
+            await delay(rand(200, 600));
         }
     } catch { }
 };
@@ -140,7 +140,7 @@ async function waitPokemon(page, autoCatch) {
             if (poke.footer && poke.footer.includes('Balls left') && poke.pokeName && poke.author.toLowerCase().includes('wild')) {
                 log(`[F] 🐟 ${PC(poke.pokeName, poke.footer)} xuất hiện!`);
                 if (autoCatch) {
-                    await delay(rand(1000, 2000));
+                    await delay(rand(500, 1500));
                     const used = await tryCatch(page, 'pokeball');
                     if (used) {
                         await checkCatchResult(page, '[F]');
@@ -168,11 +168,11 @@ async function checkCatchResult(page, label) {
                 log(`${label} ✅ Bắt thành công ${PC(data.pokeName, data.footer)}!`);
                 catchCount++;
                 if (catchCount >= restThreshold) {
-                    const restSec = rand(30, 50);
+                    const restSec = rand(120, 240);
                     log(`[REST] 😴 Đã bắt ${catchCount} con, nghỉ ${restSec}s...`);
                     await delay(restSec * 1000);
                     catchCount = 0;
-                    restThreshold = rand(50, 100);
+                    restThreshold = rand(30, 60);
                 }
                 return true;
             }
@@ -209,8 +209,8 @@ async function checkEmbed(page) {
 
 const USER_DATA_DIR = './pokemeow_user_data';
 const TARGET_URL = 'https://discord.com/channels/@me';
-const SPAWN_COMMAND = ';p';
-const FISH_COMMAND = ';f';
+const SPAWN_COMMAND = ';p o k e m o n';
+const FISH_COMMAND = ';f i s h i n g';
 
 let state = { autoSpawn: true, autoCatch: true, autoFish: false, isRunning: false, lastSpawn: Date.now(), lastFish: Date.now() };
 let savedState = null;
@@ -257,13 +257,13 @@ async function startAutoPokemeow() {
         log('[F] 🎣 Đang câu cá...');
         await delay(rand(500, 1500));
         await page.locator(inputSelector).click();
-        await delay(rand(200, 500));
+        await delay(rand(200, 600));
         await page.keyboard.press('Control+a');
-        await delay(rand(100, 300));
+        await delay(rand(400, 1200));
         await page.keyboard.press('Delete');
-        await delay(rand(200, 400));
+        await delay(rand(300, 900));
         await humanType(page, FISH_COMMAND);
-        await delay(rand(200, 500));
+        await delay(rand(400, 1200));
         await page.keyboard.press('Enter');
 
         let found = false;
@@ -376,7 +376,7 @@ async function startAutoPokemeow() {
                 log(`[S] ${logStr}`);
 
                 if (state.autoCatch) {
-                    await delay(rand(1000, 2000));
+                    await delay(rand(500, 1500));
                     let maxBall = 'masterball';
                     const low = firstLine.toLowerCase();
                     if (low.includes('common') || low.includes('uncommon')) maxBall = 'pokeball';
@@ -446,7 +446,7 @@ async function startAutoPokemeow() {
                     const logStr = `🐾 Phát hiện: ${PC(`${data.pokeName} - ${firstLine}`, data.footer)}`;
                     log(`[S] ${logStr}`);
                     if (state.autoCatch) {
-                        await delay(rand(1000, 2000));
+                        await delay(rand(500, 1500));
                         let maxBall = 'masterball';
                         const low = firstLine.toLowerCase();
                         if (low.includes('common') || low.includes('uncommon')) maxBall = 'pokeball';
