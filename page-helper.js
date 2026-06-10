@@ -1,6 +1,6 @@
 const { getMaxBall, colorByRarity } = require('./config');
-const { log, rand, delay, humanMove } = require('./human-behavior');
-const { sendCatchWebhook } = require('./notifier');
+const { log, logConsole, rand, delay, humanMove } = require('./human-behavior');
+const { sendCatchWebhook, sendTelegramCatch } = require('./notifier');
 
 async function getLastMessages(page, n) {
     return await page.evaluate((count) => {
@@ -39,10 +39,14 @@ async function checkEmbed(page) {
 
 async function tryCatch(page, rarity, isFishing) {
     const hierarchy = ['pokeball', 'greatball', 'ultraball', 'premierball', 'diveball', 'masterball'];
-    const maxIdx = hierarchy.indexOf(getMaxBall(rarity));
-    const allowed = isFishing
-        ? hierarchy.slice(0, hierarchy.indexOf('diveball') + 1).reverse()
-        : hierarchy.slice(0, maxIdx + 1).reverse();
+
+    let allowed;
+    if (isFishing) {
+        allowed = ['pokeball'];
+    } else {
+        const maxIdx = hierarchy.indexOf(getMaxBall(rarity));
+        allowed = hierarchy.slice(0, maxIdx + 1).reverse();
+    }
 
     const lastMsg = page.locator('[role="article"]').last();
 
@@ -96,22 +100,32 @@ async function checkCatchResult(page, label, stats) {
         if (full.includes('Great work') || full.includes('You caught a')) {
             const pokeName = data.pokeName || '';
             const rarity = data.footer || '';
-            log(`${label} ✅ Bắt thành công ${colorByRarity(pokeName, rarity)}!`);
-            stats.recordCatch(pokeName, rarity, true);
             const low = rarity.toLowerCase();
             if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
-                sendCatchWebhook(pokeName, rarity, true);
+                log(`${label} ✅ Bắt thành công ${colorByRarity(pokeName, rarity)}!`);
+            } else {
+                logConsole(`${label} ✅ Bắt thành công ${colorByRarity(pokeName, rarity)}!`);
+            }
+            stats.recordCatch(pokeName, rarity, true);
+            if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
+                await sendCatchWebhook(pokeName, rarity, true);
+                await sendTelegramCatch(pokeName, rarity, true);
             }
             return true;
         }
         if (full.includes('broke out') || full.includes('got away')) {
             const pokeName = data.pokeName || '';
             const rarity = data.footer || '';
-            log(`${label} ❌ ${colorByRarity(pokeName, rarity)} đã thoát!`);
-            stats.recordCatch(pokeName, rarity, false);
             const low = rarity.toLowerCase();
             if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
-                sendCatchWebhook(pokeName, rarity, false);
+                log(`${label} ❌ ${colorByRarity(pokeName, rarity)} đã thoát!`);
+            } else {
+                logConsole(`${label} ❌ ${colorByRarity(pokeName, rarity)} đã thoát!`);
+            }
+            stats.recordCatch(pokeName, rarity, false);
+            if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
+                await sendCatchWebhook(pokeName, rarity, false);
+                await sendTelegramCatch(pokeName, rarity, false);
             }
             return false;
         }

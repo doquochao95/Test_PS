@@ -11,18 +11,14 @@ const CONFIG = {
         fish: parseInt(process.env.FISH_COOLDOWN, 10) || 25000,
     },
     BALL_HIERARCHY: ['pokeball', 'greatball', 'ultraball', 'premierball', 'masterball'],
-    CATCH_REST: {
-        thresholdMin: parseInt(process.env.REST_THRESHOLD_MIN, 10) || 30,
-        thresholdMax: parseInt(process.env.REST_THRESHOLD_MAX, 10) || 60,
-        durationMin: parseInt(process.env.REST_DURATION_MIN, 10) || 120,
-        durationMax: parseInt(process.env.REST_DURATION_MAX, 10) || 240,
-    },
     CAPTCHA_BAN_WAIT_MS: 900000,
     STALE_CAPTCHA_SKIP_MS: 10000,
     LOG_FILE: path.resolve('./pokemeow.log'),
     STATS_FILE: path.resolve('./pokemeow_stats.json'),
     WEBHOOK_URL: process.env.POKEMEOW_WEBHOOK || '',
     DISCORD_USER_ID: process.env.DISCORD_USER_ID || '',
+    TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN || '',
+    TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID || '',
     POLL_INTERVAL_MS: 200,
     TYPO_CHANCE: 0.04,
     SKIP_CYCLE_CHANCE: 0.12,
@@ -46,7 +42,7 @@ const CONFIG = {
 function getMaxBall(rarity) {
     const low = (rarity || '').toLowerCase();
     if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare')) return 'masterball';
-    if (low.includes('super rare')) return 'premierball';
+    if (low.includes('super rare')) return 'ultraball';
     if (low.includes('rare') && !low.includes('ultra') && !low.includes('super')) return 'greatball';
     return 'pokeball';
 }

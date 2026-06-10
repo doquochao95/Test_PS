@@ -9,6 +9,7 @@ async function showCaptchaAlert(page) {
         const browser = page.context().browser();
         if (browser && browser.process) hintPid = (browser.process()?.pid) || 0;
     } catch { }
+
     const script = `
         Add-Type -AssemblyName System.Windows.Forms;
         Add-Type -MemberDefinition @'
@@ -26,21 +27,20 @@ async function showCaptchaAlert(page) {
         }
         [System.Console]::Beep(800, 300);
         [System.Windows.Forms.MessageBox]::Show(
-            "🚨 CAPTCHA DETECTED!\\nBot đã tự động tắt hết auto mode.\\nVui lòng giải captcha trong Discord ngay!",
+            "🚨 CAPTCHA DETECTED! Bot da tat auto. Giai captcha trong Discord!",
             "🚨 CAPTCHA ALERT",
             [System.Windows.Forms.MessageBoxButtons]::OK,
             [System.Windows.Forms.MessageBoxIcon]::Warning,
             [System.Windows.Forms.MessageBoxDefaultButton]::Button1,
             [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly
         );
-        Start-Sleep -Milliseconds 300;
         $wshell = New-Object -ComObject WScript.Shell;
         $wshell.SendKeys("%");
         Start-Sleep -Milliseconds 200;
         $ok = $false;
         if (${hintPid} -ne 0) { try { $ok = Activate((Get-Process -Id ${hintPid}).MainWindowHandle) } catch {} }
         if (-not $ok) {
-            Get-WmiObject Win32_Process -Filter "name='chrome.exe'" | Where-Object { $_.CommandLine -match [regex]::Escape('${userDataDir}') } | Select-Object -First 1 | ForEach-Object {
+            Get-CimInstance Win32_Process -Filter "name='chrome.exe'" | Where-Object { $_.CommandLine -match [regex]::Escape('${userDataDir}') } | Select-Object -First 1 | ForEach-Object {
                 $ok = Activate((Get-Process -Id $_.ProcessId).MainWindowHandle)
             }
         }
@@ -137,4 +137,53 @@ async function sendCatchWebhook(pokeName, rarity, success) {
     } catch { }
 }
 
-module.exports = { showCaptchaAlert, sendWebhook, sendCatchWebhook };
+async function sendTelegram(message) {
+    const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
+    const chatId = CONFIG.TELEGRAM_CHAT_ID;
+    if (!botToken || !chatId) return;
+    try {
+        await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: chatId, text: message }),
+        });
+    } catch { }
+}
+
+async function sendTelegramCatch(pokeName, rarity, success) {
+    const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
+    const chatId = CONFIG.TELEGRAM_CHAT_ID;
+    if (!botToken || !chatId) return;
+
+    const gifUrl = getPokemonGifUrl(pokeName);
+    const rarityText = (rarity?.split('\n')[0] || '').toLowerCase();
+    const timeStr = new Date().toLocaleTimeString('vi-VN');
+
+    const statusIcon = success ? '✅' : '❌';
+    const statusText = success ? 'Bắt thành công' : 'Đã thoát';
+    const colorHex = success ? getColorByRarity(rarity).toString(16).padStart(6, '0') : 'ff0000';
+
+    const caption = [
+        `<b>${statusIcon} ${pokeName}</b>`,
+        ``,
+        `📊 Độ hiếm: <i>${rarityText || 'unknown'}</i>`,
+        `📌 ${statusText}`,
+        ``,
+        `<code>🕐 ${timeStr}</code>`,
+    ].join('\n');
+
+    try {
+        await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                chat_id: chatId,
+                photo: gifUrl,
+                caption,
+                parse_mode: 'HTML',
+            }),
+        });
+    } catch { }
+}
+
+module.exports = { showCaptchaAlert, sendWebhook, sendCatchWebhook, sendTelegram, sendTelegramCatch };

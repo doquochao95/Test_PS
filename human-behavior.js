@@ -13,6 +13,10 @@ function log(...args) {
     logFileStream.write(msg + '\n');
 }
 
+function logConsole(...args) {
+    console.log(`[${ts()}] ${args.join(' ')}`);
+}
+
 const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
 const delay = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -72,4 +76,4 @@ async function naturalPause() {
     await delay(duration);
 }
 
-module.exports = { log, rand, delay, gaussianRandom, humanType, humanMove, randomScroll, naturalPause };
+module.exports = { log, logConsole, rand, delay, gaussianRandom, humanType, humanMove, randomScroll, naturalPause };

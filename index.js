@@ -8,7 +8,7 @@ const {
     checkForCaptcha, checkForBan, readRarityFromEmbed,
     getLastMessages, waitForFishPokemon,
 } = require('./page-helper');
-const { showCaptchaAlert, sendWebhook } = require('./notifier');
+const { showCaptchaAlert, sendWebhook, sendTelegram } = require('./notifier');
 
 async function startAutoPokemeow() {
     const context = await chromium.launchPersistentContext(CONFIG.USER_DATA_DIR, {
@@ -32,8 +32,6 @@ async function startAutoPokemeow() {
         sessionStart: Date.now(),
     };
     let savedState = null;
-    let catchCount = 0;
-    let restThreshold = rand(CONFIG.CATCH_REST.thresholdMin, CONFIG.CATCH_REST.thresholdMax);
     const messageChanged = { flag: false };
     const stats = new Stats();
 
@@ -72,17 +70,9 @@ async function startAutoPokemeow() {
         state.autoFish = false;
         log('\n🚨 CAPTCHA DETECTED! All auto modes OFF.\n');
         log('⏳ Đợi captcha được giải, sẽ tự động resume...\n');
+        await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!');
+        await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!');
         showCaptchaAlert(page);
-        sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!');
-    }
-
-    async function maybeRest() {
-        if (catchCount < restThreshold) return;
-        const restSec = rand(CONFIG.CATCH_REST.durationMin, CONFIG.CATCH_REST.durationMax);
-        log(`[REST] 😴 Đã bắt ${catchCount} con, nghỉ ${restSec}s...`);
-        await delay(restSec * 1000);
-        catchCount = 0;
-        restThreshold = rand(CONFIG.CATCH_REST.thresholdMin, CONFIG.CATCH_REST.thresholdMax);
     }
 
     async function handleCatchResult(label, data, rarity) {
@@ -94,11 +84,7 @@ async function startAutoPokemeow() {
         await delay(rand(500, 1000));
         const used = await tryCatch(page, rarity, isFishing);
         if (used) {
-            const result = await checkCatchResult(page, label, stats);
-            if (result === true) {
-                catchCount++;
-                await maybeRest();
-            }
+            await checkCatchResult(page, label, stats);
         } else {
             log(`${label} ⚠️ Không click được nút bắt`);
         }
@@ -278,14 +264,16 @@ async function startAutoPokemeow() {
             state.autoFish = savedState.autoFish;
             log('\n✅ CAPTCHA SOLVED! Restored previous state.\n');
             log(`[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Catch: ${state.autoCatch} | Auto Fish: ${state.autoFish}\n`);
-            if (CONFIG.WEBHOOK_URL) sendWebhook('✅ Captcha solved, bot resumed!');
+            if (CONFIG.WEBHOOK_URL) await sendWebhook('✅ Captcha solved, bot resumed!');
+            await sendTelegram('✅ Captcha solved! Bot tiếp tục tự động.');
             savedState = null;
         }
 
         if (savedState && lowerRecent.includes('temporarily banned')) {
             log('\n❌ CAPTCHA FAILED! Đã bị ban tạm thời.\n');
             log('⏳ Chờ 900s để tự động resume...\n');
-            if (CONFIG.WEBHOOK_URL) sendWebhook('❌ Captcha failed, banned for 15min');
+            if (CONFIG.WEBHOOK_URL) await sendWebhook('❌ Captcha failed, banned for 15min');
+            await sendTelegram('❌ Captcha sai! Bị ban 15 phút. Đang chờ tự động resume...');
             await delay(CONFIG.CAPTCHA_BAN_WAIT_MS);
             state.autoSpawn = savedState.autoSpawn;
             state.autoCatch = savedState.autoCatch;
@@ -313,11 +301,7 @@ async function startAutoPokemeow() {
             await delay(rand(500, 1000));
             const used = await tryCatch(page, rarity);
             if (used) {
-                const result = await checkCatchResult(page, '[S]', stats);
-                if (result === true) {
-                    catchCount++;
-                    await maybeRest();
-                }
+                await checkCatchResult(page, '[S]', stats);
             } else {
                 log('[S] ⚠️ Không click được nút');
             }
