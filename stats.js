@@ -1,14 +1,17 @@
 const fs = require('fs');
+const path = require('path');
 const { CONFIG } = require('./config');
 
 class Stats {
-    constructor() {
+    constructor(profile = 'default') {
+        this.profile = profile;
+        this.statsFile = path.resolve(`./pokemeow_stats_${profile}.json`);
         this.data = this._load();
     }
 
     _load() {
         try {
-            return JSON.parse(fs.readFileSync(CONFIG.STATS_FILE, 'utf8'));
+            return JSON.parse(fs.readFileSync(this.statsFile, 'utf8'));
         } catch {
             return {
                 totalSpawn: 0,
@@ -28,7 +31,7 @@ class Stats {
     save() {
         try {
             const toStore = { ...this.data, history: this.data.history.slice(-500) };
-            fs.writeFileSync(CONFIG.STATS_FILE, JSON.stringify(toStore, null, 2));
+            fs.writeFileSync(this.statsFile, JSON.stringify(toStore, null, 2));
         } catch { }
     }
 

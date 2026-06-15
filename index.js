@@ -1,8 +1,10 @@
 const { chromium } = require('playwright');
 const readline = require('readline');
+const path = require('path');
+const fs = require('fs');
 const { CONFIG, getMaxBall, colorByRarity } = require('./config');
 const Stats = require('./stats');
-const { log, rand, delay, humanType, randomScroll, naturalPause } = require('./human-behavior');
+const { setProfile, log, rand, delay, humanType, randomScroll, naturalPause } = require('./human-behavior');
 const {
     checkEmbed, tryCatch, clickRod, checkCatchResult,
     checkForCaptcha, checkForBan, readRarityFromEmbed,
@@ -10,19 +12,30 @@ const {
 } = require('./page-helper');
 const { showCaptchaAlert, sendWebhook, sendTelegram } = require('./notifier');
 
+const PROFILE = process.argv.find(a => a.startsWith('--profile='))?.split('=')[1]
+    || process.argv[process.argv.indexOf('--profile') + 1]
+    || 'default';
+
+const DISPLAY_NAME = PROFILE.includes('@') ? PROFILE.split('@')[0] : PROFILE;
+
+setProfile(PROFILE);
+
+const USER_DATA_DIR = path.resolve(`./pokemeow_user_data/${PROFILE}`);
+fs.mkdirSync(USER_DATA_DIR, { recursive: true });
+
 async function startAutoPokemeow() {
-    const context = await chromium.launchPersistentContext(CONFIG.USER_DATA_DIR, {
+    const context = await chromium.launchPersistentContext(USER_DATA_DIR, {
         headless: false,
         channel: 'chrome',
         args: ['--start-maximized'],
+        viewport: null,
     });
 
     const page = await context.newPage();
     await page.goto(CONFIG.TARGET_URL);
 
     const state = {
-        autoSpawn: true,
-        autoCatch: true,
+        autoSpawn: false,
         autoFish: false,
         isRunning: false,
         lastSpawn: 0,
@@ -33,7 +46,7 @@ async function startAutoPokemeow() {
     };
     let savedState = null;
     const messageChanged = { flag: false };
-    const stats = new Stats();
+    const stats = new Stats(PROFILE);
 
     await page.exposeFunction('__onDiscordMutation', () => { messageChanged.flag = true; });
     await page.evaluate(() => {
@@ -62,24 +75,18 @@ async function startAutoPokemeow() {
         if (savedState) return;
         savedState = {
             autoSpawn: state.autoSpawn,
-            autoCatch: state.autoCatch,
             autoFish: state.autoFish,
         };
         state.autoSpawn = false;
-        state.autoCatch = false;
         state.autoFish = false;
         log('\n🚨 CAPTCHA DETECTED! All auto modes OFF.\n');
         log('⏳ Đợi captcha được giải, sẽ tự động resume...\n');
         await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!');
         await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!');
-        showCaptchaAlert(page);
+        showCaptchaAlert(page, DISPLAY_NAME, USER_DATA_DIR);
     }
 
     async function handleCatchResult(label, data, rarity) {
-        if (!state.autoCatch) {
-            log(`${label} ${colorByRarity(data.pokeName || '', rarity)} -> [AUTO-CATCH OFF]`);
-            return;
-        }
         const isFishing = label === '[F]';
         await delay(rand(500, 1000));
         const used = await tryCatch(page, rarity, isFishing);
@@ -227,25 +234,37 @@ async function startAutoPokemeow() {
         if (cmd === 's') {
             state.autoSpawn = !state.autoSpawn;
             log(`\n[SETTING] Auto Spawn: ${state.autoSpawn ? 'ON' : 'OFF'}`);
-        } else if (cmd === 'c') {
-            state.autoCatch = !state.autoCatch;
-            log(`\n[SETTING] Auto Catch: ${state.autoCatch ? 'ON' : 'OFF'}`);
         } else if (cmd === 'f') {
             state.autoFish = !state.autoFish;
             log(`\n[SETTING] Auto Fish: ${state.autoFish ? 'ON' : 'OFF'}`);
         } else if (cmd === 'i') {
-            log(`\n[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Catch: ${state.autoCatch} | Auto Fish: ${state.autoFish}`);
+            log(`\n[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Fish: ${state.autoFish}`);
             log(stats.getSummary());
         } else if (cmd === 'e') {
             log('👋 Thoát...');
             stats.save();
             process.exit();
+        } else if (cmd === 'h') {
+            log('\nLỆNH:');
+            log('  s  — Bật/tắt spawn');
+            log('  f  — Bật/tắt fish');
+            log('  i  — Thông tin & thống kê');
+            log('  e  — Thoát');
+            log('  h  — Help\n');
         }
     });
 
+    log('⏳ Đang chờ đăng nhập Discord...');
+    try {
+        await page.waitForSelector('[role="textbox"]', { timeout: 300000 });
+        log('✅ Đã đăng nhập! Bắt đầu tự động.\n');
+    } catch {
+        log('⚠️ Không phát hiện ô chat, kiểm tra lại đăng nhập.');
+    }
+
     log('\n--- Pokemeow GLOBAL-AUTO (NO FILTERS) ---');
-    log('LỆNH: "s" (spawn) | "c" (catch) | "f" (fish) | "i" (info) | "e" (exit)');
-    log(`Trạng thái: Spawn [${state.autoSpawn}] | Catch [${state.autoCatch}] | Fish [${state.autoFish}]\n`);
+    log('LỆNH: s (spawn) | f (fish) | i (info) | e (exit) | h (help)');
+    log(`Trạng thái: Spawn [${state.autoSpawn}] | Fish [${state.autoFish}]\n`);
 
     process.on('SIGINT', async () => {
         log('\n👋 Graceful shutdown...');
@@ -260,10 +279,9 @@ async function startAutoPokemeow() {
 
         if (savedState && lowerRecent.includes('thank you')) {
             state.autoSpawn = savedState.autoSpawn;
-            state.autoCatch = savedState.autoCatch;
             state.autoFish = savedState.autoFish;
             log('\n✅ CAPTCHA SOLVED! Restored previous state.\n');
-            log(`[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Catch: ${state.autoCatch} | Auto Fish: ${state.autoFish}\n`);
+            log(`[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Fish: ${state.autoFish}\n`);
             if (CONFIG.WEBHOOK_URL) await sendWebhook('✅ Captcha solved, bot resumed!');
             await sendTelegram('✅ Captcha solved! Bot tiếp tục tự động.');
             savedState = null;
@@ -276,10 +294,9 @@ async function startAutoPokemeow() {
             await sendTelegram('❌ Captcha sai! Bị ban 15 phút. Đang chờ tự động resume...');
             await delay(CONFIG.CAPTCHA_BAN_WAIT_MS);
             state.autoSpawn = savedState.autoSpawn;
-            state.autoCatch = savedState.autoCatch;
             state.autoFish = savedState.autoFish;
             log('\n✅ Đã hết ban, restored previous state.\n');
-            log(`[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Catch: ${state.autoCatch} | Auto Fish: ${state.autoFish}\n`);
+            log(`[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Fish: ${state.autoFish}\n`);
             state.banServedAt = Date.now();
             savedState = null;
         }
@@ -293,19 +310,6 @@ async function startAutoPokemeow() {
             return;
         }
 
-        const data = await checkEmbed(page);
-        if (data && data.pokeName && state.autoCatch) {
-            const rarity = await readRarityFromEmbed(data);
-            log(`[S] 🐾 Phát hiện: ${colorByRarity(`${data.pokeName} - ${rarity}`, rarity)}`);
-            log(`[S] (idle catch)`);
-            await delay(rand(500, 1000));
-            const used = await tryCatch(page, rarity);
-            if (used) {
-                await checkCatchResult(page, '[S]', stats);
-            } else {
-                log('[S] ⚠️ Không click được nút');
-            }
-        }
     }
 
     function getDynamicCooldown(base) {

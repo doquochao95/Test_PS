@@ -2,14 +2,15 @@ const { execSync } = require('child_process');
 const { CONFIG } = require('./config');
 const { log } = require('./human-behavior');
 
-async function showCaptchaAlert(page) {
-    const userDataDir = CONFIG.USER_DATA_DIR;
+async function showCaptchaAlert(page, profile = '', userDataDir = '') {
+    const dir = userDataDir || CONFIG.USER_DATA_DIR;
     let hintPid = 0;
     try {
         const browser = page.context().browser();
         if (browser && browser.process) hintPid = (browser.process()?.pid) || 0;
     } catch { }
 
+    const escapedDir = dir.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
     const script = `
         Add-Type -AssemblyName System.Windows.Forms;
         Add-Type -MemberDefinition @'
@@ -27,8 +28,8 @@ async function showCaptchaAlert(page) {
         }
         [System.Console]::Beep(800, 300);
         [System.Windows.Forms.MessageBox]::Show(
-            "🚨 CAPTCHA DETECTED! Bot da tat auto. Giai captcha trong Discord!",
-            "🚨 CAPTCHA ALERT",
+            "🚨 CAPTCHA - ${profile} ! Giai captcha trong Discord!",
+            "🚨 CAPTCHA: ${profile}",
             [System.Windows.Forms.MessageBoxButtons]::OK,
             [System.Windows.Forms.MessageBoxIcon]::Warning,
             [System.Windows.Forms.MessageBoxDefaultButton]::Button1,
@@ -40,7 +41,7 @@ async function showCaptchaAlert(page) {
         $ok = $false;
         if (${hintPid} -ne 0) { try { $ok = Activate((Get-Process -Id ${hintPid}).MainWindowHandle) } catch {} }
         if (-not $ok) {
-            Get-CimInstance Win32_Process -Filter "name='chrome.exe'" | Where-Object { $_.CommandLine -match [regex]::Escape('${userDataDir}') } | Select-Object -First 1 | ForEach-Object {
+            Get-CimInstance Win32_Process -Filter "name='chrome.exe'" | Where-Object { $_.CommandLine -match [regex]::Escape('${escapedDir}') } | Select-Object -First 1 | ForEach-Object {
                 $ok = Activate((Get-Process -Id $_.ProcessId).MainWindowHandle)
             }
         }

@@ -3,3 +3,5 @@ pokemeow_user_data/
 .env
 *.log
 pokemeow_stats.json
+pokemeow_stats_*.json
+profiles.json

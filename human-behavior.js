@@ -1,20 +1,32 @@
 const fs = require('fs');
+const path = require('path');
 const { CONFIG } = require('./config');
+
+let PROFILE = 'default';
+let logFileStream = null;
+
+function setProfile(name) {
+    PROFILE = name;
+    const logDir = path.dirname(CONFIG.LOG_FILE);
+    fs.mkdirSync(logDir, { recursive: true });
+    const logFileName = `pokemeow_${PROFILE}.log`;
+    const logFilePath = path.resolve(logDir, logFileName);
+    logFileStream = fs.createWriteStream(logFilePath, { flags: 'a' });
+}
 
 function ts() {
     return new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
-const logFileStream = fs.createWriteStream(CONFIG.LOG_FILE, { flags: 'a' });
-
 function log(...args) {
-    const msg = `[${ts()}] ${args.join(' ')}`;
+    const msg = `[${ts()}] [${PROFILE}] ${args.join(' ')}`;
     console.log(msg);
-    logFileStream.write(msg + '\n');
+    if (logFileStream) logFileStream.write(msg + '\n');
 }
 
 function logConsole(...args) {
-    console.log(`[${ts()}] ${args.join(' ')}`);
+    const msg = `[${ts()}] [${PROFILE}] ${args.join(' ')}`;
+    console.log(msg);
 }
 
 const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
@@ -76,4 +88,4 @@ async function naturalPause() {
     await delay(duration);
 }
 
-module.exports = { log, logConsole, rand, delay, gaussianRandom, humanType, humanMove, randomScroll, naturalPause };
+module.exports = { setProfile, log, logConsole, rand, delay, gaussianRandom, humanType, humanMove, randomScroll, naturalPause };
