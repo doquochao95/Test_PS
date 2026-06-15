@@ -1,4 +1,4 @@
-const { execSync } = require('child_process');
+const { exec } = require('child_process');
 const { CONFIG } = require('./config');
 const { log } = require('./human-behavior');
 
@@ -48,7 +48,7 @@ async function showCaptchaAlert(page) {
         if (-not $ok) { $wshell.AppActivate("Chrome") }
     `;
     try {
-        execSync(script, { shell: 'powershell', timeout: 0 });
+        exec(script, { shell: 'powershell' });
     } catch (e) {
         log('[ALERT] Không thể hiện popup:', e.message);
     }
@@ -68,7 +68,8 @@ function getPokemonGifUrl(name) {
 
 function getColorByRarity(rarity) {
     const low = (rarity || '').toLowerCase();
-    if (low.includes('legendary') || low.includes('shiny')) return 0xA007F8;
+    if (low.includes('legendary')) return 0xA007F8;
+    if (low.includes('shiny')) return 0xFF99CC;
     if (low.includes('super rare')) return 0xF8F407;
     if (low.includes('rare')) return 0xFB8A08;
     if (low.includes('uncommon')) return 0x13B5E7;

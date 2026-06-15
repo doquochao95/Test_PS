@@ -1,8 +1,10 @@
 const path = require('path');
 require('dotenv').config();
 
+const ACC = process.env.ACC_ID || '1';
+
 const CONFIG = {
-    USER_DATA_DIR: path.resolve('./pokemeow_user_data'),
+    USER_DATA_DIR: path.resolve(`./pokemeow_user_data_${ACC}`),
     TARGET_URL: 'https://discord.com/channels/@me',
     SPAWN_COMMAND: ';pokemon',
     FISH_COMMAND: ';fish',
@@ -13,8 +15,8 @@ const CONFIG = {
     BALL_HIERARCHY: ['pokeball', 'greatball', 'ultraball', 'premierball', 'masterball'],
     CAPTCHA_BAN_WAIT_MS: 900000,
     STALE_CAPTCHA_SKIP_MS: 10000,
-    LOG_FILE: path.resolve('./pokemeow.log'),
-    STATS_FILE: path.resolve('./pokemeow_stats.json'),
+    LOG_FILE: path.resolve(`./pokemeow_${ACC}.log`),
+    STATS_FILE: path.resolve(`./pokemeow_stats_${ACC}.json`),
     WEBHOOK_URL: process.env.POKEMEOW_WEBHOOK || '',
     DISCORD_USER_ID: process.env.DISCORD_USER_ID || '',
     TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN || '',
@@ -41,7 +43,8 @@ const CONFIG = {
 
 function getMaxBall(rarity) {
     const low = (rarity || '').toLowerCase();
-    if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare')) return 'masterball';
+    if (low.includes('legendary') || low.includes('ultra rare')) return 'masterball';
+    if (low.includes('shiny')) return 'premierball';
     if (low.includes('super rare')) return 'ultraball';
     if (low.includes('rare') && !low.includes('ultra') && !low.includes('super')) return 'greatball';
     return 'pokeball';

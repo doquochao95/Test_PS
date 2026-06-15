@@ -30,6 +30,9 @@ async function startAutoPokemeow() {
         banServedAt: 0,
         cooldownMultiplier: 1,
         sessionStart: Date.now(),
+        breakResume: false,
+        paused: false,
+        prePauseState: null,
     };
     let savedState = null;
     const messageChanged = { flag: false };
@@ -227,14 +230,38 @@ async function startAutoPokemeow() {
         if (cmd === 's') {
             state.autoSpawn = !state.autoSpawn;
             log(`\n[SETTING] Auto Spawn: ${state.autoSpawn ? 'ON' : 'OFF'}`);
-        } else if (cmd === 'c') {
+        } else if (cmd === 'a') {
             state.autoCatch = !state.autoCatch;
             log(`\n[SETTING] Auto Catch: ${state.autoCatch ? 'ON' : 'OFF'}`);
+        } else if (cmd === 'c') {
+            if (state.paused) {
+                state.autoSpawn = state.prePauseState?.autoSpawn ?? true;
+                state.autoCatch = state.prePauseState?.autoCatch ?? true;
+                state.autoFish = state.prePauseState?.autoFish ?? false;
+                state.paused = false;
+                state.prePauseState = null;
+                log('\n[RESUME] ✅ Đã tiếp tục tất cả chế độ!');
+            } else {
+                state.breakResume = true;
+                log('\n[BREAK] Tiếp tục bắt ngay!');
+            }
+        } else if (cmd === 'p') {
+            state.prePauseState = {
+                autoSpawn: state.autoSpawn,
+                autoCatch: state.autoCatch,
+                autoFish: state.autoFish,
+            };
+            state.autoSpawn = false;
+            state.autoCatch = false;
+            state.autoFish = false;
+            state.paused = true;
+            log('\n[PAUSE] ⏸️ Đã tạm dừng tất cả chế độ! Gõ "c" để tiếp tục.');
         } else if (cmd === 'f') {
             state.autoFish = !state.autoFish;
             log(`\n[SETTING] Auto Fish: ${state.autoFish ? 'ON' : 'OFF'}`);
         } else if (cmd === 'i') {
             log(`\n[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Catch: ${state.autoCatch} | Auto Fish: ${state.autoFish}`);
+            if (state.paused) log('[STATUS] ⏸️ ĐANG TẠM DỪNG');
             log(stats.getSummary());
         } else if (cmd === 'e') {
             log('👋 Thoát...');
@@ -244,7 +271,8 @@ async function startAutoPokemeow() {
     });
 
     log('\n--- Pokemeow GLOBAL-AUTO (NO FILTERS) ---');
-    log('LỆNH: "s" (spawn) | "c" (catch) | "f" (fish) | "i" (info) | "e" (exit)');
+    log('LỆNH: "s" (spawn) | "a" (auto-catch) | "f" (fish) | "p" (pause) | "c" (continue) | "i" (info) | "e" (exit)');
+    log(`Chạy đa acc: set ACC_ID=2 && node index.js (hoặc set trong .env)`);
     log(`Trạng thái: Spawn [${state.autoSpawn}] | Catch [${state.autoCatch}] | Fish [${state.autoFish}]\n`);
 
     process.on('SIGINT', async () => {
@@ -322,8 +350,13 @@ async function startAutoPokemeow() {
             const sessionElapsed = now - state.sessionStart;
             if (sessionElapsed > rand(CONFIG.SESSION_BREAK_MIN, CONFIG.SESSION_BREAK_MAX)) {
                 const breakMs = rand(CONFIG.SESSION_BREAK_DURATION_MIN, CONFIG.SESSION_BREAK_DURATION_MAX);
-                log(`[BREAK] 😴 Nghỉ giải lao ${(breakMs / 1000).toFixed(0)}s...`);
-                await delay(breakMs);
+                log(`[BREAK] 😴 Nghỉ giải lao ${(breakMs / 1000).toFixed(0)}s (gõ "c" để bỏ qua)...`);
+                state.breakResume = false;
+                for (let b = 0; b < breakMs; b += 1000) {
+                    await delay(1000);
+                    if (state.breakResume) break;
+                }
+                if (state.breakResume) log('[BREAK] ⏭️ Bỏ qua nghỉ giải lao!');
                 state.sessionStart = Date.now();
                 state.cooldownMultiplier = 1;
                 continue;

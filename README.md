@@ -28,8 +28,10 @@ Lần đầu chạy sẽ mở Chrome, đăng nhập Discord thủ công. Dữ li
 | Lệnh | Chức năng |
 |------|-----------|
 | `s` | Bật/tắt auto spawn (`;p`) |
-| `c` | Bật/tắt auto catch |
+| `a` | Bật/tắt auto catch |
 | `f` | Bật/tắt auto fish (`;f`) |
+| `p` | Tạm dừng tất cả chế độ (lưu trạng thái hiện tại) |
+| `c` | Tiếp tục sau pause, hoặc bỏ qua giờ nghỉ |
 | `i` | Xem trạng thái + thống kê |
 | `e` | Thoát |
 
@@ -64,7 +66,9 @@ Khi cả `spawn` và `fish` đều bật, tool tự động luân phiên giữa 
 
 ## Captcha
 
-Khi gặp captcha, tất cả auto mode tự tắt. Sau khi nhập captcha thủ công và có tin nhắn "Thank you, you may continue playing!", bot tự động bật lại spawn, catch.
+Khi gặp captcha, tất cả auto mode tự tắt và hiển thị popup cảnh báo trên Windows. Popup **không block** luồng chính, nếu bạn nhập captcha trên điện thoại, bot tự động phát hiện tin nhắn "Thank you, you may continue playing!" và bật lại spawn/catch mà không cần bấm OK popup.
+
+Nếu captcha sai, bot chờ 15 phút rồi tự động resume.
 
 ## Cấu trúc project
 
@@ -86,11 +90,33 @@ Khi gặp captcha, tất cả auto mode tự tắt. Sau khi nhập captcha thủ
 - **Webhook**: Đặt biến môi trường `POKEMEOW_WEBHOOK` để nhận thông báo khi có rare/captcha
 - **Chống phát hiện**: Delay gõ phím theo phân phối Gaussian, di chuột jitter, scroll ngẫu nhiên
 - **Graceful shutdown**: Ctrl+C để lưu stats trước khi thoát
+- **Multi-account**: Dùng biến môi trường `ACC_ID` để chạy nhiều tài khoản (VD: `$env:ACC_ID=2; node index.js`)
+- **Telegram**: Đặt `TELEGRAM_BOT_TOKEN` và `TELEGRAM_CHAT_ID` để nhận thông báo qua Telegram
+- **Session break**: Bot tự động nghỉ giải lao sau 10-30 phút, có thể bỏ qua bằng lệnh `c`
 
-## Webhook
+## Màu sắc thông báo
 
-```bash
-# Windows PowerShell
-$env:POKEMEOW_WEBHOOK="https://discord.com/api/webhooks/..."
-npm start
+Console log và Discord webhook dùng chung bảng màu theo độ hiếm:
+
+| Độ hiếm | Console | Discord Embed |
+|---------|---------|---------------|
+| Legendary | Tím | `#A007F8` |
+| Shiny | Hồng | `#FF99CC` |
+| Super Rare | Vàng | `#F8F407` |
+| Rare | Cam | `#FB8A08` |
+| Uncommon | Xanh dương | `#13B5E7` |
+| Common | Xanh đậm | `#0855FB` |
+
+## Biến môi trường
+
+Có thể đặt trong file `.env` hoặc dùng trực tiếp:
+
+```env
+ACC_ID=1
+POKEMEOW_WEBHOOK=https://discord.com/api/webhooks/...
+DISCORD_USER_ID=123456789
+TELEGRAM_BOT_TOKEN=...
+TELEGRAM_CHAT_ID=...
+SPAWN_COOLDOWN=10000
+FISH_COOLDOWN=25000
 ```
