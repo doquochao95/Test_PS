@@ -43,6 +43,7 @@ async function startAutoPokemeow() {
         banServedAt: 0,
         cooldownMultiplier: 1,
         sessionStart: Date.now(),
+        breakCancelled: false,
     };
     let savedState = null;
     const messageChanged = { flag: false };
@@ -240,6 +241,9 @@ async function startAutoPokemeow() {
         } else if (cmd === 'i') {
             log(`\n[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Fish: ${state.autoFish}`);
             log(stats.getSummary());
+        } else if (cmd === 'c') {
+            state.breakCancelled = true;
+            log('\n⏭️ Bỏ qua break, tiếp tục...\n');
         } else if (cmd === 'e') {
             log('👋 Thoát...');
             stats.save();
@@ -248,6 +252,7 @@ async function startAutoPokemeow() {
             log('\nLỆNH:');
             log('  s  — Bật/tắt spawn');
             log('  f  — Bật/tắt fish');
+            log('  c  — Thoát break sớm');
             log('  i  — Thông tin & thống kê');
             log('  e  — Thoát');
             log('  h  — Help\n');
@@ -326,8 +331,13 @@ async function startAutoPokemeow() {
             const sessionElapsed = now - state.sessionStart;
             if (sessionElapsed > rand(CONFIG.SESSION_BREAK_MIN, CONFIG.SESSION_BREAK_MAX)) {
                 const breakMs = rand(CONFIG.SESSION_BREAK_DURATION_MIN, CONFIG.SESSION_BREAK_DURATION_MAX);
-                log(`[BREAK] 😴 Nghỉ giải lao ${(breakMs / 1000).toFixed(0)}s...`);
-                await delay(breakMs);
+                log(`[BREAK] 😴 Nghỉ giải lao ${(breakMs / 1000).toFixed(0)}s (gõ c để thoát sớm)...`);
+                state.breakCancelled = false;
+                const checkInterval = 1000;
+                for (let elapsed = 0; elapsed < breakMs; elapsed += checkInterval) {
+                    if (state.breakCancelled) break;
+                    await delay(checkInterval);
+                }
                 state.sessionStart = Date.now();
                 state.cooldownMultiplier = 1;
                 continue;

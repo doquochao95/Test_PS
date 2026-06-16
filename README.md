@@ -68,6 +68,7 @@ Mỗi acc có session riêng trong `pokemeow_user_data/<tên>/`.
 |------|-----------|
 | `s` | Bật/tắt auto spawn |
 | `f` | Bật/tắt auto fish |
+| `c` | Thoát break sớm |
 | `i` | Xem trạng thái + thống kê |
 | `e` | Thoát |
 
@@ -78,6 +79,7 @@ Mỗi acc có session riêng trong `pokemeow_user_data/<tên>/`.
 | `l` / `list` | List profiles (trạng thái + ID) |
 | `s` / `s <id\|name>` | Toggle spawn (1 profile hoặc all nếu không có arg) |
 | `f` / `f <id\|name>` | Toggle fish (1 profile hoặc all nếu không có arg) |
+| `c` / `c <id\|name>` | Thoát break sớm (1 profile hoặc all nếu không có arg) |
 | `i <id\|name>` | Info profile |
 | `start all` | Start tất cả profiles |
 | `start <id\|name,...>` | Start profile(s) theo ID hoặc tên, comma-separated |

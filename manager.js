@@ -78,6 +78,7 @@ function printHelp() {
   l / list                    List profiles
   s / s <id|name>             Toggle spawn
   f / f <id|name>             Toggle fish
+  c / c <id|name>             Thoát break sớm
   i <id|name>                 Info
   start all                   Start all profiles
   start <id|name,...>         Start profile(s) (ID or name, comma-separated)
@@ -118,6 +119,11 @@ function setupInputHandler() {
             } else {
                 console.log(`[MANAGER] ${arg} not found in profiles.json`);
             }
+        } else if (cmd === 'c' && arg) {
+            const p = resolveProfile(arg);
+            sendCommand(p ? p.name : arg, cmd);
+        } else if (cmd === 'c') {
+            children.forEach(({ child }) => child.stdin?.write(cmd + '\n'));
         } else if ((cmd === 's' || cmd === 'f' || cmd === 'i') && arg) {
             const p = resolveProfile(arg);
             sendCommand(p ? p.name : arg, cmd);
