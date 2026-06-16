@@ -255,16 +255,23 @@ async function injectSidebarCollapse(page) {
             document.body.appendChild(strip);
 
             let hovered = false;
+            let hoverTimer = null;
 
             strip.addEventListener('mouseenter', () => {
-                if (isCollapsed) {
+                if (!isCollapsed) return;
+                clearTimeout(hoverTimer);
+                hoverTimer = setTimeout(() => {
                     elements.forEach(el => el.classList.remove('sdc-collapsed'));
                     hovered = true;
-                }
+                }, 250);
             });
 
-            sidebar.addEventListener('mouseleave', (e) => {
-                if (isCollapsed && hovered && e.clientX >= sidebar.getBoundingClientRect().right - 1) {
+            strip.addEventListener('mouseleave', () => {
+                clearTimeout(hoverTimer);
+            });
+
+            sidebar.addEventListener('mouseleave', () => {
+                if (isCollapsed && hovered) {
                     elements.forEach(el => el.classList.add('sdc-collapsed'));
                     hovered = false;
                 }
