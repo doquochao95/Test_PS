@@ -8,7 +8,7 @@ const { setProfile, log, rand, delay, humanType, randomScroll, naturalPause } = 
 const {
     checkEmbed, tryCatch, clickRod, checkCatchResult,
     checkForCaptcha, checkForBan, readRarityFromEmbed,
-    getLastMessages, waitForFishPokemon,
+    getLastMessages, waitForFishPokemon, injectSidebarCollapse,
 } = require('./page-helper');
 const { showCaptchaAlert, sendWebhook, sendTelegram } = require('./notifier');
 
@@ -263,6 +263,7 @@ async function startAutoPokemeow() {
     try {
         await page.waitForSelector('[role="textbox"]', { timeout: 300000 });
         log('✅ Đã đăng nhập! Bắt đầu tự động.\n');
+        await injectSidebarCollapse(page);
     } catch {
         log('⚠️ Không phát hiện ô chat, kiểm tra lại đăng nhập.');
     }
