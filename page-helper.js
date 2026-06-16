@@ -201,10 +201,32 @@ async function injectSidebarCollapse(page) {
                 color: #dbdee1 !important;
             }
             .sdc-btn svg { width: 20px; height: 20px; }
+            .sdc-sidebar {
+                transition: width .3s ease, min-width .3s ease, flex-basis .3s ease !important;
+                overflow: hidden !important;
+            }
+            .sdc-sidebar.sdc-collapsed {
+                width: 0 !important;
+                min-width: 0 !important;
+                flex-basis: 0 !important;
+                padding: 0 !important;
+            }
+            .sdc-hover-zone {
+                position: fixed !important;
+                left: 0 !important;
+                top: 48px !important;
+                bottom: 0 !important;
+                width: 5px !important;
+                z-index: 999 !important;
+                cursor: default !important;
+                display: none !important;
+            }
+            .sdc-hover-zone.sdc-visible {
+                display: block !important;
+            }
         `;
         document.head.appendChild(style);
 
-        const COLLAPSED_W = '64px';
         let isCollapsed = false;
 
         function getChevron(left) {
@@ -220,7 +242,33 @@ async function injectSidebarCollapse(page) {
             const sidebar = document.querySelector('[data-collapsed]');
             if (!sidebar) return;
 
+            const wrapper = sidebar.querySelector('[class*="wrapper_"]');
+            const sidebarList = sidebar.querySelector('[class*="sidebarList_"]');
+            const panels = sidebar.querySelector('[class*="panels_"]');
             const sep = document.querySelector('div[role="separator"][aria-orientation="vertical"][aria-label="Resize Sidebar"]');
+            const elements = [wrapper, sidebarList, panels, sep].filter(Boolean);
+
+            elements.forEach(el => el.classList.add('sdc-sidebar'));
+
+            const strip = document.createElement('div');
+            strip.className = 'sdc-hover-zone';
+            document.body.appendChild(strip);
+
+            let hovered = false;
+
+            strip.addEventListener('mouseenter', () => {
+                if (isCollapsed) {
+                    elements.forEach(el => el.classList.remove('sdc-collapsed'));
+                    hovered = true;
+                }
+            });
+
+            sidebar.addEventListener('mouseleave', (e) => {
+                if (isCollapsed && hovered && e.clientX >= sidebar.getBoundingClientRect().right - 1) {
+                    elements.forEach(el => el.classList.add('sdc-collapsed'));
+                    hovered = false;
+                }
+            });
 
             const btn = document.createElement('button');
             btn.className = 'sdc-btn';
@@ -229,8 +277,9 @@ async function injectSidebarCollapse(page) {
 
             btn.addEventListener('click', () => {
                 isCollapsed = !isCollapsed;
-                sidebar.style.display = isCollapsed ? 'none' : '';
-                if (sep) sep.style.display = isCollapsed ? 'none' : '';
+                elements.forEach(el => el.classList.toggle('sdc-collapsed', isCollapsed));
+                strip.classList.toggle('sdc-visible', isCollapsed);
+                if (!isCollapsed) hovered = false;
                 btn.innerHTML = isCollapsed ? getChevron(false) : getChevron(true);
                 btn.title = isCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên';
             });
