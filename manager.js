@@ -1,4 +1,4 @@
-const { fork } = require('child_process');
+const { fork, spawn } = require('child_process');
 const path = require('path');
 const readline = require('readline');
 
@@ -10,6 +10,8 @@ if (!profiles || profiles.length === 0) {
 }
 
 const children = [];
+const childStates = new Map();
+let lockMonitor = null;
 
 function getChild(name) {
     return children.find(c => c.profile === name);
@@ -50,6 +52,11 @@ function startProfile(profile) {
         console.error(`[${name}] Error:`, err.message);
     });
 
+    child.on('message', (msg) => {
+        if (msg && msg.type === 'state') childStates.set(name, msg);
+    });
+
+    childStates.set(name, { autoSpawn: false, autoFish: false });
     children.push({ profile: name, child });
     console.log(`[MANAGER] Started profile: ${name}`);
 }
@@ -71,6 +78,70 @@ function sendCommand(target, cmd) {
     } else {
         console.log(`[MANAGER] ${target} not running`);
     }
+}
+
+function broadcastToAll(msg) {
+    children.forEach(({ child }) => {
+        if (child.connected) child.send(msg);
+    });
+}
+
+function startLockMonitor() {
+    let lastEvent = { type: '', time: 0 };
+    const DEBOUNCE_MS = 3000;
+    const script = `
+Add-Type @'
+    using System; using System.Runtime.InteropServices;
+    public class LockCheck {
+        [DllImport("user32.dll")] public static extern IntPtr OpenInputDesktop(uint f,bool i,uint a);
+        [DllImport("user32.dll")] public static extern bool CloseDesktop(IntPtr h);
+        public static bool IsLocked() {
+            IntPtr d = OpenInputDesktop(0,false,0x0100);
+            if(d==IntPtr.Zero) return true;
+            CloseDesktop(d); return false;
+        }
+    }
+'@
+$p=$false; while(1){$c=[LockCheck]::IsLocked(); if($c-ne$p){if($c){'LOCK'}else{'UNLOCK'}} $p=$c; Start-Sleep 1}
+    `.trim();
+    lockMonitor = spawn('powershell', ['-NoProfile', '-Command', script], { stdio: 'pipe' });
+    lockMonitor.stdout.on('data', (data) => {
+        const lines = data.toString().split('\n').filter(Boolean);
+        for (const line of lines) {
+            const t = line.trim();
+            const now = Date.now();
+            if (t === 'LOCK' && now - lastEvent.time > DEBOUNCE_MS) {
+                lastEvent = { type: 'LOCK', time: now };
+                console.log('[LOCK] 🚨 Màn hình bị khóa, tắt auto modes...');
+                broadcastToAll('lock');
+            } else if (t === 'UNLOCK' && now - lastEvent.time > DEBOUNCE_MS) {
+                lastEvent = { type: 'UNLOCK', time: now };
+                console.log('[LOCK] 🔓 Màn hình đã mở khóa!');
+                const { execSync } = require('child_process');
+                try {
+                    execSync(`
+                        Add-Type -AssemblyName System.Windows.Forms;
+                        [System.Windows.Forms.MessageBox]::Show(
+                            "Màn hình đã mở khóa! Click OK để restore auto modes.",
+                            "🔓 Unlocked",
+                            [System.Windows.Forms.MessageBoxButtons]::OK,
+                            [System.Windows.Forms.MessageBoxIcon]::Information,
+                            [System.Windows.Forms.MessageBoxDefaultButton]::Button1,
+                            [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly
+                        );
+                    `, { shell: 'powershell', timeout: 0 });
+                    children.forEach(({ child }) => child.send({ type: 'restoreState' }));
+                } catch {}
+            }
+        }
+    });
+    lockMonitor.on('exit', (code) => {
+        if (code !== 0 && lockMonitor) {
+            console.log(`[LOCK] Monitor chết (code ${code}), restart...`);
+            lockMonitor = null;
+            startLockMonitor();
+        }
+    });
 }
 
 function printHelp() {
@@ -127,11 +198,22 @@ function setupInputHandler() {
         } else if ((cmd === 's' || cmd === 'f' || cmd === 'i') && arg) {
             const p = resolveProfile(arg);
             sendCommand(p ? p.name : arg, cmd);
-        } else if (cmd === 's' || cmd === 'f') {
-            children.forEach(({ child }) => child.stdin?.write(cmd + '\n'));
+        } else if (cmd === 's') {
+            const anyOn = [...childStates.values()].some(s => s.autoSpawn);
+            const target = anyOn ? false : true;
+            console.log(`[MANAGER] Sync Spawn → ${target ? 'ON' : 'OFF'}`);
+            children.forEach(({ child }) => child.send({ type: 'setSpawn', value: target }));
+        } else if (cmd === 'f') {
+            const anyOn = [...childStates.values()].some(s => s.autoFish);
+            const target = anyOn ? false : true;
+            console.log(`[MANAGER] Sync Fish → ${target ? 'ON' : 'OFF'}`);
+            children.forEach(({ child }) => child.send({ type: 'setFish', value: target }));
+        } else if (cmd === 'i') {
+            children.forEach(({ child }) => child.stdin?.write('i\n'));
         } else if (cmd === 'e' || cmd === 'exit') {
             console.log('[MANAGER] Stopping all children...');
             children.forEach(({ child }) => child.kill('SIGINT'));
+            if (lockMonitor) { lockMonitor.kill(); lockMonitor = null; }
             setTimeout(() => process.exit(), 3000);
         } else if (cmd === 'h' || cmd === 'help') {
             printHelp();
@@ -144,6 +226,7 @@ function setupInputHandler() {
 process.on('SIGINT', () => {
     console.log('\n[MANAGER] Stopping all children...');
     children.forEach(({ child }) => child.kill('SIGINT'));
+    if (lockMonitor) { lockMonitor.kill(); lockMonitor = null; }
     setTimeout(() => process.exit(), 3000);
 });
 
@@ -162,4 +245,5 @@ rl.question('Start which profiles? (IDs or names, comma-separated, "all", or Ent
     console.log();
     setupInputHandler();
     printHelp();
+    startLockMonitor();
 });

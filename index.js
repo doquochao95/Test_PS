@@ -44,8 +44,11 @@ async function startAutoPokemeow() {
         cooldownMultiplier: 1,
         sessionStart: Date.now(),
         breakCancelled: false,
+        inBreak: false,
+        browserClosed: false,
     };
     let savedState = null;
+    let savedLockState = null;
     const messageChanged = { flag: false };
     const stats = new Stats(PROFILE);
 
@@ -80,8 +83,8 @@ async function startAutoPokemeow() {
         };
         state.autoSpawn = false;
         state.autoFish = false;
-        log('\n🚨 CAPTCHA DETECTED! All auto modes OFF.\n');
-        log('⏳ Đợi captcha được giải, sẽ tự động resume...\n');
+        log('🚨 CAPTCHA DETECTED! All auto modes OFF.');
+        log('⏳ Đợi captcha được giải, sẽ tự động resume...');
         await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!');
         await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!');
         showCaptchaAlert(page, DISPLAY_NAME, USER_DATA_DIR);
@@ -234,49 +237,73 @@ async function startAutoPokemeow() {
         const cmd = line.trim().toLowerCase();
         if (cmd === 's') {
             state.autoSpawn = !state.autoSpawn;
-            log(`\n[SETTING] Auto Spawn: ${state.autoSpawn ? 'ON' : 'OFF'}`);
+            log(`[SETTING] Auto Spawn: ${state.autoSpawn ? 'ON' : 'OFF'}`);
+            process.send?.({ type: 'state', autoSpawn: state.autoSpawn, autoFish: state.autoFish });
         } else if (cmd === 'f') {
             state.autoFish = !state.autoFish;
-            log(`\n[SETTING] Auto Fish: ${state.autoFish ? 'ON' : 'OFF'}`);
+            log(`[SETTING] Auto Fish: ${state.autoFish ? 'ON' : 'OFF'}`);
+            process.send?.({ type: 'state', autoSpawn: state.autoSpawn, autoFish: state.autoFish });
         } else if (cmd === 'i') {
-            log(`\n[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Fish: ${state.autoFish}`);
+            log(`[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Fish: ${state.autoFish}`);
             log(stats.getSummary());
         } else if (cmd === 'c') {
             state.breakCancelled = true;
-            log('\n⏭️ Bỏ qua break, tiếp tục...\n');
+            if (state.inBreak) log('⏭️ Bỏ qua break, tiếp tục...');
         } else if (cmd === 'e') {
             log('👋 Thoát...');
             stats.save();
             process.exit();
         } else if (cmd === 'h') {
-            log('\nLỆNH:');
+            log('LỆNH:');
             log('  s  — Bật/tắt spawn');
             log('  f  — Bật/tắt fish');
             log('  c  — Thoát break sớm');
             log('  i  — Thông tin & thống kê');
             log('  e  — Thoát');
-            log('  h  — Help\n');
+            log('  h  — Help');
         }
     });
 
     log('⏳ Đang chờ đăng nhập Discord...');
     try {
         await page.waitForSelector('[role="textbox"]', { timeout: 300000 });
-        log('✅ Đã đăng nhập! Bắt đầu tự động.\n');
+        log('✅ Đã đăng nhập! Bắt đầu tự động.');
         await injectSidebarCollapse(page);
     } catch {
         log('⚠️ Không phát hiện ô chat, kiểm tra lại đăng nhập.');
     }
-
-    log('\n--- Pokemeow GLOBAL-AUTO (NO FILTERS) ---');
-    log('LỆNH: s (spawn) | f (fish) | i (info) | e (exit) | h (help)');
-    log(`Trạng thái: Spawn [${state.autoSpawn}] | Fish [${state.autoFish}]\n`);
-
+    log(`Trạng thái: Spawn [${state.autoSpawn}] | Fish [${state.autoFish}]`);
     process.on('SIGINT', async () => {
-        log('\n👋 Graceful shutdown...');
+        log('👋 Graceful shutdown...');
+        state.browserClosed = true;
         stats.save();
         await context.close().catch(() => {});
         process.exit();
+    });
+
+    process.on('message', async (msg) => {
+        if (msg === 'lock') {
+            savedLockState = { autoSpawn: state.autoSpawn, autoFish: state.autoFish };
+            state.autoSpawn = false;
+            state.autoFish = false;
+            process.send?.({ type: 'state', autoSpawn: false, autoFish: false });
+        } else if (msg && msg.type === 'restoreState') {
+            if (savedLockState) {
+                state.autoSpawn = savedLockState.autoSpawn;
+                state.autoFish = savedLockState.autoFish;
+                log(`🔓 Đã restore: Spawn ${state.autoSpawn ? 'ON' : 'OFF'} | Fish ${state.autoFish ? 'ON' : 'OFF'}`);
+            }
+            savedLockState = null;
+            process.send?.({ type: 'state', autoSpawn: state.autoSpawn, autoFish: state.autoFish });
+        } else if (msg && msg.type === 'setSpawn') {
+            state.autoSpawn = msg.value;
+            process.send?.({ type: 'state', autoSpawn: state.autoSpawn, autoFish: state.autoFish });
+            log(`[SETTING] Auto Spawn: ${state.autoSpawn ? 'ON' : 'OFF'}`);
+        } else if (msg && msg.type === 'setFish') {
+            state.autoFish = msg.value;
+            process.send?.({ type: 'state', autoSpawn: state.autoSpawn, autoFish: state.autoFish });
+            log(`[SETTING] Auto Fish: ${state.autoFish ? 'ON' : 'OFF'}`);
+        }
     });
 
     async function idleHandler() {
@@ -286,23 +313,23 @@ async function startAutoPokemeow() {
         if (savedState && lowerRecent.includes('thank you')) {
             state.autoSpawn = savedState.autoSpawn;
             state.autoFish = savedState.autoFish;
-            log('\n✅ CAPTCHA SOLVED! Restored previous state.\n');
-            log(`[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Fish: ${state.autoFish}\n`);
+            log('✅ CAPTCHA SOLVED! Restored previous state.');
+            log(`[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Fish: ${state.autoFish}`);
             if (CONFIG.WEBHOOK_URL) await sendWebhook('✅ Captcha solved, bot resumed!');
             await sendTelegram('✅ Captcha solved! Bot tiếp tục tự động.');
             savedState = null;
         }
 
         if (savedState && lowerRecent.includes('temporarily banned')) {
-            log('\n❌ CAPTCHA FAILED! Đã bị ban tạm thời.\n');
-            log('⏳ Chờ 900s để tự động resume...\n');
+            log('❌ CAPTCHA FAILED! Đã bị ban tạm thời.');
+            log('⏳ Chờ 900s để tự động resume...');
             if (CONFIG.WEBHOOK_URL) await sendWebhook('❌ Captcha failed, banned for 15min');
             await sendTelegram('❌ Captcha sai! Bị ban 15 phút. Đang chờ tự động resume...');
             await delay(CONFIG.CAPTCHA_BAN_WAIT_MS);
             state.autoSpawn = savedState.autoSpawn;
             state.autoFish = savedState.autoFish;
-            log('\n✅ Đã hết ban, restored previous state.\n');
-            log(`[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Fish: ${state.autoFish}\n`);
+            log('✅ Đã hết ban, restored previous state.');
+            log(`[STATUS] Auto Spawn: ${state.autoSpawn} | Auto Fish: ${state.autoFish}`);
             state.banServedAt = Date.now();
             savedState = null;
         }
@@ -326,6 +353,7 @@ async function startAutoPokemeow() {
     }
 
     while (true) {
+        if (state.browserClosed) break;
         try {
             const now = Date.now();
 
@@ -334,11 +362,13 @@ async function startAutoPokemeow() {
                 const breakMs = rand(CONFIG.SESSION_BREAK_DURATION_MIN, CONFIG.SESSION_BREAK_DURATION_MAX);
                 log(`[BREAK] 😴 Nghỉ giải lao ${(breakMs / 1000).toFixed(0)}s (gõ c để thoát sớm)...`);
                 state.breakCancelled = false;
+                state.inBreak = true;
                 const checkInterval = 1000;
                 for (let elapsed = 0; elapsed < breakMs; elapsed += checkInterval) {
                     if (state.breakCancelled) break;
                     await delay(checkInterval);
                 }
+                state.inBreak = false;
                 state.sessionStart = Date.now();
                 state.cooldownMultiplier = 1;
                 continue;
@@ -386,9 +416,18 @@ async function startAutoPokemeow() {
 
             await delay(rand(800, 2000));
         } catch (err) {
+            if (state.browserClosed || err.message?.includes('closed') || err.message?.includes('detached')) {
+                state.browserClosed = true;
+                log('🛑 Browser đã đóng, thoát...');
+                break;
+            }
             console.error('Lỗi:', err.message);
         }
     }
+
+    stats.save();
+    await context.close().catch(() => {});
+    process.exit();
 }
 
 startAutoPokemeow().catch(console.error);
