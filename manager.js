@@ -46,10 +46,14 @@ function startProfile(profile) {
         console.log(`[${name}] Exited with code ${code}`);
         const idx = children.findIndex(c => c.child === child);
         if (idx !== -1) children.splice(idx, 1);
+        childStates.delete(name);
     });
 
     child.on('error', (err) => {
         console.error(`[${name}] Error:`, err.message);
+        const idx = children.findIndex(c => c.child === child);
+        if (idx !== -1) children.splice(idx, 1);
+        childStates.delete(name);
     });
 
     child.on('message', (msg) => {
