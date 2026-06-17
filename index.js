@@ -397,10 +397,13 @@ async function startAutoPokemeow() {
                         continue;
                     }
                     state.isRunning = true;
-                    await naturalPause();
-                    await execSpawn();
-                    state.lastSpawn = Date.now();
-                    state.isRunning = false;
+                    try {
+                        await naturalPause();
+                        await execSpawn();
+                        state.lastSpawn = Date.now();
+                    } finally {
+                        state.isRunning = false;
+                    }
                     await naturalPause();
                     continue;
                 }
@@ -414,10 +417,13 @@ async function startAutoPokemeow() {
                         continue;
                     }
                     state.isRunning = true;
-                    await naturalPause();
-                    await execFish();
-                    state.lastFish = Date.now();
-                    state.isRunning = false;
+                    try {
+                        await naturalPause();
+                        await execFish();
+                        state.lastFish = Date.now();
+                    } finally {
+                        state.isRunning = false;
+                    }
                     await naturalPause();
                     continue;
                 }
