@@ -352,6 +352,15 @@ async function startAutoPokemeow() {
         return Math.round(base * variance * state.cooldownMultiplier);
     }
 
+    async function safeDelay(ms) {
+        const step = 500;
+        for (let passed = 0; passed < ms; passed += step) {
+            if (state.browserClosed) return;
+            if (page.isClosed()) { state.browserClosed = true; return; }
+            await delay(Math.min(step, ms - passed));
+        }
+    }
+
     while (true) {
         if (state.browserClosed) break;
         try {
@@ -365,7 +374,7 @@ async function startAutoPokemeow() {
                 state.inBreak = true;
                 const checkInterval = 1000;
                 for (let elapsed = 0; elapsed < breakMs; elapsed += checkInterval) {
-                    if (state.breakCancelled) break;
+                    if (state.breakCancelled || state.browserClosed) break;
                     await delay(checkInterval);
                 }
                 state.inBreak = false;
@@ -376,7 +385,7 @@ async function startAutoPokemeow() {
 
             if (!state.autoSpawn && !state.autoFish) {
                 await idleHandler();
-                await delay(rand(800, 1500));
+                await safeDelay(rand(800, 1500));
                 continue;
             }
 
@@ -384,7 +393,7 @@ async function startAutoPokemeow() {
                 if (now - state.lastSpawn >= getDynamicCooldown(CONFIG.COOLDOWN.spawn)) {
                     if (Math.random() < CONFIG.SKIP_CYCLE_CHANCE) {
                         state.lastSpawn = now;
-                        await delay(rand(3000, 8000));
+                        await safeDelay(rand(3000, 8000));
                         continue;
                     }
                     state.isRunning = true;
@@ -401,7 +410,7 @@ async function startAutoPokemeow() {
                 if (now - state.lastFish >= getDynamicCooldown(CONFIG.COOLDOWN.fish)) {
                     if (Math.random() < CONFIG.SKIP_CYCLE_CHANCE) {
                         state.lastFish = now;
-                        await delay(rand(3000, 8000));
+                        await safeDelay(rand(3000, 8000));
                         continue;
                     }
                     state.isRunning = true;
@@ -414,7 +423,7 @@ async function startAutoPokemeow() {
                 }
             }
 
-            await delay(rand(800, 2000));
+            await safeDelay(rand(500, 1000));
         } catch (err) {
             if (state.browserClosed || err.message?.includes('closed') || err.message?.includes('detached')) {
                 state.browserClosed = true;
