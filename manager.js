@@ -91,7 +91,7 @@ function broadcastToAll(msg) {
 }
 
 function startLockMonitor() {
-    let lastEvent = { type: '', time: 0 };
+    let lastLockTime = 0, lastUnlockTime = 0;
     const DEBOUNCE_MS = 3000;
     const script = `
 Add-Type @'
@@ -114,12 +114,12 @@ $p=$false; while(1){$c=[LockCheck]::IsLocked(); if($c-ne$p){if($c){'LOCK'}else{'
         for (const line of lines) {
             const t = line.trim();
             const now = Date.now();
-            if (t === 'LOCK' && now - lastEvent.time > DEBOUNCE_MS) {
-                lastEvent = { type: 'LOCK', time: now };
+            if (t === 'LOCK' && now - lastLockTime > DEBOUNCE_MS) {
+                lastLockTime = now;
                 console.log('[LOCK] 🚨 Màn hình bị khóa, tắt auto modes...');
                 broadcastToAll('lock');
-            } else if (t === 'UNLOCK' && now - lastEvent.time > DEBOUNCE_MS) {
-                lastEvent = { type: 'UNLOCK', time: now };
+            } else if (t === 'UNLOCK' && now - lastUnlockTime > DEBOUNCE_MS) {
+                lastUnlockTime = now;
                 console.log('[LOCK] 🔓 Màn hình đã mở khóa!');
                 const { execSync } = require('child_process');
                 try {
