@@ -27,12 +27,12 @@ async function startAutoPokemeow() {
     const context = await chromium.launchPersistentContext(USER_DATA_DIR, {
         headless: false,
         channel: 'chrome',
-        args: ['--start-maximized'],
+        args: ['--start-maximized', `--app=${CONFIG.TARGET_URL}`, '--test-type', '--disable-infobars'],
         viewport: null,
     });
 
-    const page = await context.newPage();
-    await page.goto(CONFIG.TARGET_URL);
+    const page = context.pages()[0];
+    if (!page) { log('⚠️ Không thể mở trang app mode'); return; }
 
     const state = {
         autoSpawn: false,
