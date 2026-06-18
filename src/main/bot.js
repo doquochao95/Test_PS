@@ -69,18 +69,39 @@ class BotInstance {
     }
 
     async humanType(text) {
-        const TYPO_SET = 'abcdefghijklmnopqrstuvwxyz0123456789';
         for (const ch of text) {
             if (Math.random() < CONFIG.TYPO_CHANCE) {
-                const typo = TYPO_SET[rand(0, TYPO_SET.length - 1)];
-                this.wc.sendInputEvent({ type: 'char', keyCode: typo });
+                const typo = 'abcdefghijklmnopqrstuvwxyz0123456789'[rand(0, 35)];
+                await this.exec(`(() => {
+                    const el = document.querySelector('[role="textbox"]');
+                    if (!el) return;
+                    el.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(typo)}, code: 'Key${typo.toUpperCase()}', bubbles: true }));
+                    el.dispatchEvent(new KeyboardEvent('keypress', { key: ${JSON.stringify(typo)}, code: 'Key${typo.toUpperCase()}', bubbles: true }));
+                    el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: ${JSON.stringify(typo)}, bubbles: true, cancelable: true }));
+                    el.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: ${JSON.stringify(typo)}, bubbles: true, cancelable: true }));
+                    el.dispatchEvent(new KeyboardEvent('keyup', { key: ${JSON.stringify(typo)}, code: 'Key${typo.toUpperCase()}', bubbles: true }));
+                })()`);
                 await delay(this.gaussianRandom(CONFIG.HUMAN_TYPE_MEAN, CONFIG.HUMAN_TYPE_STD, CONFIG.HUMAN_TYPE_MIN, CONFIG.HUMAN_TYPE_MAX));
                 await delay(rand(200, 500));
-                this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Backspace' });
-                this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'Backspace' });
+                await this.exec(`(() => {
+                    const el = document.querySelector('[role="textbox"]');
+                    if (!el) return;
+                    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', keyCode: 8, which: 8, bubbles: true }));
+                    el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
+                    el.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
+                    el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Backspace', code: 'Backspace', keyCode: 8, which: 8, bubbles: true }));
+                })()`);
                 await delay(rand(100, 300));
             }
-            this.wc.sendInputEvent({ type: 'char', keyCode: ch });
+            await this.exec(`(() => {
+                const el = document.querySelector('[role="textbox"]');
+                if (!el) return;
+                el.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(ch)}, code: 'Key${ch.toUpperCase()}', bubbles: true }));
+                el.dispatchEvent(new KeyboardEvent('keypress', { key: ${JSON.stringify(ch)}, code: 'Key${ch.toUpperCase()}', bubbles: true }));
+                el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: ${JSON.stringify(ch)}, bubbles: true, cancelable: true }));
+                el.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: ${JSON.stringify(ch)}, bubbles: true, cancelable: true }));
+                el.dispatchEvent(new KeyboardEvent('keyup', { key: ${JSON.stringify(ch)}, code: 'Key${ch.toUpperCase()}', bubbles: true }));
+            })()`);
             await delay(this.gaussianRandom(CONFIG.HUMAN_TYPE_MEAN, CONFIG.HUMAN_TYPE_STD, CONFIG.HUMAN_TYPE_MIN, CONFIG.HUMAN_TYPE_MAX));
         }
     }
@@ -98,11 +119,26 @@ class BotInstance {
         if (!rect) return false;
         const tx = Math.round(rect.x + rand(5, Math.max(10, rect.w - 5)));
         const ty = Math.round(rect.y + rand(5, Math.max(10, rect.h - 5)));
-        this.wc.sendInputEvent({ type: 'mouseMove', x: tx, y: ty });
+        await this.exec(`(() => {
+            const el = document.elementFromPoint(${tx}, ${ty});
+            if (!el) return false;
+            el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: ${tx}, clientY: ${ty} }));
+            return true;
+        })()`);
         await delay(rand(200, 800));
-        this.wc.sendInputEvent({ type: 'mouseDown', x: tx, y: ty, button: 'left', clickCount: 1 });
+        await this.exec(`(() => {
+            const el = document.elementFromPoint(${tx}, ${ty});
+            if (!el) return false;
+            el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: ${tx}, clientY: ${ty}, button: 0, buttons: 1 }));
+            return true;
+        })()`);
         await delay(rand(30, 80));
-        this.wc.sendInputEvent({ type: 'mouseUp', x: tx, y: ty, button: 'left', clickCount: 1 });
+        await this.exec(`(() => {
+            const el = document.elementFromPoint(${tx}, ${ty});
+            if (!el) return false;
+            el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: ${tx}, clientY: ${ty}, button: 0 }));
+            return true;
+        })()`);
         await delay(rand(50, 150));
         if (ball) {
             await this.exec(`(() => {
@@ -313,35 +349,61 @@ class BotInstance {
     async clearAndType(text) {
         await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
         await delay(rand(200, 600));
-        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Control' });
-        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'a' });
-        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'a' });
-        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'Control' });
+        await this.exec(`(() => {
+            const el = document.querySelector('[role="textbox"]');
+            if (!el) return;
+            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', ctrlKey: true, bubbles: true }));
+            el.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', code: 'KeyA', ctrlKey: true, bubbles: true }));
+        })()`);
         await delay(rand(100, 300));
-        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Delete' });
-        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'Delete' });
+        await this.exec(`(() => {
+            const el = document.querySelector('[role="textbox"]');
+            if (!el) return;
+            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', keyCode: 46, which: 46, bubbles: true }));
+            el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentForward', bubbles: true, cancelable: true }));
+            el.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentForward', bubbles: true, cancelable: true }));
+            el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Delete', code: 'Delete', keyCode: 46, which: 46, bubbles: true }));
+        })()`);
         await delay(rand(200, 400));
         await this.humanType(text);
         await delay(rand(200, 500));
-        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
-        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+        await this.exec(`(() => {
+            const el = document.querySelector('[role="textbox"]');
+            if (!el) return;
+            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+            el.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+            el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+        })()`);
     }
 
     async typeInChat(text) {
         await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
         await delay(rand(200, 600));
-        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Control' });
-        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'a' });
-        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'a' });
-        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'Control' });
+        await this.exec(`(() => {
+            const el = document.querySelector('[role="textbox"]');
+            if (!el) return;
+            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', ctrlKey: true, bubbles: true }));
+            el.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', code: 'KeyA', ctrlKey: true, bubbles: true }));
+        })()`);
         await delay(rand(100, 300));
-        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Delete' });
-        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'Delete' });
+        await this.exec(`(() => {
+            const el = document.querySelector('[role="textbox"]');
+            if (!el) return;
+            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', keyCode: 46, which: 46, bubbles: true }));
+            el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentForward', bubbles: true, cancelable: true }));
+            el.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentForward', bubbles: true, cancelable: true }));
+            el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Delete', code: 'Delete', keyCode: 46, which: 46, bubbles: true }));
+        })()`);
         await delay(rand(200, 400));
         await this.humanType(text);
         await delay(rand(200, 600));
-        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
-        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+        await this.exec(`(() => {
+            const el = document.querySelector('[role="textbox"]');
+            if (!el) return;
+            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+            el.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+            el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+        })()`);
     }
 
     // ── Captcha ─────────────────────────────────────────────────────────
