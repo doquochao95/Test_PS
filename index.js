@@ -27,7 +27,12 @@ async function startAutoPokemeow() {
     const context = await chromium.launchPersistentContext(USER_DATA_DIR, {
         headless: false,
         channel: 'chrome',
-        args: ['--start-maximized', `--app=${CONFIG.TARGET_URL}`, '--test-type', '--disable-infobars'],
+        args: [
+            `--app=${CONFIG.TARGET_URL}`,
+            '--test-type', '--disable-infobars',
+            ...(process.env.WINDOW_X ? [`--window-position=${process.env.WINDOW_X},${process.env.WINDOW_Y}`] : []),
+            ...(process.env.WINDOW_W ? [`--window-size=${process.env.WINDOW_W},${process.env.WINDOW_H}`] : ['--start-maximized']),
+        ],
         viewport: null,
     });
 

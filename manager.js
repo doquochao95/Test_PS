@@ -1,4 +1,4 @@
-const { fork, spawn } = require('child_process');
+const { fork, spawn, execSync } = require('child_process');
 const path = require('path');
 const readline = require('readline');
 
@@ -11,7 +11,71 @@ if (!profiles || profiles.length === 0) {
 
 const children = [];
 const childStates = new Map();
+const gridPositions = new Map();
 let lockMonitor = null;
+
+function getScreenSize() {
+    try {
+        const out = execSync(
+            `powershell -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Width; [System.Windows.Forms.Screen]::PrimaryScreen.Bounds.Height"`,
+            { encoding: 'utf8', timeout: 5000 }
+        );
+        const [w, h] = out.trim().split(/\r?\n/).filter(Boolean).map(Number);
+        return { width: w || 1920, height: h || 1080 };
+    } catch { return { width: 1920, height: 1080 }; }
+}
+
+const MAX_GRID_COLS = 4;
+const MAX_CELL_ASPECT = 1.2;
+
+function bestGrid(n) {
+    if (n <= 0) return { cols: 1, rows: 1 };
+    const { width, height } = getScreenSize();
+
+    let cols = Math.min(n, MAX_GRID_COLS);
+    let rows = 1;
+
+    while (rows < n) {
+        if (cols * rows >= n) {
+            const cellW = width / cols;
+            const cellH = height / rows;
+            if (cellH / cellW <= MAX_CELL_ASPECT) break;
+        }
+        rows++;
+        if (cols * rows < n) {
+            cols = Math.ceil(n / rows);
+            if (cols > MAX_GRID_COLS) { cols = MAX_GRID_COLS; rows = Math.ceil(n / cols); }
+        }
+    }
+
+    return { cols, rows };
+}
+
+function calculateGridPositions() {
+    const { width, height } = getScreenSize();
+    const n = profiles.length;
+    if (n === 0) return;
+    const { cols, rows } = bestGrid(n);
+    const baseH = Math.floor(height / rows);
+    const remH = height - baseH * rows;
+    let i = 0, y = 0;
+    for (let row = 0; row < rows; row++) {
+        const h = baseH + (row < remH ? 1 : 0);
+        const count = Math.min(cols, n - row * cols);
+        const baseW = Math.floor(width / count);
+        const remW = width - baseW * count;
+        let x = 0;
+        for (let col = 0; col < count; col++) {
+            const w = baseW + (col < remW ? 1 : 0);
+            gridPositions.set(profiles[i].name, { x, y, width: w, height: h });
+            x += w;
+            i++;
+        }
+        y += h;
+    }
+}
+
+calculateGridPositions();
 
 function getChild(name) {
     return children.find(c => c.profile === name);
@@ -37,9 +101,20 @@ function startProfile(profile) {
         return;
     }
 
+    const pos = gridPositions.get(profile.name) || {};
+
     const child = fork(path.resolve('./index.js'), ['--profile', name], {
         stdio: ['pipe', 'inherit', 'inherit', 'ipc'],
-        env: { ...process.env, DISCORD_USER_ID: discordUserId },
+        env: {
+            ...process.env,
+            DISCORD_USER_ID: discordUserId,
+            ...(pos.x !== undefined ? {
+                WINDOW_X: String(pos.x),
+                WINDOW_Y: String(pos.y),
+                WINDOW_W: String(pos.width),
+                WINDOW_H: String(pos.height),
+            } : {}),
+        },
     });
 
     child.on('exit', (code) => {
