@@ -175,9 +175,75 @@ function createTray() {
     } catch {}
 }
 
+let lockMonitor = null;
+
+function startLockMonitor() {
+    const { spawn } = require('child_process');
+    let lastLockTime = 0, lastUnlockTime = 0;
+    const DEBOUNCE_MS = 3000;
+    const script = `
+Add-Type @'
+    using System; using System.Runtime.InteropServices;
+    public class LockCheck {
+        [DllImport("user32.dll")] public static extern IntPtr OpenInputDesktop(uint f,bool i,uint a);
+        [DllImport("user32.dll")] public static extern bool CloseDesktop(IntPtr h);
+        public static bool IsLocked() {
+            IntPtr d = OpenInputDesktop(0,false,0x0100);
+            if(d==IntPtr.Zero) return true;
+            CloseDesktop(d); return false;
+        }
+    }
+'@
+$p=$false; while(1){$c=[LockCheck]::IsLocked(); if($c-ne$p){if($c){'LOCK'}else{'UNLOCK'}} $p=$c; Start-Sleep 1}
+    `.trim();
+    lockMonitor = spawn('powershell', ['-NoProfile', '-Command', script], { stdio: 'pipe' });
+    lockMonitor.stdout.on('data', (data) => {
+        const lines = data.toString().split('\n').filter(Boolean);
+        for (const line of lines) {
+            const t = line.trim();
+            const now = Date.now();
+            if (t === 'LOCK' && now - lastLockTime > DEBOUNCE_MS) {
+                lastLockTime = now;
+                console.log('[LOCK] 🚨 Màn hình bị khóa, tắt auto modes...');
+                for (const key of Object.keys(botMap)) {
+                    botMap[key].bot.handleScreenLock();
+                }
+            } else if (t === 'UNLOCK' && now - lastUnlockTime > DEBOUNCE_MS) {
+                lastUnlockTime = now;
+                console.log('[LOCK] 🔓 Màn hình đã mở khóa!');
+                try {
+                    const { execSync } = require('child_process');
+                    execSync(`
+                        Add-Type -AssemblyName System.Windows.Forms;
+                        [System.Windows.Forms.MessageBox]::Show(
+                            "Man hinh da mo khoa! Click OK de restore auto modes.",
+                            "🔓 Unlocked",
+                            [System.Windows.Forms.MessageBoxButtons]::OK,
+                            [System.Windows.Forms.MessageBoxIcon]::Information,
+                            [System.Windows.Forms.MessageBoxDefaultButton]::Button1,
+                            [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly
+                        );
+                    `, { shell: 'powershell', timeout: 0 });
+                    for (const key of Object.keys(botMap)) {
+                        botMap[key].bot.handleScreenUnlock();
+                    }
+                } catch {}
+            }
+        }
+    });
+    lockMonitor.on('exit', (code) => {
+        if (code !== 0 && lockMonitor) {
+            console.log(`[LOCK] Monitor chết (code ${code}), restart...`);
+            lockMonitor = null;
+            startLockMonitor();
+        }
+    });
+}
+
 app.whenReady().then(() => {
     createWindow();
     createTray();
+    startLockMonitor();
 });
 app.on('window-all-closed', () => {
     app.quit();

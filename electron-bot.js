@@ -20,6 +20,7 @@ class BotInstance {
         this.loopRunning = false;
         this.messageChanged = false;
         this.savedState = null;
+        this.savedLockState = null;
         this.onCaptcha = null;
 
         const logDir = path.dirname(CONFIG.LOG_FILE);
@@ -738,6 +739,23 @@ class BotInstance {
         this.state.inBreak = false;
         if (this.state.autoFish && !this.loopRunning) this.startBot();
         if (!this.state.autoSpawn && !this.state.autoFish && this.loopRunning) this.stop();
+    }
+
+    handleScreenLock() {
+        this.savedLockState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish };
+        this.state.autoSpawn = false;
+        this.state.autoFish = false;
+        if (this.loopRunning) this.stop();
+    }
+
+    handleScreenUnlock() {
+        if (this.savedLockState) {
+            this.state.autoSpawn = this.savedLockState.autoSpawn;
+            this.state.autoFish = this.savedLockState.autoFish;
+            this.log(`🔓 Đã restore: Spawn ${this.state.autoSpawn ? 'ON' : 'OFF'} | Fish ${this.state.autoFish ? 'ON' : 'OFF'}`);
+            if ((this.state.autoSpawn || this.state.autoFish) && !this.loopRunning) this.startBot();
+        }
+        this.savedLockState = null;
     }
 
     getStatus() {
