@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, screen: electronScreen, webContents } = require('electron');
 const path = require('path');
 const profiles = require('../../profiles.json');
+const { getIcon } = require('./icon');
 
 app.commandLine.appendSwitch('disable-site-isolation-trials');
 const { BotInstance } = require('./bot');
@@ -18,6 +19,7 @@ function createWindow() {
         x: 0, y: 0, width, height,
         frame: false,
         transparent: false,
+        icon: getIcon(32),
         webPreferences: {
             preload: path.join(__dirname, '..', 'renderer', 'preload.js'),
             contextIsolation: true,
@@ -154,18 +156,9 @@ ipcMain.handle('devtools-view', (e, idx) => {
 let tray = null;
 
 function createTray() {
-    const { Tray, Menu, nativeImage } = require('electron');
+    const { Tray, Menu } = require('electron');
     try {
-        const size = 16;
-        const buf = Buffer.alloc(size * size * 4);
-        for (let y = 0; y < size; y++) {
-            for (let x = 0; x < size; x++) {
-                const i = (y * size + x) * 4;
-                buf[i] = 0xe9; buf[i + 1] = 0x45; buf[i + 2] = 0x60; buf[i + 3] = 255;
-            }
-        }
-        const icon = nativeImage.createFromBuffer(buf, { width: size, height: size });
-        tray = new Tray(icon);
+        tray = new Tray(getIcon(16));
         tray.setToolTip('Bot Control');
         const ctx = Menu.buildFromTemplate([
             { label: 'Hiện cửa sổ', click: () => { if (mainWin) { mainWin.show(); mainWin.focus(); } } },
@@ -243,6 +236,7 @@ $p=$false; while(1){$c=[LockCheck]::IsLocked(); if($c-ne$p){if($c){'LOCK'}else{'
 }
 
 app.whenReady().then(() => {
+    if (process.platform === 'win32') app.setAppUserModelId('PokemeowBot');
     createWindow();
     createTray();
     startLockMonitor();
