@@ -1,4 +1,6 @@
 let profiles = [];
+let allLogs = [];
+let logUserScrolled = false;
 
 function gridForCount(n) {
     if (n <= 0) return { cols: 1, rows: 1 };
@@ -20,17 +22,25 @@ async function init() {
         profiles = await window.api.getProfiles();
         buildProfileCards();
         updateGrid();
-    setInterval(pollStatus, 1000);
-    setInterval(pollLogs, 1000);
-    pollStatus();
-    pollLogs();
+        setInterval(pollStatus, 1000);
+        setInterval(pollLogs, 1000);
+        pollStatus();
+        pollLogs();
 
-    window.api.onCaptchaAlert((idx) => {
-        const wv = document.getElementById(`wv-${idx}`);
-        if (!wv) return;
-        wv.classList.add('captcha-alert');
-        setTimeout(() => wv.classList.remove('captcha-alert'), 12000);
-    });
+        const area = document.getElementById('log-area');
+        if (area) {
+            area.addEventListener('scroll', () => {
+                const atBottom = area.scrollTop + area.clientHeight >= area.scrollHeight - 40;
+                logUserScrolled = !atBottom;
+            });
+        }
+
+        window.api.onCaptchaAlert((idx) => {
+            const wv = document.getElementById(`wv-${idx}`);
+            if (!wv) return;
+            wv.classList.add('captcha-alert');
+            setTimeout(() => wv.classList.remove('captcha-alert'), 12000);
+        });
     } catch (err) {
         console.error('[RENDERER] init ERROR:', err);
     }
@@ -205,13 +215,23 @@ async function pollStatus() {
     }
 }
 
+function onLogSearch() {
+    renderLogs();
+}
+
 async function pollLogs() {
     const logs = await window.api.getLogs();
-    if (!logs || logs.length === 0) return;
+    if (!logs) return;
+    allLogs = logs;
+    renderLogs();
+}
+
+function renderLogs() {
     const area = document.getElementById('log-area');
     if (!area) return;
-
-    const last = logs.slice(-100);
+    const q = document.getElementById('log-search')?.value?.trim().toLowerCase() || '';
+    const filtered = q ? allLogs.filter(l => l.toLowerCase().includes(q)) : allLogs;
+    const last = filtered.slice(-100);
     area.innerHTML = last.map(line => {
         const escaped = escapeHtml(line);
         const withColors = escaped.replace(/\x1b\[38;2;(\d+);(\d+);(\d+)m([^\x1b]*)\x1b\[0m/g,
@@ -225,7 +245,11 @@ async function pollLogs() {
         else if (line.includes('BREAK') || line.includes('nghỉ')) cls = 'l-break';
         return `<span class="${cls}">${withColors}</span>\n`;
     }).join('');
-    area.scrollTop = area.scrollHeight;
+    const count = document.getElementById('log-search-count');
+    if (count) count.textContent = q ? `${filtered.length}/${allLogs.length}` : '';
+    if (!logUserScrolled) {
+        area.scrollTop = area.scrollHeight;
+    }
 }
 
 function escapeHtml(text) {
@@ -281,13 +305,6 @@ function minimize() { window.api.minimize(); }
 function maximize() { window.api.maximize(); }
 function hideWin() { window.api.hide(); }
 
-document.addEventListener('keydown', (e) => {
-    if (e.key === 'r' || e.key === 'R') {
-        document.querySelectorAll('webview').forEach(wv => wv.reload());
-    }
-    if (e.key === 'F12') {
-        profiles.forEach((_, i) => window.api.devtoolsView(i));
-    }
-});
+
 
 init();

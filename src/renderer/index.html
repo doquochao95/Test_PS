@@ -189,6 +189,10 @@ body {
   <div id="section-log" class="section">
     <div class="section-header">Log</div>
     <div class="section-body">
+      <div style="display:flex;gap:4px;margin-bottom:2px;flex-shrink:0">
+        <input id="log-search" type="text" placeholder="Search..." oninput="onLogSearch()" style="flex:1;background:#0a0a1a;border:1px solid #1a1a3e;color:#aaa;padding:1px 6px;border-radius:3px;font:12px monospace;outline:none">
+        <span id="log-search-count" style="color:#556688;font:11px monospace;line-height:20px;white-space:nowrap"></span>
+      </div>
       <div id="log-area"></div>
     </div>
   </div>
