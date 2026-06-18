@@ -77,12 +77,10 @@ function getColorByRarity(rarity) {
     return 0xEA250B;
 }
 
-async function sendWebhook(message) {
+async function sendWebhook(message, discordUserId) {
     if (!CONFIG.WEBHOOK_URL) return;
-    let content = message;
-    if (CONFIG.DISCORD_USER_ID) {
-        content = `<@${CONFIG.DISCORD_USER_ID}> ${content}`;
-    }
+    const uid = discordUserId || CONFIG.DISCORD_USER_ID;
+    let content = uid ? `<@${uid}> ${message}` : message;
     try {
         await fetch(CONFIG.WEBHOOK_URL, {
             method: 'POST',
@@ -92,11 +90,12 @@ async function sendWebhook(message) {
     } catch { }
 }
 
-async function sendCatchWebhook(pokeName, rarity, success) {
+async function sendCatchWebhook(pokeName, rarity, success, discordUserId) {
     if (!CONFIG.WEBHOOK_URL) return;
     const gifUrl = getPokemonGifUrl(pokeName);
     const color = success ? getColorByRarity(rarity) : 0xFF0000;
-    const mention = CONFIG.DISCORD_USER_ID ? `<@${CONFIG.DISCORD_USER_ID}>` : '';
+    const uid = discordUserId || CONFIG.DISCORD_USER_ID;
+    const mention = uid ? `<@${uid}>` : '';
     const rarityText = (rarity?.split('\n')[0] || '').toLowerCase();
 
     const successTitle = [

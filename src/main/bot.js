@@ -10,9 +10,6 @@ class BotInstance {
         this.idx = idx;
         this.wc = wc;
         this.profile = profile;
-        if (profile.discordUserId) {
-            CONFIG.DISCORD_USER_ID = profile.discordUserId;
-        }
         this.state = {
             autoSpawn: false, autoFish: false, isRunning: false,
             lastSpawn: 0, lastFish: 0, banServedAt: 0,
@@ -288,7 +285,7 @@ class BotInstance {
                 }
                 this.stats.recordCatch(pokeName, rarity, true);
                 if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
-                    await sendCatchWebhook(pokeName, rarity, true);
+                    await sendCatchWebhook(pokeName, rarity, true, this.profile.discordUserId);
                     await sendTelegramCatch(pokeName, rarity, true);
                 }
                 return true;
@@ -300,7 +297,7 @@ class BotInstance {
                 this.log(`${label} ❌ ${colorByRarity(pokeName, rarity)} đã thoát!`);
                 this.stats.recordCatch(pokeName, rarity, false);
                 if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
-                    await sendCatchWebhook(pokeName, rarity, false);
+                    await sendCatchWebhook(pokeName, rarity, false, this.profile.discordUserId);
                     await sendTelegramCatch(pokeName, rarity, false);
                 }
                 return false;
@@ -356,7 +353,7 @@ class BotInstance {
         this.state.autoFish = false;
         this.log('🚨 CAPTCHA DETECTED! All auto modes OFF.');
         this.log('⏳ Đợi captcha được giải, sẽ tự động resume...');
-        await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!');
+        await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!', this.profile.discordUserId);
         await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!');
         showCaptchaAlert(null, this.profile.name);
         if (this.onCaptcha) this.onCaptcha();
@@ -492,7 +489,7 @@ class BotInstance {
             this.state.autoFish = this.savedState.autoFish;
             this.log('✅ CAPTCHA SOLVED! Restored previous state.');
             this.log(`[STATUS] Auto Spawn: ${this.state.autoSpawn} | Auto Fish: ${this.state.autoFish}`);
-            if (CONFIG.WEBHOOK_URL) await sendWebhook('✅ Captcha solved, bot resumed!');
+            if (CONFIG.WEBHOOK_URL) await sendWebhook('✅ Captcha solved, bot resumed!', this.profile.discordUserId);
             await sendTelegram('✅ Captcha solved! Bot tiếp tục tự động.');
             this.savedState = null;
         }
@@ -500,7 +497,7 @@ class BotInstance {
         if (this.savedState && lowerRecent.includes('temporarily banned')) {
             this.log('❌ CAPTCHA FAILED! Đã bị ban tạm thời.');
             this.log('⏳ Chờ 900s để tự động resume...');
-            if (CONFIG.WEBHOOK_URL) await sendWebhook('❌ Captcha failed, banned for 15min');
+            if (CONFIG.WEBHOOK_URL) await sendWebhook('❌ Captcha failed, banned for 15min', this.profile.discordUserId);
             await sendTelegram('❌ Captcha sai! Bị ban 15 phút. Đang chờ tự động resume...');
             await delay(CONFIG.CAPTCHA_BAN_WAIT_MS);
             this.state.autoSpawn = this.savedState.autoSpawn;
@@ -637,7 +634,7 @@ class BotInstance {
     async runBot() {
         this.state.sessionStart = Date.now();
 
-        while (this.state.autoSpawn || this.state.autoFish) {
+        while (true) {
             if (this.state.browserClosed) break;
             try {
                 const now = Date.now();
@@ -702,6 +699,7 @@ class BotInstance {
 
                 await this.safeDelay(rand(500, 1000));
             } catch (err) {
+                if (this.state.browserClosed) break;
                 console.error(`[${this.profile.name}] Lỗi:`, err.message);
             }
         }
