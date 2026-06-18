@@ -11,7 +11,6 @@ contextBridge.exposeInMainWorld('api', {
     botResumeBreak: (idx) => ipcRenderer.invoke('bot-resume-break', idx),
     botStatus: () => ipcRenderer.invoke('bot-status'),
     injectSidebar: (idx) => ipcRenderer.invoke('inject-sidebar', idx),
-    expandSidebar: (idx) => ipcRenderer.invoke('expand-sidebar', idx),
     minimize: () => ipcRenderer.invoke('window-minimize'),
     maximize: () => ipcRenderer.invoke('window-maximize'),
     hide: () => ipcRenderer.invoke('window-hide'),

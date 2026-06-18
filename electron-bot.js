@@ -459,21 +459,6 @@ class BotInstance {
         this.log(`[Sidebar] ${result}`);
     }
 
-    async expandSidebar() {
-        await this.exec(`(() => {
-            const els = document.querySelectorAll('.sdc-sidebar.sdc-collapsed');
-            if (!els.length) return 'not_collapsed';
-            els.forEach(el => el.classList.remove('sdc-collapsed'));
-            const strip = document.querySelector('.sdc-hover-zone');
-            if (strip) strip.classList.remove('sdc-visible');
-            document.querySelectorAll('.sdc-btn').forEach(b => {
-                b.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><path d="M15.3 5.3a1 1 0 0 1 0 1.4L10.42 12l4.89 5.3a1 1 0 0 1-1.42 1.4l-5.5-6a1 1 0 0 1 0-1.4l5.5-6a1 1 0 0 1 1.42 0Z" fill="currentColor"/></svg>';
-                b.title = 'Thu gọn thanh bên';
-            });
-            return 'expanded';
-        })()`);
-    }
-
     // ── Core action loops ───────────────────────────────────────────────
 
     getDynamicCooldown(base) {

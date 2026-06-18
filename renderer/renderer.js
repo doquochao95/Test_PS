@@ -115,14 +115,6 @@ async function resumeBreak(idx) {
     await window.api.botResumeBreak(idx);
 }
 
-async function showSidebar(idx) {
-    await window.api.expandSidebar(idx);
-}
-
-async function allShowSidebar() {
-    profiles.forEach((_, i) => window.api.expandSidebar(i));
-}
-
 async function stopBot(idx) {
     await window.api.unregisterWebview(idx);
     removeWebview(idx);
@@ -140,10 +132,6 @@ async function injectSidebar(idx) {
 }
 
 async function allToggleSidebar() {
-    profiles.forEach((_, i) => window.api.injectSidebar(i));
-}
-
-async function allHideSidebar() {
     profiles.forEach((_, i) => window.api.injectSidebar(i));
 }
 

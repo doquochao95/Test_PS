@@ -135,11 +135,6 @@ ipcMain.handle('inject-sidebar', (e, idx) => {
     if (entry) entry.bot.injectSidebarCollapse();
 });
 
-ipcMain.handle('expand-sidebar', (e, idx) => {
-    const entry = botMap[idx];
-    if (entry) entry.bot.expandSidebar();
-});
-
 ipcMain.handle('get-logs', () => globalLogBuffer);
 
 ipcMain.handle('window-minimize', () => { if (mainWin) mainWin.minimize(); });
