@@ -1,10 +1,11 @@
 {
   "name": "test_ps",
   "version": "1.0.0",
-  "main": "debug_myuu.js",
+  "main": "electron-main.js",
   "scripts": {
     "start": "node index.js",
-    "manager": "node manager.js"
+    "manager": "node manager.js",
+    "electron": "electron ."
   },
   "keywords": [],
   "author": "",
@@ -12,6 +13,7 @@
   "description": "",
   "dependencies": {
     "dotenv": "^17.4.2",
+    "electron": "^34.5.8",
     "playwright": "^1.60.0"
   }
 }

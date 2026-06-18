@@ -1,0 +1,305 @@
+let profiles = [];
+
+function gridForCount(n) {
+    if (n <= 0) return { cols: 1, rows: 1 };
+    const cols = Math.min(n, 4);
+    const rows = Math.ceil(n / cols);
+    return { cols, rows };
+}
+
+function updateGrid() {
+    const content = document.getElementById('content');
+    const n = content.querySelectorAll('webview').length;
+    const { cols, rows } = gridForCount(n || 1);
+    content.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+    content.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
+}
+
+async function init() {
+    try {
+        profiles = await window.api.getProfiles();
+        buildProfileCards();
+        updateGrid();
+    setInterval(pollStatus, 1000);
+    setInterval(pollLogs, 1000);
+    pollStatus();
+    pollLogs();
+
+    window.api.onCaptchaAlert((idx) => {
+        const wv = document.getElementById(`wv-${idx}`);
+        if (!wv) return;
+        wv.classList.add('captcha-alert');
+        setTimeout(() => wv.classList.remove('captcha-alert'), 12000);
+    });
+    } catch (err) {
+        console.error('[RENDERER] init ERROR:', err);
+    }
+}
+
+function buildProfileCards() {
+    const row = document.getElementById('profiles-row');
+    row.innerHTML = '';
+    for (let i = 0; i < profiles.length; i++) {
+        const p = profiles[i];
+        const card = document.createElement('div');
+        card.className = 'profile-card';
+        card.id = `card-${i}`;
+        card.innerHTML = `
+            <div class="p-top">
+                <span class="status-dot idle" id="dot-${i}"></span>
+                <span class="p-name">${p.name}</span>
+                <span class="p-info" id="stats-${i}">OFF</span>
+            </div>
+            <div class="p-btns">
+                <div class="p-btns-row">
+                    <button id="start-${i}" onclick="startProfile(${i})" title="Mở cửa sổ Discord">▶ Start</button>
+                    <button id="spawn-${i}" onclick="toggleSpawn(${i})" title="Bật/tắt tự động Spawn" disabled>🌿 Spawn</button>
+                    <button id="fish-${i}" onclick="toggleFish(${i})" title="Bật/tắt tự động Fish" disabled>🎣 Fish</button>
+                    <button id="resume-${i}" onclick="resumeBreak(${i})" title="Thoát break sớm" disabled>☕ Resume</button>
+                </div>
+                <div class="p-btns-row">
+                    <button id="stop-${i}" onclick="stopBot(${i})" title="Dừng bot" disabled>⏹ Stop</button>
+                    <button id="restart-${i}" onclick="restartBot(${i})" title="Khởi động lại" disabled>🔄 Restart</button>
+                    <button id="sidebar-${i}" onclick="injectSidebar(${i})" title="Toggle sidebar Discord" disabled>⋮ Toggle Sidebar</button>
+                </div>
+            </div>
+        `;
+        row.appendChild(card);
+    }
+}
+
+function createWebview(idx) {
+    const wv = document.createElement('webview');
+    wv.id = `wv-${idx}`;
+    wv.setAttribute('partition', `persist:${profiles[idx].name}`);
+    wv.setAttribute('src', 'https://discord.com/app');
+    let registered = false;
+    wv.addEventListener('dom-ready', () => {
+        if (registered) return;
+        registered = true;
+        const wcId = wv.getWebContentsId();
+        console.log(`[RENDERER] webview ${idx} dom-ready, wcId=${wcId}, calling registerWebview...`);
+        window.api.registerWebview(idx, wcId).then(() => {
+            console.log(`[RENDERER] registerWebview(${idx}) done`);
+        }).catch(err => {
+            console.error(`[RENDERER] registerWebview(${idx}) ERROR:`, err);
+        });
+    });
+    document.getElementById('content').appendChild(wv);
+    console.log(`[RENDERER] createWebview(${idx}) appended`);
+    updateGrid();
+}
+
+function removeWebview(idx) {
+    const wv = document.getElementById(`wv-${idx}`);
+    if (wv) wv.remove();
+    updateGrid();
+}
+
+async function startProfile(idx) {
+    if (document.getElementById(`wv-${idx}`)) return;
+    createWebview(idx);
+}
+
+async function toggleSpawn(idx) {
+    await window.api.botToggleSpawn(idx);
+    pollStatus();
+}
+
+async function toggleFish(idx) {
+    await window.api.botToggleFish(idx);
+    pollStatus();
+}
+
+async function resumeBreak(idx) {
+    await window.api.botResumeBreak(idx);
+}
+
+async function showSidebar(idx) {
+    await window.api.expandSidebar(idx);
+}
+
+async function allShowSidebar() {
+    profiles.forEach((_, i) => window.api.expandSidebar(i));
+}
+
+async function stopBot(idx) {
+    await window.api.unregisterWebview(idx);
+    removeWebview(idx);
+    pollStatus();
+}
+
+async function restartBot(idx) {
+    await window.api.unregisterWebview(idx);
+    removeWebview(idx);
+    setTimeout(() => createWebview(idx), 500);
+}
+
+async function injectSidebar(idx) {
+    await window.api.injectSidebar(idx);
+}
+
+async function allToggleSidebar() {
+    profiles.forEach((_, i) => window.api.injectSidebar(i));
+}
+
+async function allHideSidebar() {
+    profiles.forEach((_, i) => window.api.injectSidebar(i));
+}
+
+async function pollStatus() {
+    const statuses = await window.api.botStatus();
+    if (!statuses) return;
+    let totalSpawn = 0, totalFish = 0, totalCaught = 0, running = 0, totalOn = 0;
+    for (let i = 0; i < statuses.length; i++) {
+        const s = statuses[i];
+        const dot = document.getElementById(`dot-${i}`);
+        const startBtn = document.getElementById(`start-${i}`);
+        const stopBtn = document.getElementById(`stop-${i}`);
+        const spawnBtn = document.getElementById(`spawn-${i}`);
+        const fishBtn = document.getElementById(`fish-${i}`);
+        const resumeBtn = document.getElementById(`resume-${i}`);
+        const restartBtn = document.getElementById(`restart-${i}`);
+        const sidebarBtn = document.getElementById(`sidebar-${i}`);
+        const statsEl = document.getElementById(`stats-${i}`);
+        if (!dot) continue;
+
+        if (!s.hasView) {
+            if (dot) dot.className = 'status-dot idle';
+            if (startBtn) startBtn.disabled = false;
+            if (spawnBtn) { spawnBtn.disabled = true; spawnBtn.style.background = '#0f3460'; spawnBtn.style.borderColor = '#1a1a4e'; }
+            if (fishBtn) { fishBtn.disabled = true; fishBtn.style.background = '#0f3460'; fishBtn.style.borderColor = '#1a1a4e'; }
+            if (resumeBtn) resumeBtn.disabled = true;
+            if (stopBtn) stopBtn.disabled = true;
+            if (restartBtn) restartBtn.disabled = true;
+            if (sidebarBtn) sidebarBtn.disabled = true;
+            if (statsEl) statsEl.textContent = 'OFF';
+            continue;
+        }
+
+        if (startBtn) startBtn.disabled = true;
+        if (spawnBtn) spawnBtn.disabled = false;
+        if (fishBtn) fishBtn.disabled = false;
+        if (resumeBtn) resumeBtn.disabled = false;
+        if (stopBtn) stopBtn.disabled = false;
+        if (restartBtn) restartBtn.disabled = false;
+        if (sidebarBtn) sidebarBtn.disabled = false;
+
+        if (s.autoSpawn && s.autoFish) dot.className = 'status-dot both';
+        else if (s.autoSpawn) dot.className = 'status-dot spawn';
+        else if (s.autoFish) dot.className = 'status-dot fish';
+        else dot.className = 'status-dot idle';
+
+        if (spawnBtn) {
+            spawnBtn.style.background = s.autoSpawn ? '#1a5a2e' : '#0f3460';
+            spawnBtn.style.borderColor = s.autoSpawn ? '#2a7a3e' : '#1a1a4e';
+        }
+        if (fishBtn) {
+            fishBtn.style.background = s.autoFish ? '#1a5a2e' : '#0f3460';
+            fishBtn.style.borderColor = s.autoFish ? '#2a7a3e' : '#1a1a4e';
+        }
+
+        if (statsEl) {
+            const min = Math.floor(s.elapsed / 60);
+            statsEl.textContent = `${min}m ${s.caught}C`;
+        }
+
+        totalSpawn += s.spawns;
+        totalFish += s.fish;
+        totalCaught += s.caught;
+        if (s.running) running++;
+        if (s.autoSpawn || s.autoFish) totalOn++;
+    }
+
+    const summary = document.getElementById('bb-summary');
+    if (summary) {
+        summary.textContent = `🌿${totalSpawn} 🎣${totalFish} ✅${totalCaught} | ${running}/${totalOn} running`;
+    }
+}
+
+async function pollLogs() {
+    const logs = await window.api.getLogs();
+    if (!logs || logs.length === 0) return;
+    const area = document.getElementById('log-area');
+    if (!area) return;
+
+    const last = logs.slice(-100);
+    area.innerHTML = last.map(line => {
+        const escaped = escapeHtml(line);
+        const withColors = escaped.replace(/\x1b\[38;2;(\d+);(\d+);(\d+)m([^\x1b]*)\x1b\[0m/g,
+            '<span style="color:rgb($1,$2,$3)">$4</span>');
+        let cls = '';
+        if (line.includes('CAPTCHA') || line.includes('captcha')) cls = 'l-captcha';
+        else if (line.includes('✅') || line.includes('caught')) cls = 'l-catch';
+        else if (line.includes('🎣') || line.includes('[F]')) cls = 'l-fish';
+        else if (line.includes('🌿') || line.includes('[S]')) cls = 'l-spawn';
+        else if (line.includes('ban') || line.includes('Ban') || line.includes('⛔')) cls = 'l-ban';
+        else if (line.includes('BREAK') || line.includes('nghỉ')) cls = 'l-break';
+        return `<span class="${cls}">${withColors}</span>\n`;
+    }).join('');
+    area.scrollTop = area.scrollHeight;
+}
+
+function escapeHtml(text) {
+    const d = document.createElement('div');
+    d.textContent = text;
+    return d.innerHTML;
+}
+
+async function allStart() {
+    profiles.forEach((_, i) => startProfile(i));
+}
+
+async function allSpawnOn() {
+    profiles.forEach((_, i) => window.api.botToggleSpawn(i, true));
+    setTimeout(pollStatus, 100);
+}
+async function allSpawnOff() {
+    profiles.forEach((_, i) => window.api.botToggleSpawn(i, false));
+    setTimeout(pollStatus, 100);
+}
+
+async function allFishOn() {
+    profiles.forEach((_, i) => window.api.botToggleFish(i, true));
+    setTimeout(pollStatus, 100);
+}
+async function allFishOff() {
+    profiles.forEach((_, i) => window.api.botToggleFish(i, false));
+    setTimeout(pollStatus, 100);
+}
+
+async function allStop() {
+    profiles.forEach((_, i) => {
+        window.api.unregisterWebview(i);
+        removeWebview(i);
+    });
+    setTimeout(pollStatus, 100);
+}
+
+async function allResume() {
+    profiles.forEach((_, i) => window.api.botResumeBreak(i));
+}
+
+async function allRestart() {
+    for (let i = 0; i < profiles.length; i++) {
+        await window.api.unregisterWebview(i);
+        removeWebview(i);
+    }
+    setTimeout(() => profiles.forEach((_, i) => createWebview(i)), 500);
+    setTimeout(pollStatus, 600);
+}
+
+function minimize() { window.api.minimize(); }
+function maximize() { window.api.maximize(); }
+function hideWin() { window.api.hide(); }
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'r' || e.key === 'R') {
+        document.querySelectorAll('webview').forEach(wv => wv.reload());
+    }
+    if (e.key === 'F12') {
+        profiles.forEach((_, i) => window.api.devtoolsView(i));
+    }
+});
+
+init();

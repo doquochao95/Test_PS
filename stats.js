@@ -35,12 +35,21 @@ class Stats {
         } catch { }
     }
 
+    get spawnCount() { return this.data.totalSpawn; }
+    get fishCount() { return this.data.totalFish; }
+    get catchCount() { return this.data.successCatch; }
+
     recordSpawn() {
         this.data.totalSpawn++;
     }
 
     recordFish() {
         this.data.totalFish++;
+    }
+
+    addCatch() {
+        this.data.successCatch++;
+        this.data.totalCatchAttempts++;
     }
 
     recordCatch(pokeName, rarity, success) {

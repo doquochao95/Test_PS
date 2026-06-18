@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font: 13px/1.4 sans-serif;
+  background: #1a1a2e;
+  color: #eee;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ── Top bar ── */
+#bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0 10px; background: #16213e;
+  border-bottom: 1px solid #0f3460;
+  height: 40px; -webkit-app-region: drag; flex-shrink: 0;
+}
+#bar h1 { font-size: 14px; color: #e94560; white-space: nowrap; margin-right: auto; }
+#bar .win-btn { background: #2a2a4a; border-color: #3a3a5a; }
+#bar .win-btn:hover { background: #4a4a6a; }
+#bar button {
+  -webkit-app-region: no-drag; background: #0f3460; color: #eee;
+  border: 1px solid #1a1a4e; padding: 3px 10px; border-radius: 4px;
+  cursor: pointer; font-size: 11px; white-space: nowrap;
+}
+#bar button:hover { background: #1a4a80; }
+#bar .close-btn { background: #e94560; border-color: #c73550; }
+#bar .close-btn:hover { background: #ff5568; }
+/* ── Content (webview grid) ── */
+#content {
+  flex: 1; position: relative;
+  display: grid;
+  grid-template-columns: 1fr;
+  grid-template-rows: 1fr;
+  gap: 2px;
+  background: #0a0a1a;
+}
+#content webview { width: 100%; height: 100%; border: none; }
+
+/* ── Bottom bar ── */
+#bottom-bar {
+  height: 300px; flex-shrink: 0;
+  background: #0d1b2e; border-top: 1px solid #1a3a5e;
+  display: flex; flex-direction: row;
+  padding: 0;
+}
+
+.section {
+  display: flex; flex-direction: column;
+}
+.section:last-child { border-right: none; }
+.section-header {
+  font-size: 10px; font-weight: 600; color: #556688;
+  text-transform: uppercase; letter-spacing: 1px;
+  padding: 3px 8px 2px;
+  background: #0a1424;
+  border-bottom: 1px solid #1a2a4e;
+  flex-shrink: 0; white-space: nowrap;
+}
+.section-body {
+  padding: 3px 8px; min-height: 0;
+}
+
+#left-panel {
+  flex: 2; display: flex; flex-direction: column;
+  border-right: 1px solid #1a2a4e; min-width: 0;
+}
+
+/* Section 1: Profile control row */
+#section-profiles { flex: 1; min-height: 0; }
+#section-profiles .section-body {
+  flex: 1; display: flex; gap: 4px; overflow-x: auto; padding-bottom: 4px;
+}
+.profile-card {
+  flex: 1; min-width: 0;
+  background: #111a2e; border: 1px solid #1a2a4e; border-radius: 4px;
+  display: flex; flex-direction: column;
+  padding: 3px 6px;
+  overflow: hidden;
+}
+.profile-card .p-top {
+  display: flex; align-items: center; gap: 4px;
+}
+.profile-card .p-name {
+  font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis;
+}
+.profile-card .p-btns { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
+.profile-card .p-btns-row { display: flex; gap: 3px; }
+.profile-card button {
+  flex: 1;
+  background: #0f3460; color: #eee; border: 1px solid #1a1a4e;
+  padding: 2px 3px; border-radius: 3px; cursor: pointer; font-size: 10px;
+  text-align: center; min-width: 0; white-space: nowrap;
+}
+.profile-card button:hover { background: #1a4a80; }
+.profile-card button:disabled { opacity: 0.35; cursor: default; }
+.profile-card button:disabled:hover { background: #0f3460; }
+.profile-card .p-info { font-size: 9px; color: #666; white-space: nowrap; margin-left: auto; }
+
+/* Section 2: Global buttons row */
+#section-global { flex-shrink: 0; }
+#section-global .section-body {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+}
+#section-global button {
+  background: #0f3460; color: #eee; border: 1px solid #1a1a4e;
+  padding: 2px 8px; border-radius: 3px; cursor: pointer; font-size: 11px;
+}
+#section-global button:hover { background: #1a4a80; }
+#section-global .bb-all-on { background: #1a5a2e; border-color: #2a7a3e; }
+#section-global .bb-all-off { background: #5a1a1a; border-color: #7a2a2a; }
+#section-global .bb-summary { font-size: 12px; color: #888; }
+
+/* Section 3: Log area */
+#section-log { flex: 1; min-width: 0; border-left: 1px solid #1a2a4e; }
+#section-log .section-body {
+  flex: 1; padding: 2px 8px 4px;
+  display: flex; flex-direction: column;
+}
+#log-area {
+  flex: 1; min-height: 0;
+  background: #0a0a1a; border: 1px solid #1a1a3e; border-radius: 3px;
+  padding: 2px 6px; font: 12px/1.4 monospace; color: #aaa;
+  overflow-y: auto; white-space: pre-wrap; word-break: break-all;
+}
+#log-area .l-captcha { color: #e94560; }
+#log-area .l-catch { color: #4ecca3; }
+#log-area .l-fish { color: #ffc857; }
+#log-area .l-spawn { color: #4ecca3; }
+#log-area .l-ban { color: #e94560; }
+#log-area .l-break { color: #ffc857; }
+
+.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.status-dot.idle { background: #555; }
+.status-dot.spawn { background: #4ecca3; }
+.status-dot.fish { background: #ffc857; }
+.status-dot.both { background: #e94560; }
+
+@keyframes captcha-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 red, inset 0 0 0 0 red; }
+  50% { box-shadow: 0 0 20px 4px red, inset 0 0 20px 4px red; }
+}
+#content webview.captcha-alert {
+  animation: captcha-pulse 1s ease-in-out infinite;
+  border: 2px solid red !important;
+  border-radius: 4px;
+}
+</style>
+</head>
+<body>
+<div id="bar">
+  <h1>Bot Control</h1>
+  <button onclick="minimize()" class="win-btn" title="Thu nhỏ">─</button>
+  <button onclick="maximize()" class="win-btn" title="Phóng to">☐</button>
+  <button onclick="hideWin()" class="win-btn" title="Ẩn">⤓</button>
+  <button onclick="window.close()" class="close-btn">✕</button>
+</div>
+<div id="content"></div>
+<div id="bottom-bar">
+  <div id="left-panel">
+    <div id="section-global" class="section">
+      <div class="section-header">Global</div>
+      <div class="section-body">
+        <button onclick="allStart()" title="Start tất cả profiles">▶ Start All</button>
+        <button class="bb-all-on" onclick="allSpawnOn()">🌿 Spawn All ON</button>
+        <button class="bb-all-off" onclick="allSpawnOff()">🌿 Spawn All OFF</button>
+        <button class="bb-all-on" onclick="allFishOn()">🎣 Fish All ON</button>
+        <button class="bb-all-off" onclick="allFishOff()">🎣 Fish All OFF</button>
+        <button onclick="allResume()" title="Thoát break sớm tất cả">☕ Resume All</button>
+        <button class="bb-all-off" onclick="allStop()">⏹ Stop All</button>
+        <button onclick="allRestart()" title="Khởi động lại tất cả">🔄 Restart All</button>
+        <button onclick="allToggleSidebar()" title="Toggle sidebar tất cả">⋮ Toggle Sidebar All</button>
+        <span class="bb-summary" id="bb-summary"></span>
+      </div>
+    </div>
+    <div id="section-profiles" class="section">
+      <div class="section-header">Profiles</div>
+      <div class="section-body" id="profiles-row"></div>
+    </div>
+  </div>
+  <div id="section-log" class="section">
+    <div class="section-header">Log</div>
+    <div class="section-body">
+      <div id="log-area"></div>
+    </div>
+  </div>
+</div>
+<script src="renderer.js"></script>
+</body>
+</html>

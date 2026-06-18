@@ -1,0 +1,768 @@
+const path = require('path');
+const fs = require('fs');
+const { CONFIG, getMaxBall, colorByRarity } = require('./config');
+const Stats = require('./stats');
+const { rand, delay } = require('./human-behavior');
+const { sendCatchWebhook, sendTelegramCatch, sendWebhook, sendTelegram, showCaptchaAlert } = require('./notifier');
+
+class BotInstance {
+    constructor(idx, wc, profile) {
+        this.idx = idx;
+        this.wc = wc;
+        this.profile = profile;
+        this.state = {
+            autoSpawn: false, autoFish: false, isRunning: false,
+            lastSpawn: 0, lastFish: 0, banServedAt: 0,
+            cooldownMultiplier: 1, sessionStart: Date.now(),
+            breakCancelled: false, inBreak: false, browserClosed: false,
+        };
+        this.stats = new Stats(profile.name);
+        this.loopRunning = false;
+        this.messageChanged = false;
+        this.savedState = null;
+        this.onCaptcha = null;
+
+        const logDir = path.dirname(CONFIG.LOG_FILE);
+        fs.mkdirSync(logDir, { recursive: true });
+        const logFile = path.resolve(logDir, `pokemeow_${profile.name}.log`);
+        this._logStream = fs.createWriteStream(logFile, { flags: 'a' });
+    }
+
+    ts() {
+        return new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    log(...args) {
+        const msg = `[${this.ts()}] [${this.profile.name}] ${args.join(' ')}`;
+        console.log(msg);
+        try { this._logStream.write(msg + '\n'); } catch {}
+    }
+
+    async exec(code) {
+        try {
+            return await this.wc.executeJavaScript(code);
+        } catch { return null; }
+    }
+
+    async click(selector) {
+        return this.exec(`document.querySelector(${JSON.stringify(selector)})?.click()`);
+    }
+
+    async waitForSelector(selector, timeout = 10000) {
+        const start = Date.now();
+        while (Date.now() - start < timeout) {
+            if (await this.exec(`!!document.querySelector(${JSON.stringify(selector)})`)) return true;
+            await delay(200);
+        }
+        return false;
+    }
+
+    // ── Human behavior ──────────────────────────────────────────────────
+
+    gaussianRandom(mean, std, min, max) {
+        let u = 0, v = 0;
+        while (u === 0) u = Math.random();
+        while (v === 0) v = Math.random();
+        const val = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v) * std + mean;
+        return Math.max(min || 50, Math.min(max || 1000, Math.round(val)));
+    }
+
+    async humanType(text) {
+        const TYPO_SET = 'abcdefghijklmnopqrstuvwxyz0123456789';
+        for (const ch of text) {
+            if (Math.random() < CONFIG.TYPO_CHANCE) {
+                const typo = TYPO_SET[rand(0, TYPO_SET.length - 1)];
+                this.wc.sendInputEvent({ type: 'char', keyCode: typo });
+                await delay(this.gaussianRandom(CONFIG.HUMAN_TYPE_MEAN, CONFIG.HUMAN_TYPE_STD, CONFIG.HUMAN_TYPE_MIN, CONFIG.HUMAN_TYPE_MAX));
+                await delay(rand(200, 500));
+                this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Backspace' });
+                this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'Backspace' });
+                await delay(rand(100, 300));
+            }
+            this.wc.sendInputEvent({ type: 'char', keyCode: ch });
+            await delay(this.gaussianRandom(CONFIG.HUMAN_TYPE_MEAN, CONFIG.HUMAN_TYPE_STD, CONFIG.HUMAN_TYPE_MIN, CONFIG.HUMAN_TYPE_MAX));
+        }
+    }
+
+    async randomScroll() {
+        if (Math.random() > 0.3) return;
+        await this.exec(`(() => {
+            const c = document.querySelector('[class*="scroller"]');
+            if (c) c.scrollBy(0, (Math.random() - 0.5) * 100);
+        })()`);
+        await delay(rand(200, 500));
+    }
+
+    async humanMouseClick(rect, ball) {
+        if (!rect) return false;
+        const tx = Math.round(rect.x + rand(5, Math.max(10, rect.w - 5)));
+        const ty = Math.round(rect.y + rand(5, Math.max(10, rect.h - 5)));
+        this.wc.sendInputEvent({ type: 'mouseMove', x: tx, y: ty });
+        await delay(rand(200, 800));
+        this.wc.sendInputEvent({ type: 'mouseDown', x: tx, y: ty, button: 'left', clickCount: 1 });
+        await delay(rand(30, 80));
+        this.wc.sendInputEvent({ type: 'mouseUp', x: tx, y: ty, button: 'left', clickCount: 1 });
+        await delay(rand(50, 150));
+        if (ball) {
+            await this.exec(`(() => {
+                const btn = document.querySelector('button:not([disabled]) img[alt*="${ball}" i]')?.closest('button');
+                if (btn) btn.click();
+                return !!btn;
+            })()`);
+        }
+        return true;
+    }
+
+    async naturalPause() {
+        if (Math.random() > CONFIG.NATURAL_PAUSE_CHANCE) return;
+        const duration = rand(CONFIG.NATURAL_PAUSE_MIN, CONFIG.NATURAL_PAUSE_MAX);
+        this.log(`⏸️  Tạm dừng ${(duration / 1000).toFixed(0)}s (hành vi tự nhiên)...`);
+        await delay(duration);
+    }
+
+    // ── Discord DOM helpers ─────────────────────────────────────────────
+
+    async getLastEmbed() {
+        return this.exec(`(() => {
+            const msgs = document.querySelectorAll('[role="article"]');
+            const msg = msgs[msgs.length - 1];
+            if (!msg) return null;
+            const embed = msg.querySelector('article[class*="embedFull"]');
+            if (!embed) return null;
+            const desc = embed.querySelector('[class*="embedDescription"]');
+            const author = embed.querySelector('[class*="embedAuthorName"]');
+            const footer = embed.querySelector('[class*="embedFooterText"]');
+            const nameEl = desc?.querySelector('strong:last-of-type');
+            return {
+                content: desc?.textContent || '',
+                footer: footer?.textContent || '',
+                full: embed.textContent,
+                author: author?.textContent || '',
+                pokeName: nameEl?.textContent?.trim() || '',
+            };
+        })()`);
+    }
+
+    async getLastMessages(n) {
+        return this.exec(`(() => {
+            return Array.from(document.querySelectorAll('[role="article"]'))
+                .slice(-${n})
+                .map(a => a.textContent?.trim() || '')
+                .join('\\n---\\n');
+        })()`);
+    }
+
+    async hasTextInMessages(text, n = 5) {
+        const msgs = await this.getLastMessages(n);
+        return msgs && msgs.toLowerCase().includes(text.toLowerCase());
+    }
+
+    // ── Ban / Captcha detection ─────────────────────────────────────────
+
+    async checkForBan() {
+        const text = await this.getLastMessages(1);
+        if (!text) return null;
+        if (text.includes('You can now catch')) return 0;
+        const m = text.match(/until\s+(.+?)\s+to catch/);
+        if (!m) return null;
+        const banUntil = new Date(m[1].replace(' at ', ' '));
+        const wait = banUntil.getTime() - Date.now();
+        return wait > 0 ? wait : 0;
+    }
+
+    async checkForCaptcha() {
+        const data = await this.getLastEmbed();
+        if (data && (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha'))) return data;
+        return null;
+    }
+
+    async readRarityFromEmbed(data) {
+        if (!data || !data.footer) return '';
+        return data.footer.split('\n')[0].trim();
+    }
+
+    // ── Catching ────────────────────────────────────────────────────────
+
+    async getBtnRect(ball) {
+        return this.exec(`(() => {
+            const msgs = document.querySelectorAll('[role="article"]');
+            const msg = msgs[msgs.length - 1];
+            if (!msg) return null;
+            const btn = msg.querySelector('button:not([disabled]) img[alt*="${ball}" i]')?.closest('button');
+            if (!btn) return null;
+            const r = btn.getBoundingClientRect();
+            return { x: r.x, y: r.y, w: r.width, h: r.height };
+        })()`);
+    }
+
+    async findAndClickBall(allowed) {
+        for (const ball of allowed) {
+            const rect = await this.getBtnRect(ball);
+            if (rect && await this.humanMouseClick(rect, ball)) return ball;
+        }
+        return null;
+    }
+
+    async tryCatch(rarity, isFishing) {
+        const hierarchy = ['pokeball', 'greatball', 'ultraball', 'premierball', 'diveball', 'masterball'];
+        let allowed;
+        if (isFishing) {
+            allowed = ['pokeball'];
+        } else {
+            const maxIdx = hierarchy.indexOf(getMaxBall(rarity));
+            allowed = hierarchy.slice(0, maxIdx + 1).reverse();
+        }
+        let result = await this.findAndClickBall(allowed);
+        if (result) return result;
+        for (let retry = 0; retry < 4; retry++) {
+            await delay(600);
+            result = await this.findAndClickBall(allowed);
+            if (result) return result;
+        }
+        return null;
+    }
+
+    async clickRod() {
+        for (let retry = 0; retry < 6; retry++) {
+            const rect = await this.exec(`(() => {
+                const msgs = document.querySelectorAll('[role="article"]');
+                const msg = msgs[msgs.length - 1];
+                if (!msg) return null;
+                const btns = msg.querySelectorAll('button:not([disabled])');
+                const btn = btns[btns.length - 1];
+                if (!btn) return null;
+                const r = btn.getBoundingClientRect();
+                return { x: r.x, y: r.y, w: r.width, h: r.height };
+            })()`);
+            if (rect) {
+                await this.humanMouseClick(rect);
+                await delay(rand(100, 300));
+                const clicked = await this.exec(`(() => {
+                    const msgs = document.querySelectorAll('[role="article"]');
+                    const msg = msgs[msgs.length - 1];
+                    if (!msg) return false;
+                    const btns = msg.querySelectorAll('button:not([disabled])');
+                    const btn = btns[btns.length - 1];
+                    if (btn) { btn.click(); return true; }
+                    return false;
+                })()`);
+                if (clicked) return true;
+            }
+            await delay(500);
+        }
+        return false;
+    }
+
+    async waitForFishPokemon() {
+        const maxCycles = rand(30, 50);
+        for (let j = 0; j < maxCycles; j++) {
+            await delay(rand(400, 700));
+            const poke = await this.getLastEmbed();
+            if (!poke || !poke.author) continue;
+            if (poke.full.toLowerCase().includes('got away')) return { type: 'gone' };
+            if (poke.footer && poke.footer.includes('Balls left') && poke.pokeName && poke.author.toLowerCase().includes('wild')) {
+                return { type: 'pokemon', pokeName: poke.pokeName, footer: poke.footer, data: poke };
+            }
+        }
+        return { type: 'timeout' };
+    }
+
+    async checkCatchResult(label) {
+        for (let j = 0; j < 50; j++) {
+            await delay(rand(400, 700));
+            const data = await this.getLastEmbed();
+            if (!data) continue;
+            const full = data.full;
+            if (full.includes('Great work') || full.includes('You caught a')) {
+                const pokeName = data.pokeName || '';
+                const rarity = data.footer || '';
+                const low = rarity.toLowerCase();
+                if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
+                    this.log(`${label} ✅ Bắt thành công ${colorByRarity(pokeName, rarity)}!`);
+                } else {
+                    this.log(`${label} ✅ Bắt thành công ${colorByRarity(pokeName, rarity)}!`);
+                }
+                this.stats.recordCatch(pokeName, rarity, true);
+                if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
+                    await sendCatchWebhook(pokeName, rarity, true);
+                    await sendTelegramCatch(pokeName, rarity, true);
+                }
+                return true;
+            }
+            if (full.includes('broke out') || full.includes('got away')) {
+                const pokeName = data.pokeName || '';
+                const rarity = data.footer || '';
+                const low = rarity.toLowerCase();
+                this.log(`${label} ❌ ${colorByRarity(pokeName, rarity)} đã thoát!`);
+                this.stats.recordCatch(pokeName, rarity, false);
+                if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
+                    await sendCatchWebhook(pokeName, rarity, false);
+                    await sendTelegramCatch(pokeName, rarity, false);
+                }
+                return false;
+            }
+            if (full.includes('captcha')) { await this.handleCaptcha(); return null; }
+        }
+        this.log(`${label} ⚠️ Không xác định được kết quả bắt.`);
+        return null;
+    }
+
+    // ── Input ───────────────────────────────────────────────────────────
+
+    async clearAndType(text) {
+        await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
+        await delay(rand(200, 600));
+        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Control' });
+        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'a' });
+        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'a' });
+        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'Control' });
+        await delay(rand(100, 300));
+        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Delete' });
+        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'Delete' });
+        await delay(rand(200, 400));
+        await this.humanType(text);
+        await delay(rand(200, 500));
+        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+    }
+
+    async typeInChat(text) {
+        await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
+        await delay(rand(200, 600));
+        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Control' });
+        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'a' });
+        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'a' });
+        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'Control' });
+        await delay(rand(100, 300));
+        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Delete' });
+        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'Delete' });
+        await delay(rand(200, 400));
+        await this.humanType(text);
+        await delay(rand(200, 600));
+        this.wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+        this.wc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+    }
+
+    // ── Captcha ─────────────────────────────────────────────────────────
+
+    async handleCaptcha() {
+        if (this.savedState) return;
+        this.savedState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish };
+        this.state.autoSpawn = false;
+        this.state.autoFish = false;
+        this.log('🚨 CAPTCHA DETECTED! All auto modes OFF.');
+        this.log('⏳ Đợi captcha được giải, sẽ tự động resume...');
+        await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!');
+        await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!');
+        showCaptchaAlert(null, this.profile.name);
+        if (this.onCaptcha) this.onCaptcha();
+    }
+
+    // ── Sidebar collapse ────────────────────────────────────────────────
+
+    async injectSidebarCollapse() {
+        const result = await this.exec(`(() => {
+            const existing = document.querySelector('.sdc-btn');
+            if (existing) { existing.click(); return 'toggled'; }
+            const maxWait = 30, poll = 500;
+            let waited = 0;
+            function waitForEl(sel) {
+                return new Promise(res => {
+                    const el = document.querySelector(sel);
+                    if (el) return res(el);
+                    const ob = new MutationObserver(() => {
+                        const e = document.querySelector(sel);
+                        if (e) { ob.disconnect(); res(e); }
+                    });
+                    ob.observe(document.body, { childList: true, subtree: true });
+                    setTimeout(() => { ob.disconnect(); res(null); }, maxWait * 1000);
+                });
+            }
+            async function init() {
+                const toolbar = await waitForEl('.toolbar__9293f, [class*="toolbar_"]');
+                if (!toolbar || toolbar.querySelector('.sdc-btn')) return 'notool';
+                const sidebar = document.querySelector('[data-collapsed]');
+                if (!sidebar) return 'noside';
+
+                const style = document.createElement('style');
+                style.textContent = '.sdc-btn{width:32px!important;height:24px!important;border:none!important;border-radius:4px!important;background:transparent!important;color:#949ba4!important;cursor:pointer!important;display:flex!important;align-items:center!important;justify-content:center!important;flex-shrink:0!important;padding:0!important;transition:color .15s,background .15s!important;line-height:0!important}.sdc-btn:hover{background:#1e1f22!important;color:#dbdee1!important}.sdc-btn svg{width:20px;height:20px}.sdc-sidebar{transition:width .3s ease,min-width .3s ease,flex-basis .3s ease!important;overflow:hidden!important}.sdc-sidebar.sdc-collapsed{width:0!important;min-width:0!important;flex-basis:0!important;padding:0!important}.sdc-hover-zone{position:fixed!important;left:0!important;top:48px!important;bottom:0!important;width:5px!important;z-index:999!important;cursor:default!important;display:none!important}.sdc-hover-zone.sdc-visible{display:block!important}';
+                document.head.appendChild(style);
+
+                let isCollapsed = false;
+                const wrapper = sidebar.querySelector('[class*="wrapper_"]');
+                const sidebarList = sidebar.querySelector('[class*="sidebarList_"]');
+                const panels = sidebar.querySelector('[class*="panels_"]');
+                const sep = document.querySelector('div[role="separator"][aria-orientation="vertical"][aria-label="Resize Sidebar"]');
+                const elements = [wrapper, sidebarList, panels, sep].filter(Boolean);
+                elements.forEach(el => el.classList.add('sdc-sidebar'));
+
+                const strip = document.createElement('div');
+                strip.className = 'sdc-hover-zone';
+                document.body.appendChild(strip);
+                let hovered = false, hoverTimer = null;
+                strip.addEventListener('mouseenter', () => {
+                    if (!isCollapsed) return;
+                    clearTimeout(hoverTimer);
+                    hoverTimer = setTimeout(() => { elements.forEach(el => el.classList.remove('sdc-collapsed')); hovered = true; }, 250);
+                });
+                strip.addEventListener('mouseleave', () => { clearTimeout(hoverTimer); });
+                sidebar.addEventListener('mouseleave', () => {
+                    if (isCollapsed && hovered) { elements.forEach(el => el.classList.add('sdc-collapsed')); hovered = false; }
+                });
+
+                const newBtn = document.createElement('button');
+                newBtn.className = 'sdc-btn';
+                const chevronLeft = '<svg viewBox="0 0 24 24" fill="none"><path d="M15.3 5.3a1 1 0 0 1 0 1.4L10.42 12l4.89 5.3a1 1 0 0 1-1.42 1.4l-5.5-6a1 1 0 0 1 0-1.4l5.5-6a1 1 0 0 1 1.42 0Z" fill="currentColor"/></svg>';
+                const chevronRight = '<svg viewBox="0 0 24 24" fill="none"><path d="M8.7 5.3a1 1 0 0 0 0 1.4l4.88 5.3-4.89 5.3a1 1 0 1 0 1.42 1.4l5.5-6a1 1 0 0 0 0-1.4l-5.5-6a1 1 0 0 0-1.42 0Z" fill="currentColor"/></svg>';
+                function updateAllBtns() {
+                    document.querySelectorAll('.sdc-btn').forEach(b => {
+                        b.innerHTML = isCollapsed ? chevronRight : chevronLeft;
+                        b.title = isCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên';
+                    });
+                }
+                newBtn.innerHTML = chevronLeft;
+                newBtn.title = 'Thu gọn thanh bên';
+                newBtn.addEventListener('click', () => {
+                    isCollapsed = !isCollapsed;
+                    elements.forEach(el => el.classList.toggle('sdc-collapsed', isCollapsed));
+                    strip.classList.toggle('sdc-visible', isCollapsed);
+                    if (!isCollapsed) hovered = false;
+                    updateAllBtns();
+                });
+                toolbar.insertBefore(newBtn, toolbar.firstChild);
+
+                new MutationObserver(() => {
+                    if (document.querySelector('textarea, input[type="text"], [role="textbox"], [contenteditable="true"]')) {
+                        if (!document.querySelector('.sdc-btn')) {
+                            const tb = document.querySelector('.toolbar__9293f, [class*="toolbar_"]');
+                            const sb = document.querySelector('[data-collapsed]');
+                            if (tb && sb) {
+                                const nbtn = document.createElement('button');
+                                nbtn.className = 'sdc-btn';
+                                nbtn.innerHTML = chevronLeft;
+                                nbtn.title = 'Thu gọn thanh bên';
+                                nbtn.addEventListener('click', () => newBtn.click());
+                                tb.insertBefore(nbtn, tb.firstChild);
+                                updateAllBtns();
+                            }
+                        }
+                    } else {
+                        const obtn = document.querySelector('.sdc-btn');
+                        if (obtn) obtn.remove();
+                    }
+                }).observe(document.body, { childList: true, subtree: true });
+
+                return 'ok';
+            }
+            return init();
+        })()`);
+        this.log(`[Sidebar] ${result}`);
+    }
+
+    async expandSidebar() {
+        await this.exec(`(() => {
+            const els = document.querySelectorAll('.sdc-sidebar.sdc-collapsed');
+            if (!els.length) return 'not_collapsed';
+            els.forEach(el => el.classList.remove('sdc-collapsed'));
+            const strip = document.querySelector('.sdc-hover-zone');
+            if (strip) strip.classList.remove('sdc-visible');
+            document.querySelectorAll('.sdc-btn').forEach(b => {
+                b.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><path d="M15.3 5.3a1 1 0 0 1 0 1.4L10.42 12l4.89 5.3a1 1 0 0 1-1.42 1.4l-5.5-6a1 1 0 0 1 0-1.4l5.5-6a1 1 0 0 1 1.42 0Z" fill="currentColor"/></svg>';
+                b.title = 'Thu gọn thanh bên';
+            });
+            return 'expanded';
+        })()`);
+    }
+
+    // ── Core action loops ───────────────────────────────────────────────
+
+    getDynamicCooldown(base) {
+        const variance = CONFIG.COOLDOWN_VARIANCE_MIN + Math.random() * (CONFIG.COOLDOWN_VARIANCE_MAX - CONFIG.COOLDOWN_VARIANCE_MIN);
+        this.state.cooldownMultiplier += (Math.random() - 0.48) * 0.05;
+        this.state.cooldownMultiplier = Math.max(0.6, Math.min(2.0, this.state.cooldownMultiplier));
+        return Math.round(base * variance * this.state.cooldownMultiplier);
+    }
+
+    async safeDelay(ms) {
+        const step = 500;
+        for (let passed = 0; passed < ms; passed += step) {
+            if (this.state.browserClosed) return;
+            await delay(Math.min(step, ms - passed));
+        }
+    }
+
+    async idleHandler() {
+        const recentText = await this.getLastMessages(5);
+        const lowerRecent = (recentText || '').toLowerCase();
+
+        if (this.savedState && lowerRecent.includes('thank you')) {
+            this.state.autoSpawn = this.savedState.autoSpawn;
+            this.state.autoFish = this.savedState.autoFish;
+            this.log('✅ CAPTCHA SOLVED! Restored previous state.');
+            this.log(`[STATUS] Auto Spawn: ${this.state.autoSpawn} | Auto Fish: ${this.state.autoFish}`);
+            if (CONFIG.WEBHOOK_URL) await sendWebhook('✅ Captcha solved, bot resumed!');
+            await sendTelegram('✅ Captcha solved! Bot tiếp tục tự động.');
+            this.savedState = null;
+        }
+
+        if (this.savedState && lowerRecent.includes('temporarily banned')) {
+            this.log('❌ CAPTCHA FAILED! Đã bị ban tạm thời.');
+            this.log('⏳ Chờ 900s để tự động resume...');
+            if (CONFIG.WEBHOOK_URL) await sendWebhook('❌ Captcha failed, banned for 15min');
+            await sendTelegram('❌ Captcha sai! Bị ban 15 phút. Đang chờ tự động resume...');
+            await delay(CONFIG.CAPTCHA_BAN_WAIT_MS);
+            this.state.autoSpawn = this.savedState.autoSpawn;
+            this.state.autoFish = this.savedState.autoFish;
+            this.log('✅ Đã hết ban, restored previous state.');
+            this.state.banServedAt = Date.now();
+            this.savedState = null;
+        }
+
+        const captcha = await this.checkForCaptcha();
+        if (captcha) {
+            if (this.state.banServedAt && Date.now() - this.state.banServedAt < CONFIG.STALE_CAPTCHA_SKIP_MS) return;
+            if (!this.savedState) await this.handleCaptcha();
+            return;
+        }
+    }
+
+    async handleCatchResult(label, data, rarity) {
+        const isFishing = label === '[F]';
+        await delay(rand(500, 1000));
+        const used = await this.tryCatch(rarity, isFishing);
+        if (used) {
+            await this.checkCatchResult(label);
+        } else {
+            this.log(`${label} ⚠️ Không click được nút bắt`);
+        }
+    }
+
+    async execSpawn() {
+        this.log('[S] 🌿 Đang săn Pokémon...');
+        this.stats.recordSpawn();
+        await this.clearAndType(CONFIG.SPAWN_COMMAND);
+        await this.randomScroll();
+
+        const maxCycles = rand(40, 80);
+        let found = false;
+        for (let i = 0; i < maxCycles; i++) {
+            if (i > 0 && i % 15 === 0) await delay(rand(1500, 4000));
+            await delay(rand(400, 700));
+
+            const data = await this.getLastEmbed();
+            if (!data) continue;
+
+            if (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha')) {
+                await this.handleCaptcha(); found = true; break;
+            }
+
+            const banWait = await this.checkForBan();
+            if (banWait === 0) { this.log('[S] ✅ Ban đã hết, tiếp tục...'); found = true; break; }
+            if (banWait) { this.log('[S] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...'); await delay(banWait + 2000); found = true; break; }
+
+            if (data.pokeName) {
+                const rarity = await this.readRarityFromEmbed(data);
+                this.log(`[S] 🐾 Phát hiện: ${colorByRarity(`${data.pokeName} - ${rarity}`, rarity)}`);
+                await this.handleCatchResult('[S]', data, rarity);
+                found = true; break;
+            }
+        }
+        if (!found) this.log('[S] ⚠️ Bot không phản hồi kịp thời.');
+    }
+
+    async execFish() {
+        this.log('[F] 🎣 Đang câu cá...');
+        this.stats.recordFish();
+        await this.clearAndType(CONFIG.FISH_COMMAND);
+        await this.randomScroll();
+
+        const maxCycles = rand(40, 80);
+        let found = false;
+        for (let i = 0; i < maxCycles; i++) {
+            if (i > 0 && i % 15 === 0) await delay(rand(1500, 4000));
+            await delay(rand(400, 700));
+
+            const data = await this.getLastEmbed();
+            if (!data) continue;
+
+            if (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha')) {
+                await this.handleCaptcha(); found = true; break;
+            }
+
+            const banWait = await this.checkForBan();
+            if (banWait === 0) { this.log('[F] ✅ Ban đã hết, tiếp tục...'); found = true; break; }
+            if (banWait) { this.log('[F] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...'); await delay(banWait + 2000); found = true; break; }
+
+            const rodClicked = await this.clickRod();
+            if (rodClicked) {
+                this.log('[F] 🎣 Cá cắn câu! Đã giựt cần!');
+                const fishResult = await this.waitForFishPokemon();
+                if (fishResult.type === 'gone') {
+                    this.log('[F] 😞 Pokémon đã thoát!');
+                } else if (fishResult.type === 'pokemon') {
+                    const { pokeName, footer } = fishResult;
+                    this.log(`[F] 🐟 ${colorByRarity(pokeName, footer)} xuất hiện!`);
+                    await this.handleCatchResult('[F]', fishResult.data, footer);
+                } else {
+                    this.log('[F] ⚠️ Pokémon không xuất hiện kịp thời.');
+                }
+                found = true; break;
+            }
+
+            if (data.author && data.author.toLowerCase().includes('ocean')) {
+                for (let r = 0; r < 10; r++) {
+                    await delay(rand(400, 700));
+                    if (await this.clickRod()) {
+                        this.log('[F] 🎣 Cá cắn câu! Đã giựt cần!');
+                        const fishResult = await this.waitForFishPokemon();
+                        if (fishResult.type === 'gone') {
+                            this.log('[F] 😞 Pokémon đã thoát!');
+                        } else if (fishResult.type === 'pokemon') {
+                            const { pokeName, footer } = fishResult;
+                            this.log(`[F] 🐟 ${colorByRarity(pokeName, footer)} xuất hiện!`);
+                            await this.handleCatchResult('[F]', fishResult.data, footer);
+                        } else {
+                            this.log('[F] ⚠️ Pokémon không xuất hiện kịp thời.');
+                        }
+                        found = true; break;
+                    }
+                }
+                if (!found) { this.log('[F] 😴 Không có cá cắn câu.'); found = true; }
+                break;
+            }
+
+            if (data.content && data.content.toLowerCase().includes('nibble')) {
+                this.log('[F] 😴 Không có cá cắn câu.');
+                found = true; break;
+            }
+        }
+        if (!found) this.log('[F] ⚠️ Bot không phản hồi kịp thời.');
+    }
+
+    // ── Main loop ───────────────────────────────────────────────────────
+
+    async runBot() {
+        this.state.sessionStart = Date.now();
+
+        while (this.state.autoSpawn || this.state.autoFish) {
+            if (this.state.browserClosed) break;
+            try {
+                const now = Date.now();
+
+                const sessionElapsed = now - this.state.sessionStart;
+                if (sessionElapsed > rand(CONFIG.SESSION_BREAK_MIN, CONFIG.SESSION_BREAK_MAX)) {
+                    const breakMs = rand(CONFIG.SESSION_BREAK_DURATION_MIN, CONFIG.SESSION_BREAK_DURATION_MAX);
+                    this.log(`[BREAK] 😴 Nghỉ giải lao ${(breakMs / 1000).toFixed(0)}s (gõ c để thoát sớm)...`);
+                    this.state.breakCancelled = false;
+                    this.state.inBreak = true;
+                    for (let elapsed = 0; elapsed < breakMs; elapsed += 1000) {
+                        if (this.state.breakCancelled || this.state.browserClosed) break;
+                        await delay(1000);
+                    }
+                    this.state.inBreak = false;
+                    this.state.sessionStart = Date.now();
+                    this.state.cooldownMultiplier = 1;
+                    continue;
+                }
+
+                if (!this.state.autoSpawn && !this.state.autoFish) {
+                    await this.idleHandler();
+                    await this.safeDelay(rand(800, 1500));
+                    continue;
+                }
+
+                if (this.state.autoSpawn && !this.state.isRunning) {
+                    if (now - this.state.lastSpawn >= this.getDynamicCooldown(CONFIG.COOLDOWN.spawn)) {
+                        if (Math.random() < CONFIG.SKIP_CYCLE_CHANCE) {
+                            this.state.lastSpawn = now;
+                            await this.safeDelay(rand(3000, 8000));
+                            continue;
+                        }
+                        this.state.isRunning = true;
+                        try {
+                            await this.naturalPause();
+                            await this.execSpawn();
+                            this.state.lastSpawn = Date.now();
+                        } finally { this.state.isRunning = false; }
+                        await this.naturalPause();
+                        continue;
+                    }
+                }
+
+                if (this.state.autoFish && !this.state.isRunning) {
+                    if (now - this.state.lastFish >= this.getDynamicCooldown(CONFIG.COOLDOWN.fish)) {
+                        if (Math.random() < CONFIG.SKIP_CYCLE_CHANCE) {
+                            this.state.lastFish = now;
+                            await this.safeDelay(rand(3000, 8000));
+                            continue;
+                        }
+                        this.state.isRunning = true;
+                        try {
+                            await this.naturalPause();
+                            await this.execFish();
+                            this.state.lastFish = Date.now();
+                        } finally { this.state.isRunning = false; }
+                        await this.naturalPause();
+                        continue;
+                    }
+                }
+
+                await this.safeDelay(rand(500, 1000));
+            } catch (err) {
+                console.error(`[${this.profile.name}] Lỗi:`, err.message);
+            }
+        }
+        this.loopRunning = false;
+    }
+
+    async startBot() {
+        if (this.loopRunning) return;
+        this.loopRunning = true;
+        this.state.sessionStart = Date.now();
+        this.runBot();
+    }
+
+    resumeFromBreak() {
+        this.state.breakCancelled = true;
+        this.state.inBreak = false;
+        this.state.sessionStart = Date.now();
+        this.state.cooldownMultiplier = 1;
+        this.log('☕ Đã thoát break sớm!');
+    }
+
+    stop() {
+        this.state.autoSpawn = false;
+        this.state.autoFish = false;
+        this.state.inBreak = true;
+        this.state.breakCancelled = true;
+    }
+
+    toggleSpawn(val) {
+        this.state.autoSpawn = val ?? !this.state.autoSpawn;
+        this.state.inBreak = false;
+        if (this.state.autoSpawn && !this.loopRunning) this.startBot();
+        if (!this.state.autoSpawn && !this.state.autoFish && this.loopRunning) this.stop();
+    }
+
+    toggleFish(val) {
+        this.state.autoFish = val ?? !this.state.autoFish;
+        this.state.inBreak = false;
+        if (this.state.autoFish && !this.loopRunning) this.startBot();
+        if (!this.state.autoSpawn && !this.state.autoFish && this.loopRunning) this.stop();
+    }
+
+    getStatus() {
+        return {
+            name: this.profile.name,
+            autoSpawn: this.state.autoSpawn,
+            autoFish: this.state.autoFish,
+            running: this.loopRunning,
+            elapsed: Math.floor((Date.now() - this.state.sessionStart) / 1000),
+            spawns: this.stats.spawnCount,
+            fish: this.stats.fishCount,
+            caught: this.stats.catchCount,
+        };
+    }
+}
+
+module.exports = { BotInstance };
