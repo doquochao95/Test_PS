@@ -479,8 +479,11 @@ class BotInstance {
     async idleHandler() {
         const recentText = await this.getLastMessages(5);
         const lowerRecent = (recentText || '').toLowerCase();
-
-        if (this.savedState && lowerRecent.includes('thank you')) {
+        const saved = !!this.savedState;
+        const hasThank = lowerRecent.includes('thank you');
+        const plain = (recentText || '').substring(0, 300).replace(/\n/g, '\\n');
+        this.log(`[CAPTCHA_DEBUG] savedState=${saved} hasThank=${hasThank} recent="${plain}"`);
+        if (saved && hasThank) {
             this.state.autoSpawn = this.savedState.autoSpawn;
             this.state.autoFish = this.savedState.autoFish;
             this.log('✅ CAPTCHA SOLVED! Restored previous state.');
@@ -504,6 +507,7 @@ class BotInstance {
         }
 
         const captcha = await this.checkForCaptcha();
+        this.log(`[CAPTCHA_DEBUG] checkForCaptcha=${!!captcha} savedState=${!!this.savedState}`);
         if (captcha) {
             if (this.state.banServedAt && Date.now() - this.state.banServedAt < CONFIG.STALE_CAPTCHA_SKIP_MS) return;
             if (!this.savedState) await this.handleCaptcha();
