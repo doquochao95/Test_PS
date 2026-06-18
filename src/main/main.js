@@ -1,7 +1,9 @@
 const { app, BrowserWindow, ipcMain, screen: electronScreen, webContents } = require('electron');
 const path = require('path');
-const profiles = require('./profiles.json');
-const { BotInstance } = require('./electron-bot');
+const profiles = require('../../profiles.json');
+
+app.commandLine.appendSwitch('disable-site-isolation-trials');
+const { BotInstance } = require('./bot');
 
 const globalLogBuffer = [];
 
@@ -17,13 +19,13 @@ function createWindow() {
         frame: false,
         transparent: false,
         webPreferences: {
-            preload: path.join(__dirname, 'renderer', 'preload.js'),
+            preload: path.join(__dirname, '..', 'renderer', 'preload.js'),
             contextIsolation: true,
             nodeIntegration: false,
             webviewTag: true,
         },
     });
-    mainWin.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+    mainWin.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
     mainWin.webContents.openDevTools({ mode: 'detach' });
 }
 

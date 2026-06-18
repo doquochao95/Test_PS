@@ -10,6 +10,9 @@ class BotInstance {
         this.idx = idx;
         this.wc = wc;
         this.profile = profile;
+        if (profile.discordUserId) {
+            CONFIG.DISCORD_USER_ID = profile.discordUserId;
+        }
         this.state = {
             autoSpawn: false, autoFish: false, isRunning: false,
             lastSpawn: 0, lastFish: 0, banServedAt: 0,
