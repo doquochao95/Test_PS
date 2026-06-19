@@ -35,6 +35,9 @@ async function init() {
             });
         }
 
+        lockScreenEnabled = await window.api.getLockScreen();
+        updateLockScreenBtn();
+
         window.api.onCaptchaAlert((idx) => {
             const wv = document.getElementById(`wv-${idx}`);
             if (!wv) return;
@@ -258,6 +261,20 @@ function escapeHtml(text) {
     const d = document.createElement('div');
     d.textContent = text;
     return d.innerHTML;
+}
+
+let lockScreenEnabled = true;
+
+async function toggleLockScreen() {
+    lockScreenEnabled = await window.api.setLockScreen(!lockScreenEnabled);
+    updateLockScreenBtn();
+}
+
+function updateLockScreenBtn() {
+    const btn = document.getElementById('btn-lock-screen');
+    if (!btn) return;
+    btn.style.background = lockScreenEnabled ? '#1a5a2e' : '#5a1a1a';
+    btn.style.borderColor = lockScreenEnabled ? '#2a7a3e' : '#7a2a2a';
 }
 
 async function allStart() {

@@ -19,6 +19,8 @@ contextBridge.exposeInMainWorld('api', {
     onCaptchaAlert: (cb) => ipcRenderer.on('captcha-alert', (e, idx) => cb(idx)),
     validateToken: (token) => ipcRenderer.invoke('validate-token', token),
     tokenValid: (token) => ipcRenderer.invoke('token-valid', token),
+    getLockScreen: () => ipcRenderer.invoke('get-lock-screen'),
+    setLockScreen: (val) => ipcRenderer.invoke('set-lock-screen', val),
     addProfile: (profile) => ipcRenderer.invoke('add-profile', profile),
     updateProfile: (idx, profile) => ipcRenderer.invoke('update-profile', idx, profile),
     deleteProfile: (idx) => ipcRenderer.invoke('delete-profile', idx),

@@ -216,6 +216,19 @@ ipcMain.handle('window-maximize', () => {
 ipcMain.handle('window-hide', () => { if (mainWin) mainWin.hide(); });
 ipcMain.handle('window-show', () => { if (mainWin) { mainWin.show(); mainWin.focus(); } });
 
+ipcMain.handle('get-lock-screen', () => lockScreenEnabled);
+ipcMain.handle('set-lock-screen', (e, val) => {
+    lockScreenEnabled = !!val;
+    if (!lockScreenEnabled && lockMonitor) {
+        lockMonitor.kill();
+        lockMonitor = null;
+        screenLocked = false;
+    } else if (lockScreenEnabled && !lockMonitor) {
+        startLockMonitor();
+    }
+    return lockScreenEnabled;
+});
+
 ipcMain.handle('devtools-view', (e, idx) => {
     const entry = botMap[idx];
     if (entry) entry.bot.wc.openDevTools({ mode: 'detach' });
@@ -256,7 +269,7 @@ ipcMain.handle('token-valid', (e, token) => {
     }
     createMainWindow();
     createTray();
-    startLockMonitor();
+    if (lockScreenEnabled) startLockMonitor();
     startTokenTimer();
 });
 
@@ -278,11 +291,11 @@ function createTray() {
 }
 
 let lockMonitor = null;
+let screenLocked = false;
+let lockScreenEnabled = true;
 
 function startLockMonitor() {
     const { spawn } = require('child_process');
-    let lastLockTime = 0, lastUnlockTime = 0;
-    const DEBOUNCE_MS = 3000;
     const script = `
 Add-Type @'
     using System; using System.Runtime.InteropServices;
@@ -300,18 +313,18 @@ $p=$false; while(1){$c=[LockCheck]::IsLocked(); if($c-ne$p){if($c){'LOCK'}else{'
     `.trim();
     lockMonitor = spawn('powershell', ['-NoProfile', '-Command', script], { stdio: 'pipe' });
     lockMonitor.stdout.on('data', (data) => {
+        if (!lockScreenEnabled) return;
         const lines = data.toString().split('\n').filter(Boolean);
         for (const line of lines) {
             const t = line.trim();
-            const now = Date.now();
-            if (t === 'LOCK' && now - lastLockTime > DEBOUNCE_MS) {
-                lastLockTime = now;
+            if (t === 'LOCK' && !screenLocked) {
+                screenLocked = true;
                 console.log('[LOCK] 🚨 Màn hình bị khóa, tắt auto modes...');
                 for (const key of Object.keys(botMap)) {
                     botMap[key].bot.handleScreenLock();
                 }
-            } else if (t === 'UNLOCK' && now - lastUnlockTime > DEBOUNCE_MS) {
-                lastUnlockTime = now;
+            } else if (t === 'UNLOCK' && screenLocked) {
+                screenLocked = false;
                 console.log('[LOCK] 🔓 Màn hình đã mở khóa!');
                 try {
                     const { execSync } = require('child_process');
@@ -334,7 +347,7 @@ $p=$false; while(1){$c=[LockCheck]::IsLocked(); if($c-ne$p){if($c){'LOCK'}else{'
         }
     });
     lockMonitor.on('exit', (code) => {
-        if (code !== 0 && lockMonitor) {
+        if (code !== 0 && lockMonitor && lockScreenEnabled) {
             console.log(`[LOCK] Monitor chết (code ${code}), restart...`);
             lockMonitor = null;
             startLockMonitor();
@@ -347,7 +360,7 @@ app.whenReady().then(() => {
     if (isDev()) {
         createMainWindow();
         createTray();
-        startLockMonitor();
+        if (lockScreenEnabled) startLockMonitor();
     } else {
         showLoginWindow();
     }
