@@ -2,7 +2,6 @@
     "webhookUrl": "https://discord.com/api/webhooks/1513700565228453918/Mg8tzIadL7BL5GRmfE5DunLeDCzvp5YjiVlbibYR05v6fDi5GXKyEA6tR3twjsHWOTim",
     "telegramBotToken": "",
     "telegramChatId": "",
-    "discordUserId": "",
     "spawnCooldown": 10000,
     "fishCooldown": 25000,
     "typoChance": 0.04,
