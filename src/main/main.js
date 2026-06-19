@@ -1,7 +1,21 @@
 const { app, BrowserWindow, ipcMain, screen: electronScreen, webContents } = require('electron');
 const path = require('path');
-const profiles = require('../../profiles.json');
+const fs = require('fs');
 const { getIcon } = require('./icon');
+const { validateToken, isDev } = require('./token');
+
+const PROFILES_FILE = isDev() ? 'profiles.Development.json' : 'profiles.json';
+let PROFILES_PATH;
+if (isDev()) {
+    PROFILES_PATH = path.join(__dirname, '..', '..', PROFILES_FILE);
+} else {
+    PROFILES_PATH = path.join(process.resourcesPath, 'app.asar.unpacked', 'profiles.json');
+}
+let profiles = JSON.parse(fs.readFileSync(PROFILES_PATH, 'utf8'));
+
+function saveProfiles() {
+    fs.writeFileSync(PROFILES_PATH, JSON.stringify(profiles, null, 4), 'utf8');
+}
 
 app.commandLine.appendSwitch('disable-site-isolation-trials');
 const { BotInstance } = require('./bot');
@@ -9,9 +23,10 @@ const { BotInstance } = require('./bot');
 const globalLogBuffer = [];
 
 let mainWin = null;
+let loginWin = null;
 const botMap = {}; // idx → { bot: BotInstance }
 
-function createWindow() {
+function createMainWindow() {
     const primary = electronScreen.getPrimaryDisplay();
     const { width, height } = primary.size;
 
@@ -28,12 +43,65 @@ function createWindow() {
         },
     });
     mainWin.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
-    mainWin.webContents.openDevTools({ mode: 'detach' });
+    if (isDev()) {
+        mainWin.webContents.openDevTools({ mode: 'detach' });
+    }
+}
+
+function showLoginWindow() {
+    loginWin = new BrowserWindow({
+        width: 480,
+        height: 340,
+        resizable: false,
+        frame: true,
+        title: 'Xác thực',
+        webPreferences: {
+            preload: path.join(__dirname, '..', 'renderer', 'preload.js'),
+            contextIsolation: true,
+            nodeIntegration: false,
+        },
+    });
+    loginWin.loadFile(path.join(__dirname, '..', 'renderer', 'login.html'));
+    loginWin.setMenu(null);
+    loginWin.on('closed', () => {
+        loginWin = null;
+        if (!mainWin) app.quit();
+    });
 }
 
 // ── IPC handlers ────────────────────────────────────────────────────────
 
 ipcMain.handle('get-profiles', () => profiles);
+
+ipcMain.handle('add-profile', (e, profile) => {
+    const maxId = profiles.reduce((m, p) => Math.max(m, p.id || 0), 0);
+    const newProfile = { id: maxId + 1, name: profile.name, discordUserId: profile.discordUserId };
+    profiles.push(newProfile);
+    saveProfiles();
+    return profiles;
+});
+
+ipcMain.handle('update-profile', (e, idx, profile) => {
+    if (profiles[idx]) {
+        profiles[idx].name = profile.name;
+        profiles[idx].discordUserId = profile.discordUserId;
+        saveProfiles();
+    }
+    return profiles;
+});
+
+ipcMain.handle('delete-profile', (e, idx) => {
+    if (idx >= 0 && idx < profiles.length) {
+        if (botMap[idx]) {
+            botMap[idx].bot.stop();
+            botMap[idx].bot.state.browserClosed = true;
+            delete botMap[idx];
+        }
+        profiles.splice(idx, 1);
+        saveProfiles();
+    }
+    return profiles;
+});
 
 ipcMain.handle('register-webview', (e, idx, wcId) => {
     if (botMap[idx]) {
@@ -153,6 +221,45 @@ ipcMain.handle('devtools-view', (e, idx) => {
     if (entry) entry.bot.wc.openDevTools({ mode: 'detach' });
 });
 
+// ── Token IPC ───────────────────────────────────────────────────────────
+
+let savedToken = null;
+let tokenTimer = null;
+
+function startTokenTimer() {
+    if (tokenTimer) clearInterval(tokenTimer);
+    tokenTimer = setInterval(() => {
+        if (!savedToken || !validateToken(savedToken)) {
+            clearInterval(tokenTimer);
+            tokenTimer = null;
+            savedToken = null;
+            if (tray) { tray.destroy(); tray = null; }
+            if (mainWin) { mainWin.close(); mainWin = null; }
+            if (lockMonitor) { lockMonitor.kill(); lockMonitor = null; }
+            Object.keys(botMap).forEach(k => {
+                if (botMap[k]) { botMap[k].bot.stop(); delete botMap[k]; }
+            });
+            showLoginWindow();
+        }
+    }, 30000);
+}
+
+ipcMain.handle('validate-token', (e, token) => {
+    return validateToken(token);
+});
+
+ipcMain.handle('token-valid', (e, token) => {
+    savedToken = token;
+    if (loginWin) {
+        loginWin.close();
+        loginWin = null;
+    }
+    createMainWindow();
+    createTray();
+    startLockMonitor();
+    startTokenTimer();
+});
+
 let tray = null;
 
 function createTray() {
@@ -237,9 +344,13 @@ $p=$false; while(1){$c=[LockCheck]::IsLocked(); if($c-ne$p){if($c){'LOCK'}else{'
 
 app.whenReady().then(() => {
     if (process.platform === 'win32') app.setAppUserModelId('PokemeowBot');
-    createWindow();
-    createTray();
-    startLockMonitor();
+    if (isDev()) {
+        createMainWindow();
+        createTray();
+        startLockMonitor();
+    } else {
+        showLoginWindow();
+    }
 });
 app.on('window-all-closed', () => {
     app.quit();

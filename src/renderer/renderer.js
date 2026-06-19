@@ -71,6 +71,8 @@ function buildProfileCards() {
                     <button id="stop-${i}" onclick="stopBot(${i})" title="Dừng bot" disabled>⏹ Stop</button>
                     <button id="restart-${i}" onclick="restartBot(${i})" title="Khởi động lại" disabled>🔄 Restart</button>
                     <button id="sidebar-${i}" onclick="injectSidebar(${i})" title="Toggle sidebar Discord" disabled>⋮ Toggle Sidebar</button>
+                    <button onclick="editProfile(${i})" style="background:#1a5a2e;border-color:#2a7a3e" title="Sửa">✎</button>
+                    <button onclick="deleteProfile(${i})" style="background:#5a1a1a;border-color:#7a2a2a" title="Xoá">✕</button>
                 </div>
             </div>
         `;
@@ -305,6 +307,45 @@ function minimize() { window.api.minimize(); }
 function maximize() { window.api.maximize(); }
 function hideWin() { window.api.hide(); }
 
+// ── Profile CRUD ──
 
+let editingIdx = -1;
+
+function showProfileModal(idx) {
+    editingIdx = idx >= 0 ? idx : -1;
+    document.getElementById('modal-title').textContent = editingIdx >= 0 ? 'Sửa Profile' : 'Thêm Profile';
+    document.getElementById('modal-name').value = editingIdx >= 0 ? profiles[editingIdx].name : '';
+    document.getElementById('modal-uid').value = editingIdx >= 0 ? profiles[editingIdx].discordUserId : '';
+    document.getElementById('profile-modal').classList.add('show');
+    document.getElementById('modal-save').onclick = saveProfile;
+}
+
+function closeProfileModal() {
+    document.getElementById('profile-modal').classList.remove('show');
+}
+
+async function saveProfile() {
+    const name = document.getElementById('modal-name').value.trim();
+    const discordUserId = document.getElementById('modal-uid').value.trim();
+    if (!name || !discordUserId) return;
+    if (editingIdx >= 0) {
+        profiles = await window.api.updateProfile(editingIdx, { name, discordUserId });
+    } else {
+        profiles = await window.api.addProfile({ name, discordUserId });
+    }
+    closeProfileModal();
+    buildProfileCards();
+}
+
+async function editProfile(idx) {
+    showProfileModal(idx);
+}
+
+async function deleteProfile(idx) {
+    if (!confirm(`Xoá profile "${profiles[idx].name}"?`)) return;
+    await window.api.deleteProfile(idx);
+    profiles = await window.api.getProfiles();
+    buildProfileCards();
+}
 
 init();

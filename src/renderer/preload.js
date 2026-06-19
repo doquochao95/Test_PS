@@ -17,4 +17,9 @@ contextBridge.exposeInMainWorld('api', {
     getLogs: () => ipcRenderer.invoke('get-logs'),
     devtoolsView: (idx) => ipcRenderer.invoke('devtools-view', idx),
     onCaptchaAlert: (cb) => ipcRenderer.on('captcha-alert', (e, idx) => cb(idx)),
+    validateToken: (token) => ipcRenderer.invoke('validate-token', token),
+    tokenValid: (token) => ipcRenderer.invoke('token-valid', token),
+    addProfile: (profile) => ipcRenderer.invoke('add-profile', profile),
+    updateProfile: (idx, profile) => ipcRenderer.invoke('update-profile', idx, profile),
+    deleteProfile: (idx) => ipcRenderer.invoke('delete-profile', idx),
 });

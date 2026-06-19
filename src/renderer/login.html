@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font: 14px/1.4 sans-serif;
+  background: #1a1a2e;
+  color: #eee;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  overflow: hidden;
+}
+.login-box {
+  background: #16213e;
+  border: 1px solid #0f3460;
+  border-radius: 8px;
+  padding: 32px;
+  width: 400px;
+  text-align: center;
+}
+.login-box h2 {
+  color: #e94560;
+  margin-bottom: 8px;
+  font-size: 18px;
+}
+.login-box p {
+  color: #888;
+  margin-bottom: 20px;
+  font-size: 13px;
+}
+.login-box input {
+  width: 100%;
+  padding: 10px 14px;
+  background: #0a0a1a;
+  border: 1px solid #1a1a4e;
+  border-radius: 4px;
+  color: #eee;
+  font-size: 14px;
+  outline: none;
+  margin-bottom: 16px;
+}
+.login-box input:focus {
+  border-color: #e94560;
+}
+.login-box button {
+  width: 100%;
+  padding: 10px;
+  background: #e94560;
+  border: none;
+  border-radius: 4px;
+  color: #fff;
+  font-size: 14px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.login-box button:hover {
+  background: #ff5568;
+}
+.login-box .error {
+  color: #e94560;
+  font-size: 12px;
+  margin-top: 12px;
+  display: none;
+}
+</style>
+</head>
+<body>
+<div class="login-box">
+  <h2>Xác thực</h2>
+  <p>Vui lòng nhập token để tiếp tục</p>
+  <input id="token-input" type="text" placeholder="Nhập token..." autofocus>
+  <button id="submit-btn">Xác nhận</button>
+  <div class="error" id="error-msg">Token không hợp lệ hoặc đã hết hạn!</div>
+</div>
+<script>
+const input = document.getElementById('token-input');
+const btn = document.getElementById('submit-btn');
+const error = document.getElementById('error-msg');
+
+async function submitToken() {
+  error.style.display = 'none';
+  const token = input.value.trim();
+  if (!token) {
+    error.textContent = 'Vui lòng nhập token!';
+    error.style.display = 'block';
+    return;
+  }
+  const valid = await window.api.validateToken(token);
+  if (valid) {
+    window.api.tokenValid(token);
+  } else {
+    error.textContent = 'Token không hợp lệ hoặc đã hết hạn!';
+    error.style.display = 'block';
+  }
+}
+
+btn.addEventListener('click', submitToken);
+input.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitToken(); });
+</script>
+</body>
+</html>

@@ -138,6 +138,36 @@ body {
 #log-area .l-ban { color: #e94560; }
 #log-area .l-break { color: #ffc857; }
 
+/* ── Modal ── */
+.modal-overlay {
+  display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6);
+  align-items: center; justify-content: center; z-index: 999;
+}
+.modal-overlay.show { display: flex; }
+.modal-box {
+  background: #16213e; border: 1px solid #0f3460; border-radius: 8px;
+  padding: 24px; width: 360px;
+}
+.modal-box h3 { color: #e94560; margin-bottom: 16px; font-size: 15px; }
+.modal-box label { display: block; font-size: 11px; color: #888; margin-bottom: 4px; }
+.modal-box input {
+  width: 100%; padding: 8px 10px; margin-bottom: 12px;
+  background: #0a0a1a; border: 1px solid #1a1a4e; border-radius: 4px;
+  color: #eee; font-size: 13px; outline: none;
+}
+.modal-box input:focus { border-color: #e94560; }
+.modal-actions { display: flex; gap: 8px; margin-top: 4px; }
+.modal-actions button {
+  flex: 1; padding: 8px; border: none; border-radius: 4px;
+  font-size: 13px; cursor: pointer; font-weight: 600;
+}
+.modal-actions .btn-primary { background: #e94560; color: #fff; }
+.modal-actions .btn-primary:hover { background: #ff5568; }
+.modal-actions .btn-cancel { background: #2a2a4a; color: #aaa; }
+.modal-actions .btn-cancel:hover { background: #3a3a5a; }
+.modal-actions .btn-danger { background: #5a1a1a; color: #fff; }
+.modal-actions .btn-danger:hover { background: #7a2a2a; }
+
 .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .status-dot.idle { background: #555; }
 .status-dot.spawn { background: #4ecca3; }
@@ -178,6 +208,7 @@ body {
         <button class="bb-all-off" onclick="allStop()">⏹ Stop All</button>
         <button onclick="allRestart()" title="Khởi động lại tất cả">🔄 Restart All</button>
         <button onclick="allToggleSidebar()" title="Toggle sidebar tất cả">⋮ Toggle Sidebar All</button>
+        <button onclick="showProfileModal()" style="background:#1a5a2e;border-color:#2a7a3e">+ Add Profile</button>
         <span class="bb-summary" id="bb-summary"></span>
       </div>
     </div>
@@ -194,6 +225,19 @@ body {
         <span id="log-search-count" style="color:#556688;font:11px monospace;line-height:20px;white-space:nowrap"></span>
       </div>
       <div id="log-area"></div>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="profile-modal">
+  <div class="modal-box">
+    <h3 id="modal-title">Thêm Profile</h3>
+    <label for="modal-name">Tên</label>
+    <input id="modal-name" type="text" placeholder="VD: acc1">
+    <label for="modal-uid">Discord User ID</label>
+    <input id="modal-uid" type="text" placeholder="VD: 123456789">
+    <div class="modal-actions">
+      <button class="btn-primary" id="modal-save">Lưu</button>
+      <button class="btn-cancel" onclick="closeProfileModal()">Huỷ</button>
     </div>
   </div>
 </div>
