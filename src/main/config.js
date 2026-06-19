@@ -1,25 +1,18 @@
-const path = require('path');
-require('dotenv').config();
-
 const CONFIG = {
-    USER_DATA_DIR: path.resolve('./pokemeow_user_data'),
-    TARGET_URL: 'https://discord.com/channels/@me',
     SPAWN_COMMAND: ';pokemon',
     FISH_COMMAND: ';fish',
     COOLDOWN: {
-        spawn: parseInt(process.env.SPAWN_COOLDOWN, 10) || 10000,
-        fish: parseInt(process.env.FISH_COOLDOWN, 10) || 25000,
+        spawn: 10000,
+        fish: 25000,
     },
-    BALL_HIERARCHY: ['pokeball', 'greatball', 'ultraball', 'premierball', 'masterball'],
     CAPTCHA_BAN_WAIT_MS: 900000,
     STALE_CAPTCHA_SKIP_MS: 10000,
-    LOG_FILE: path.resolve('./pokemeow.log'),
-    STATS_FILE: path.resolve('./pokemeow_stats.json'),
-    WEBHOOK_URL: process.env.POKEMEOW_WEBHOOK || '',
-    DISCORD_USER_ID: process.env.DISCORD_USER_ID || '',
-    TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN || '',
-    TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID || '',
-    POLL_INTERVAL_MS: 200,
+    LOG_FILE: './pokemeow.log',
+    WEBHOOK_URL: '',
+    DISCORD_NOTIFY: true,
+    TELEGRAM_NOTIFY: true,
+    TELEGRAM_BOT_TOKEN: '',
+    TELEGRAM_CHAT_ID: '',
     TYPO_CHANCE: 0.04,
     SKIP_CYCLE_CHANCE: 0.12,
     NATURAL_PAUSE_CHANCE: 0.25,

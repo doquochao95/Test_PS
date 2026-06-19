@@ -138,6 +138,30 @@ body {
 #log-area .l-ban { color: #e94560; }
 #log-area .l-break { color: #ffc857; }
 
+/* ── Settings Groups ── */
+.settings-group { margin-bottom: 12px; }
+.settings-group-title {
+  font-size: 10px; font-weight: 600; color: #556688;
+  text-transform: uppercase; letter-spacing: 1px;
+  margin-bottom: 6px;
+}
+.settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 6px;
+}
+.settings-grid .full { grid-column: 1 / -1; }
+.settings-field label {
+  display: block; font-size: 10px; color: #888; margin-bottom: 2px !important;
+}
+.settings-field input {
+  width: 100%; padding: 6px 8px;
+  background: #0a0a1a; border: 1px solid #1a1a4e; border-radius: 3px;
+  color: #eee; font-size: 12px; outline: none;
+}
+.settings-field input:focus { border-color: #e94560; }
+.settings-field input { margin-bottom: 0; }
+
 /* ── Modal ── */
 .modal-overlay {
   display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6);
@@ -209,7 +233,7 @@ body {
         <button onclick="allRestart()" title="Khởi động lại tất cả">🔄 Restart All</button>
         <button onclick="allToggleSidebar()" title="Toggle sidebar tất cả">⋮ Toggle Sidebar All</button>
         <button onclick="showProfileModal()" style="background:#1a5a2e;border-color:#2a7a3e">+ Add Profile</button>
-        <button id="btn-lock-screen" onclick="toggleLockScreen()" title="Bật/tắt tự động tắt bot khi khoá màn hình">🔒 Lock Screen</button>
+        <button onclick="showSettingsModal()" style="background:#2a2a5a;border-color:#4a4a7a">⚙ Settings</button>
         <span class="bb-summary" id="bb-summary"></span>
       </div>
     </div>
@@ -229,6 +253,164 @@ body {
     </div>
   </div>
 </div>
+<div class="modal-overlay" id="settings-modal">
+  <div class="modal-box" style="width:520px;max-height:90vh;display:flex;flex-direction:column">
+    <h3 style="flex-shrink:0">Cài đặt</h3>
+    <div style="display:flex;gap:4px;flex-shrink:0;margin-bottom:8px">
+      <button id="stab-basic" onclick="switchSettingsTab('basic')" style="flex:1;padding:6px;border-radius:4px;font-size:12px;cursor:pointer;font-weight:600;color:#fff;background:#0f3460;border:1px solid #1a1a4e">Cơ bản</button>
+      <button id="stab-advanced" onclick="switchSettingsTab('advanced')" style="flex:1;padding:6px;border-radius:4px;font-size:12px;cursor:pointer;font-weight:600;color:#888;background:#111a2e;border:1px solid #1a2a4e">Nâng cao</button>
+    </div>
+    <div id="stab-basic-content" style="flex:1;overflow-y:auto;padding-right:4px">
+      <div class="settings-group">
+        <div class="settings-group-title">Discord</div>
+        <div class="settings-grid">
+          <div style="grid-column:1/3">
+            <label for="set-webhookUrl">Webhook URL</label>
+            <input id="set-webhookUrl" type="text" placeholder="https://discord.com/api/webhooks/..." oninput="updateNotifyBtns()">
+          </div>
+          <div style="padding-top:22px">
+            <button id="btn-discord-notify" onclick="toggleNotify('discord')" style="width:100%;padding:6px;border-radius:4px;font-size:12px;cursor:pointer;font-weight:600;color:#fff;border:none">Discord</button>
+          </div>
+          </div>
+      </div>
+      <div class="settings-group">
+        <div class="settings-group-title">Telegram</div>
+        <div class="settings-grid">
+          <div>
+            <label for="set-telegramBotToken">Bot Token</label>
+            <input id="set-telegramBotToken" type="text" placeholder="123456789:ABCdef..." oninput="updateNotifyBtns()">
+          </div>
+          <div>
+            <label for="set-telegramChatId">Chat ID</label>
+            <input id="set-telegramChatId" type="text" placeholder="-1001234567890" oninput="updateNotifyBtns()">
+          </div>
+          <div style="padding-top:22px">
+            <button id="btn-telegram-notify" onclick="toggleNotify('telegram')" style="width:100%;padding:6px;border-radius:4px;font-size:12px;cursor:pointer;font-weight:600;color:#fff;border:none">Telegram</button>
+          </div>
+        </div>
+      </div>
+      <div class="settings-group">
+        <div class="settings-group-title">Cooldown</div>
+        <div class="settings-grid">
+          <div>
+            <label for="set-spawnCooldown">Spawn (ms)</label>
+            <input id="set-spawnCooldown" type="number" placeholder="10000">
+          </div>
+          <div>
+            <label for="set-fishCooldown">Fish (ms)</label>
+            <input id="set-fishCooldown" type="number" placeholder="25000">
+          </div>
+        </div>
+      </div>
+      <div class="settings-group">
+        <button id="btn-lock-screen" onclick="toggleLockScreen()" style="width:100%;padding:8px;border-radius:4px;font-size:13px;cursor:pointer;font-weight:600;color:#fff;border:none"></button>
+      </div>
+    </div>
+    <div id="stab-advanced-content" style="flex:1;overflow-y:auto;padding-right:4px;display:none">
+      <div class="settings-group">
+        <div class="settings-group-title">Human Behavior</div>
+        <div class="settings-grid">
+          <div class="settings-field">
+            <label for="set-typoChance">Typo Chance</label>
+            <input id="set-typoChance" type="number" step="0.01" min="0" max="1" placeholder="0.04">
+          </div>
+          <div class="settings-field">
+            <label for="set-skipCycleChance">Skip Cycle Chance</label>
+            <input id="set-skipCycleChance" type="number" step="0.01" min="0" max="1" placeholder="0.12">
+          </div>
+          <div class="settings-field">
+            <label for="set-naturalPauseChance">Natural Pause Chance</label>
+            <input id="set-naturalPauseChance" type="number" step="0.01" min="0" max="1" placeholder="0.25">
+          </div>
+          <div class="settings-field">
+            <label for="set-naturalPauseMin">Pause Min (ms)</label>
+            <input id="set-naturalPauseMin" type="number" placeholder="2000">
+          </div>
+          <div class="settings-field">
+            <label for="set-naturalPauseMax">Pause Max (ms)</label>
+            <input id="set-naturalPauseMax" type="number" placeholder="10000">
+          </div>
+          <div class="settings-field">
+            <label for="set-humanTypeMean">Type Mean (ms)</label>
+            <input id="set-humanTypeMean" type="number" placeholder="350">
+          </div>
+          <div class="settings-field">
+            <label for="set-humanTypeStd">Type Std (ms)</label>
+            <input id="set-humanTypeStd" type="number" placeholder="120">
+          </div>
+          <div class="settings-field">
+            <label for="set-humanTypeMin">Type Min (ms)</label>
+            <input id="set-humanTypeMin" type="number" placeholder="150">
+          </div>
+          <div class="settings-field">
+            <label for="set-humanTypeMax">Type Max (ms)</label>
+            <input id="set-humanTypeMax" type="number" placeholder="700">
+          </div>
+          <div class="settings-field">
+            <label for="set-humanMoveStepsMin">Move Steps Min</label>
+            <input id="set-humanMoveStepsMin" type="number" placeholder="10">
+          </div>
+          <div class="settings-field">
+            <label for="set-humanMoveStepsMax">Move Steps Max</label>
+            <input id="set-humanMoveStepsMax" type="number" placeholder="25">
+          </div>
+        </div>
+      </div>
+      <div class="settings-group">
+        <div class="settings-group-title">Cooldown Variance</div>
+        <div class="settings-grid">
+          <div class="settings-field">
+            <label for="set-cooldownVarianceMin">Min</label>
+            <input id="set-cooldownVarianceMin" type="number" step="0.1" min="0" placeholder="0.5">
+          </div>
+          <div class="settings-field">
+            <label for="set-cooldownVarianceMax">Max</label>
+            <input id="set-cooldownVarianceMax" type="number" step="0.1" min="0" placeholder="2.5">
+          </div>
+        </div>
+      </div>
+      <div class="settings-group">
+        <div class="settings-group-title">Break Settings</div>
+        <div class="settings-grid">
+          <div class="settings-field">
+            <label for="set-sessionBreakMin">Session Break Min</label>
+            <input id="set-sessionBreakMin" type="number" placeholder="600000">
+          </div>
+          <div class="settings-field">
+            <label for="set-sessionBreakMax">Session Break Max</label>
+            <input id="set-sessionBreakMax" type="number" placeholder="1800000">
+          </div>
+          <div class="settings-field">
+            <label for="set-sessionBreakDurationMin">Duration Min</label>
+            <input id="set-sessionBreakDurationMin" type="number" placeholder="120000">
+          </div>
+          <div class="settings-field">
+            <label for="set-sessionBreakDurationMax">Duration Max</label>
+            <input id="set-sessionBreakDurationMax" type="number" placeholder="600000">
+          </div>
+        </div>
+      </div>
+      <div class="settings-group">
+        <div class="settings-group-title">Captcha</div>
+        <div class="settings-grid">
+          <div class="settings-field">
+            <label for="set-captchaBanWaitMs">Ban Wait (ms)</label>
+            <input id="set-captchaBanWaitMs" type="number" placeholder="900000">
+          </div>
+          <div class="settings-field">
+            <label for="set-staleCaptchaSkipMs">Stale Skip (ms)</label>
+            <input id="set-staleCaptchaSkipMs" type="number" placeholder="10000">
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="modal-actions" style="flex-shrink:0;padding-top:8px;border-top:1px solid #1a2a4e">
+      <button class="btn-primary" onclick="saveSettings()">Lưu</button>
+      <button class="btn-cancel" onclick="closeSettingsModal()">Huỷ</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="profile-modal">
   <div class="modal-box">
     <h3 id="modal-title">Thêm Profile</h3>

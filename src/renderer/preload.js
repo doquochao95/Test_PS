@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('api', {
     tokenValid: (token) => ipcRenderer.invoke('token-valid', token),
     getLockScreen: () => ipcRenderer.invoke('get-lock-screen'),
     setLockScreen: (val) => ipcRenderer.invoke('set-lock-screen', val),
+    getSettings: () => ipcRenderer.invoke('get-settings'),
+    saveSettings: (s) => ipcRenderer.invoke('save-settings', s),
     addProfile: (profile) => ipcRenderer.invoke('add-profile', profile),
     updateProfile: (idx, profile) => ipcRenderer.invoke('update-profile', idx, profile),
     deleteProfile: (idx) => ipcRenderer.invoke('delete-profile', idx),

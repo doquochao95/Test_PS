@@ -13,14 +13,6 @@ Auto spawn, fish và catch Pokémon trong PokéMeow Discord bot trên **Electron
 npm install
 ```
 
-Cấu hình `.env`:
-```env
-POKEMEOW_WEBHOOK=https://discord.com/api/webhooks/...
-TELEGRAM_BOT_TOKEN=...
-TELEGRAM_CHAT_ID=...
-TOKEN_SECRET=your-secret-key    # (tùy chọn) nếu không set sẽ dùng secret mặc định
-```
-
 Cấu hình tài khoản trong `profiles.Development.json` (dev) hoặc `profiles.json` (production), hoặc thêm/sửa/xoá trực tiếp trên GUI:
 ```json
 [
@@ -30,6 +22,47 @@ Cấu hình tài khoản trong `profiles.Development.json` (dev) hoặc `profile
 ```
 
 `discordUserId` dùng để tag trong webhook khi bắt được rare/shiny hoặc gặp captcha.
+
+## Cài đặt Settings
+
+Mở Settings (nút ⚙) để cấu hình toàn bộ tham số. Settings được lưu vào `settings.Development.json` (dev) hoặc `settings.json` (production). Chia làm 2 tab:
+
+### Cơ bản
+
+| Nhóm | Biến | Mô tả | Mặc định |
+|------|------|-------|----------|
+| **Discord** | `webhookUrl` | Webhook URL (để trống nếu không dùng) | `""` |
+| | `discordNotify` | Bật/tắt thông báo Discord | `true` |
+| **Telegram** | `telegramBotToken` | Bot token Telegram | `""` |
+| | `telegramChatId` | Chat ID Telegram | `""` |
+| | `telegramNotify` | Bật/tắt thông báo Telegram | `true` |
+| **Cooldown** | `spawnCooldown` | Cooldown giữa các lần spawn (ms) | `10000` |
+| | `fishCooldown` | Cooldown giữa các lần fish (ms) | `25000` |
+| **Lock Screen** | `lockScreenEnabled` | Tự động tắt bot khi khoá màn hình | `true` |
+
+### Nâng cao
+
+| Nhóm | Biến | Mô tả | Mặc định |
+|------|------|-------|----------|
+| **Human Behavior** | `typoChance` | Xác suất gõ sai ký tự (0-1) | `0.04` |
+| | `skipCycleChance` | Xác suất bỏ qua 1 cycle spawn/fish (0-1) | `0.12` |
+| | `naturalPauseChance` | Xác suất dừng tự nhiên giữa các thao tác (0-1) | `0.25` |
+| | `naturalPauseMin` | Thời gian dừng tối thiểu (ms) | `2000` |
+| | `naturalPauseMax` | Thời gian dừng tối đa (ms) | `10000` |
+| | `humanTypeMean` | Tốc độ gõ trung bình (ms) | `350` |
+| | `humanTypeStd` | Độ lệch chuẩn tốc độ gõ (ms) | `120` |
+| | `humanTypeMin` | Tốc độ gõ tối thiểu (ms) | `150` |
+| | `humanTypeMax` | Tốc độ gõ tối đa (ms) | `700` |
+| | `humanMoveStepsMin` | Số bước di chuột tối thiểu | `10` |
+| | `humanMoveStepsMax` | Số bước di chuột tối đa | `25` |
+| **Cooldown Variance** | `cooldownVarianceMin` | Hệ số biến động cooldown tối thiểu | `0.5` |
+| | `cooldownVarianceMax` | Hệ số biến động cooldown tối đa | `2.5` |
+| **Break Settings** | `sessionBreakMin` | Thời gian chạy tối thiểu trước khi nghỉ (ms) | `600000` |
+| | `sessionBreakMax` | Thời gian chạy tối đa trước khi nghỉ (ms) | `1800000` |
+| | `sessionBreakDurationMin` | Thời gian nghỉ tối thiểu (ms) | `120000` |
+| | `sessionBreakDurationMax` | Thời gian nghỉ tối đa (ms) | `600000` |
+| **Captcha** | `captchaBanWaitMs` | Thời gian chờ sau khi fail captcha (ms) | `900000` |
+| | `staleCaptchaSkipMs` | Bỏ qua captcha cũ trong khoảng thời gian này (ms) | `10000` |
 
 ## Sử dụng (Development)
 
@@ -97,15 +130,16 @@ Token được ký bằng HMAC-SHA256, có thời hạn. Khi hết hạn phải 
 ### Token
 - Dùng `crypto.createHmac('sha256')` để ký payload JSON chứa timestamp hết hạn
 - Token format: `base64url(payload).base64url(signature)`
-- Secret mặc định: `PokeMeowBot-Default-Secret-2026!@#$%^`, có thể ghi đè bằng biến `TOKEN_SECRET` trong `.env`
+- Secret mặc định: `PokeMeowBot-Default-Secret-2026!@#$%^`
 
 ## Cấu trúc project
 
 ```
-├── .env
 ├── package.json
-├── profiles.json              # Danh sách tài khoản (production)
-├── profiles.Development.json  # Danh sách tài khoản (development)
+├── settings.json                # Settings mặc định (production)
+├── settings.Development.json    # Settings mặc định (development)
+├── profiles.json                # Danh sách tài khoản (production)
+├── profiles.Development.json    # Danh sách tài khoản (development)
 ├── build/
 │   └── icon.ico               # App icon (tự gen từ icon.js khi build)
 ├── tools/

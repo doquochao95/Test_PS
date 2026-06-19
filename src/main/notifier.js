@@ -3,7 +3,7 @@ const { CONFIG } = require('./config');
 const { log } = require('./human-behavior');
 
 async function showCaptchaAlert(page, profile = '', userDataDir = '') {
-    const dir = userDataDir || CONFIG.USER_DATA_DIR;
+    const dir = userDataDir;
     let hintPid = 0;
     try {
         const browser = page.context().browser();
@@ -78,9 +78,8 @@ function getColorByRarity(rarity) {
 }
 
 async function sendWebhook(message, discordUserId) {
-    if (!CONFIG.WEBHOOK_URL) return;
-    const uid = discordUserId || CONFIG.DISCORD_USER_ID;
-    let content = uid ? `<@${uid}> ${message}` : message;
+    if (!CONFIG.WEBHOOK_URL || CONFIG.DISCORD_NOTIFY === false) return;
+    const content = discordUserId ? `<@${discordUserId}> ${message}` : message;
     try {
         await fetch(CONFIG.WEBHOOK_URL, {
             method: 'POST',
@@ -91,11 +90,10 @@ async function sendWebhook(message, discordUserId) {
 }
 
 async function sendCatchWebhook(pokeName, rarity, success, discordUserId) {
-    if (!CONFIG.WEBHOOK_URL) return;
+    if (!CONFIG.WEBHOOK_URL || CONFIG.DISCORD_NOTIFY === false) return;
     const gifUrl = getPokemonGifUrl(pokeName);
     const color = success ? getColorByRarity(rarity) : 0xFF0000;
-    const uid = discordUserId || CONFIG.DISCORD_USER_ID;
-    const mention = uid ? `<@${uid}>` : '';
+    const mention = discordUserId ? `<@${discordUserId}>` : '';
     const rarityText = (rarity?.split('\n')[0] || '').toLowerCase();
 
     const successTitle = [
@@ -138,6 +136,7 @@ async function sendCatchWebhook(pokeName, rarity, success, discordUserId) {
 }
 
 async function sendTelegram(message) {
+    if (CONFIG.TELEGRAM_NOTIFY === false) return;
     const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
     const chatId = CONFIG.TELEGRAM_CHAT_ID;
     if (!botToken || !chatId) return;
@@ -151,6 +150,7 @@ async function sendTelegram(message) {
 }
 
 async function sendTelegramCatch(pokeName, rarity, success) {
+    if (CONFIG.TELEGRAM_NOTIFY === false) return;
     const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
     const chatId = CONFIG.TELEGRAM_CHAT_ID;
     if (!botToken || !chatId) return;

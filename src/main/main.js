@@ -219,6 +219,8 @@ ipcMain.handle('window-show', () => { if (mainWin) { mainWin.show(); mainWin.foc
 ipcMain.handle('get-lock-screen', () => lockScreenEnabled);
 ipcMain.handle('set-lock-screen', (e, val) => {
     lockScreenEnabled = !!val;
+    settingsOverrides.lockScreenEnabled = lockScreenEnabled;
+    saveSettingsFile();
     if (!lockScreenEnabled && lockMonitor) {
         lockMonitor.kill();
         lockMonitor = null;
@@ -232,6 +234,95 @@ ipcMain.handle('set-lock-screen', (e, val) => {
 ipcMain.handle('devtools-view', (e, idx) => {
     const entry = botMap[idx];
     if (entry) entry.bot.wc.openDevTools({ mode: 'detach' });
+});
+
+// ── Settings ────────────────────────────────────────────────────────────
+
+const SETTING_KEYS = [
+    'webhookUrl', 'telegramBotToken', 'telegramChatId',
+    'discordNotify', 'telegramNotify',
+    'spawnCooldown', 'fishCooldown',
+    'typoChance', 'skipCycleChance', 'naturalPauseChance',
+    'naturalPauseMin', 'naturalPauseMax',
+    'cooldownVarianceMin', 'cooldownVarianceMax',
+    'sessionBreakMin', 'sessionBreakMax',
+    'sessionBreakDurationMin', 'sessionBreakDurationMax',
+    'humanTypeMean', 'humanTypeStd', 'humanTypeMin', 'humanTypeMax',
+    'humanMoveStepsMin', 'humanMoveStepsMax',
+    'captchaBanWaitMs', 'staleCaptchaSkipMs',
+];
+
+let lockScreenEnabled = true;
+let settingsOverrides = {};
+const SETTINGS_FILE = isDev()
+    ? path.join(__dirname, '..', '..', 'settings.Development.json')
+    : path.join(process.resourcesPath, 'app.asar.unpacked', 'settings.json');
+
+function loadSettings() {
+    try {
+        if (fs.existsSync(SETTINGS_FILE)) {
+            settingsOverrides = JSON.parse(fs.readFileSync(SETTINGS_FILE, 'utf8'));
+        }
+    } catch (e) { console.error('[SETTINGS] Lỗi load:', e.message); }
+    const defaults = {
+        webhookUrl: '', telegramBotToken: '', telegramChatId: '',
+        spawnCooldown: 10000, fishCooldown: 25000,
+        typoChance: 0.04, skipCycleChance: 0.12, naturalPauseChance: 0.25,
+        naturalPauseMin: 2000, naturalPauseMax: 10000,
+        cooldownVarianceMin: 0.5, cooldownVarianceMax: 2.5,
+        sessionBreakMin: 600000, sessionBreakMax: 1800000,
+        sessionBreakDurationMin: 120000, sessionBreakDurationMax: 600000,
+        humanTypeMean: 350, humanTypeStd: 120,
+        humanTypeMin: 150, humanTypeMax: 700,
+        humanMoveStepsMin: 10, humanMoveStepsMax: 25,
+        captchaBanWaitMs: 900000, staleCaptchaSkipMs: 10000,
+        discordNotify: true, telegramNotify: true,
+        lockScreenEnabled: true,
+    };
+    settingsOverrides = { ...defaults, ...settingsOverrides };
+    lockScreenEnabled = settingsOverrides.lockScreenEnabled;
+}
+loadSettings();
+
+function saveSettingsFile() {
+    try {
+        fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settingsOverrides, null, 4), 'utf8');
+        console.log('[SETTINGS] Đã lưu tại:', SETTINGS_FILE);
+    } catch (e) { console.error('[SETTINGS] Lỗi save:', e.message); }
+}
+
+function applySettings() {
+    const { CONFIG } = require('./config');
+    for (const k of SETTING_KEYS) {
+        if (settingsOverrides[k] === undefined) continue;
+        if (k === 'spawnCooldown') CONFIG.COOLDOWN.spawn = settingsOverrides[k];
+        else if (k === 'fishCooldown') CONFIG.COOLDOWN.fish = settingsOverrides[k];
+        else CONFIG[k.replace(/[A-Z]/g, c => '_' + c).toUpperCase()] = settingsOverrides[k];
+    }
+}
+applySettings();
+
+ipcMain.handle('get-settings', () => {
+    const s = {};
+    for (const k of SETTING_KEYS) {
+        s[k] = settingsOverrides[k] !== undefined ? settingsOverrides[k] : null;
+    }
+    s.lockScreenEnabled = !!lockScreenEnabled;
+    s.canDiscord = !!settingsOverrides.webhookUrl;
+    s.canTelegram = !!settingsOverrides.telegramBotToken && !!settingsOverrides.telegramChatId;
+    return s;
+});
+
+const BOOL_KEYS = new Set(['discordNotify', 'telegramNotify', 'lockScreenEnabled']);
+
+ipcMain.handle('save-settings', (e, s) => {
+    for (const k of SETTING_KEYS) {
+        if (s[k] !== undefined) settingsOverrides[k] = BOOL_KEYS.has(k) ? !!s[k] : s[k];
+    }
+    settingsOverrides.lockScreenEnabled = !!s.lockScreenEnabled;
+    saveSettingsFile();
+    applySettings();
+    return true;
 });
 
 // ── Token IPC ───────────────────────────────────────────────────────────
@@ -292,7 +383,6 @@ function createTray() {
 
 let lockMonitor = null;
 let screenLocked = false;
-let lockScreenEnabled = true;
 
 function startLockMonitor() {
     const { spawn } = require('child_process');

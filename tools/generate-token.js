@@ -1,11 +1,6 @@
 const crypto = require('crypto');
-const path = require('path');
 
-try {
-    require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
-} catch {}
-
-const SECRET = process.env.TOKEN_SECRET || 'PokeMeowBot-Default-Secret-2026!@#$%^';
+const SECRET = 'PokeMeowBot-Default-Secret-2026!@#$%^';
 
 function generateToken(hours) {
     const exp = Date.now() + hours * 3600000;

@@ -35,9 +35,6 @@ async function init() {
             });
         }
 
-        lockScreenEnabled = await window.api.getLockScreen();
-        updateLockScreenBtn();
-
         window.api.onCaptchaAlert((idx) => {
             const wv = document.getElementById(`wv-${idx}`);
             if (!wv) return;
@@ -264,6 +261,8 @@ function escapeHtml(text) {
 }
 
 let lockScreenEnabled = true;
+let discordNotify = true;
+let telegramNotify = true;
 
 async function toggleLockScreen() {
     lockScreenEnabled = await window.api.setLockScreen(!lockScreenEnabled);
@@ -273,6 +272,7 @@ async function toggleLockScreen() {
 function updateLockScreenBtn() {
     const btn = document.getElementById('btn-lock-screen');
     if (!btn) return;
+    btn.textContent = lockScreenEnabled ? '🔒 Lock Screen: ON' : '🔓 Lock Screen: OFF';
     btn.style.background = lockScreenEnabled ? '#1a5a2e' : '#5a1a1a';
     btn.style.borderColor = lockScreenEnabled ? '#2a7a3e' : '#7a2a2a';
 }
@@ -363,6 +363,103 @@ async function deleteProfile(idx) {
     await window.api.deleteProfile(idx);
     profiles = await window.api.getProfiles();
     buildProfileCards();
+}
+
+// ── Settings Modal ──
+
+const SETTINGS_KEYS = [
+    'webhookUrl', 'telegramBotToken', 'telegramChatId',
+    'spawnCooldown', 'fishCooldown',
+    'typoChance', 'skipCycleChance', 'naturalPauseChance',
+    'naturalPauseMin', 'naturalPauseMax',
+    'cooldownVarianceMin', 'cooldownVarianceMax',
+    'sessionBreakMin', 'sessionBreakMax', 'sessionBreakDurationMin', 'sessionBreakDurationMax',
+    'humanTypeMean', 'humanTypeStd', 'humanTypeMin', 'humanTypeMax',
+    'humanMoveStepsMin', 'humanMoveStepsMax',
+    'captchaBanWaitMs', 'staleCaptchaSkipMs',
+];
+
+let settingsTab = 'basic';
+
+function switchSettingsTab(tab) {
+    settingsTab = tab;
+    for (const t of ['basic', 'advanced']) {
+        const btn = document.getElementById(`stab-${t}`);
+        const content = document.getElementById(`stab-${t}-content`);
+        if (t === tab) {
+            btn.style.background = '#0f3460';
+            btn.style.borderColor = '#1a1a4e';
+            btn.style.color = '#fff';
+            content.style.display = '';
+        } else {
+            btn.style.background = '#111a2e';
+            btn.style.borderColor = '#1a2a4e';
+            btn.style.color = '#888';
+            content.style.display = 'none';
+        }
+    }
+}
+
+async function showSettingsModal() {
+    const s = await window.api.getSettings();
+    for (const k of SETTINGS_KEYS) {
+        const el = document.getElementById(`set-${k}`);
+        if (el) el.value = s[k] !== null && s[k] !== undefined ? s[k] : '';
+    }
+    lockScreenEnabled = !!s.lockScreenEnabled;
+    discordNotify = !!s.discordNotify;
+    telegramNotify = !!s.telegramNotify;
+    updateLockScreenBtn();
+    updateNotifyBtns();
+    document.getElementById('settings-modal').classList.add('show');
+}
+
+function closeSettingsModal() {
+    document.getElementById('settings-modal').classList.remove('show');
+}
+
+function updateNotifyBtns() {
+    const hasWebhook = document.getElementById('set-webhookUrl')?.value.trim().length > 0;
+    const hasTelegram = document.getElementById('set-telegramBotToken')?.value.trim().length > 0
+        && document.getElementById('set-telegramChatId')?.value.trim().length > 0;
+    for (const t of ['discord', 'telegram']) {
+        const btn = document.getElementById(`btn-${t}-notify`);
+        if (!btn) continue;
+        const can = t === 'discord' ? hasWebhook : hasTelegram;
+        const enabled = t === 'discord' ? discordNotify : telegramNotify;
+        btn.disabled = !can;
+        const label = t === 'discord' ? 'Discord' : 'Telegram';
+        const icon = !can ? '⚫' : (enabled ? (t === 'discord' ? '🟣' : '🔵') : '⚫');
+        btn.textContent = `${icon} ${label}: ${can ? (enabled ? 'ON' : 'OFF') : '---'}`;
+        btn.style.background = !can ? '#333' : enabled ? '#1a5a2e' : '#5a1a1a';
+    }
+}
+
+function toggleNotify(type) {
+    const btn = document.getElementById(`btn-${type}-notify`);
+    if (btn.disabled) return;
+    const enabled = type === 'discord' ? !discordNotify : !telegramNotify;
+    if (type === 'discord') discordNotify = enabled;
+    else telegramNotify = enabled;
+    const label = type === 'discord' ? 'Discord' : 'Telegram';
+    const icon = enabled ? (type === 'discord' ? '🟣' : '🔵') : '⚫';
+    btn.textContent = `${icon} ${label}: ${enabled ? 'ON' : 'OFF'}`;
+    btn.style.background = enabled ? '#1a5a2e' : '#5a1a1a';
+}
+
+async function saveSettings() {
+    const data = {};
+    for (const k of SETTINGS_KEYS) {
+        const el = document.getElementById(`set-${k}`);
+        if (!el) continue;
+        const val = el.value;
+        data[k] = el.type === 'number' ? (parseFloat(val) || 0) : val.trim();
+    }
+    data.discordNotify = discordNotify;
+    data.telegramNotify = telegramNotify;
+    data.lockScreenEnabled = lockScreenEnabled;
+    await window.api.saveSettings(data);
+    closeSettingsModal();
 }
 
 init();

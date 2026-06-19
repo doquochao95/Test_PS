@@ -37,8 +37,5 @@
   "devDependencies": {
     "electron": "^41.7.1",
     "electron-builder": "^25.1.8"
-  },
-  "dependencies": {
-    "dotenv": "^17.4.2"
   }
 }
