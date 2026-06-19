@@ -240,11 +240,16 @@ class BotInstance {
         return null;
     }
 
-    async tryCatch(rarity, isFishing) {
+    async tryCatch(rarity, isFishing, pokeName) {
         const hierarchy = ['pokeball', 'greatball', 'ultraball', 'premierball', 'diveball', 'masterball'];
         let allowed;
         if (isFishing) {
-            allowed = ['pokeball'];
+            const dashIdx = pokeName ? pokeName.lastIndexOf('-') : -1;
+            if (dashIdx !== -1 && pokeName.length - dashIdx - 1 > 3) {
+                allowed = ['masterball'];
+            } else {
+                allowed = ['pokeball'];
+            }
         } else {
             const maxIdx = hierarchy.indexOf(getMaxBall(rarity));
             allowed = hierarchy.slice(0, maxIdx + 1).reverse();
@@ -346,27 +351,32 @@ class BotInstance {
 
     // ── Input ───────────────────────────────────────────────────────────
 
+    async clearTextbox() {
+        const len = await this.exec(`document.querySelector('[role="textbox"]')?.textContent?.length || 0`);
+        for (let i = 0; i < len; i++) {
+            await this.exec(`(() => {
+                const el = document.querySelector('[role="textbox"]');
+                if (!el) return;
+                el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', keyCode: 8, which: 8, bubbles: true }));
+                el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
+                el.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
+                el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Backspace', code: 'Backspace', keyCode: 8, which: 8, bubbles: true }));
+            })()`);
+            await delay(rand(40, 80));
+        }
+    }
+
     async clearAndType(text) {
         await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
         await delay(rand(200, 600));
-        await this.exec(`(() => {
-            const el = document.querySelector('[role="textbox"]');
-            if (!el) return;
-            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', ctrlKey: true, bubbles: true }));
-            el.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', code: 'KeyA', ctrlKey: true, bubbles: true }));
-        })()`);
-        await delay(rand(100, 300));
-        await this.exec(`(() => {
-            const el = document.querySelector('[role="textbox"]');
-            if (!el) return;
-            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', keyCode: 46, which: 46, bubbles: true }));
-            el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentForward', bubbles: true, cancelable: true }));
-            el.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentForward', bubbles: true, cancelable: true }));
-            el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Delete', code: 'Delete', keyCode: 46, which: 46, bubbles: true }));
-        })()`);
-        await delay(rand(200, 400));
-        await this.humanType(text);
-        await delay(rand(200, 500));
+        for (let attempt = 0; attempt < 3; attempt++) {
+            await this.clearTextbox();
+            await this.humanType(text);
+            await delay(rand(200, 500));
+            const got = await this.exec(`document.querySelector('[role="textbox"]')?.textContent?.trim() || ''`);
+            if (got === text) break;
+            this.log(`[DEBUG] Lệnh sai (được: "${got}", mong muốn: "${text}"), gõ lại...`);
+        }
         await this.exec(`(() => {
             const el = document.querySelector('[role="textbox"]');
             if (!el) return;
@@ -379,24 +389,14 @@ class BotInstance {
     async typeInChat(text) {
         await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
         await delay(rand(200, 600));
-        await this.exec(`(() => {
-            const el = document.querySelector('[role="textbox"]');
-            if (!el) return;
-            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', ctrlKey: true, bubbles: true }));
-            el.dispatchEvent(new KeyboardEvent('keyup', { key: 'a', code: 'KeyA', ctrlKey: true, bubbles: true }));
-        })()`);
-        await delay(rand(100, 300));
-        await this.exec(`(() => {
-            const el = document.querySelector('[role="textbox"]');
-            if (!el) return;
-            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', code: 'Delete', keyCode: 46, which: 46, bubbles: true }));
-            el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentForward', bubbles: true, cancelable: true }));
-            el.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentForward', bubbles: true, cancelable: true }));
-            el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Delete', code: 'Delete', keyCode: 46, which: 46, bubbles: true }));
-        })()`);
-        await delay(rand(200, 400));
-        await this.humanType(text);
-        await delay(rand(200, 600));
+        for (let attempt = 0; attempt < 3; attempt++) {
+            await this.clearTextbox();
+            await this.humanType(text);
+            await delay(rand(200, 600));
+            const got = await this.exec(`document.querySelector('[role="textbox"]')?.textContent?.trim() || ''`);
+            if (got === text) break;
+            this.log(`[DEBUG] Lệnh sai (được: "${got}", mong muốn: "${text}"), gõ lại...`);
+        }
         await this.exec(`(() => {
             const el = document.querySelector('[role="textbox"]');
             if (!el) return;
@@ -578,7 +578,7 @@ class BotInstance {
     async handleCatchResult(label, data, rarity) {
         const isFishing = label === '[F]';
         await delay(rand(500, 1000));
-        const used = await this.tryCatch(rarity, isFishing);
+        const used = await this.tryCatch(rarity, isFishing, data?.pokeName);
         if (used) {
             await this.checkCatchResult(label);
         } else {
