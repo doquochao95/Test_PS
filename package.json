@@ -18,10 +18,12 @@
     "files": [
       "src/**/*",
       "profiles.json",
+      "settings.json",
       "package.json"
     ],
     "asarUnpack": [
-      "profiles.json"
+      "profiles.json",
+      "settings.json"
     ],
     "win": {
       "target": [
