@@ -178,6 +178,12 @@ ipcMain.handle('bot-command', (e, idx, cmd) => {
     return 'ignored';
 });
 
+ipcMain.handle('bot-toggle-shop-buy', (e, idx, ballId, qty) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot) return entry.bot.toggleShopBuy(ballId, qty);
+    return 'ignored';
+});
+
 ipcMain.handle('bot-stop', (e, idx) => {
     const entry = botMap[idx];
     if (entry) entry.bot.stop();

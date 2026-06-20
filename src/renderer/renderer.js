@@ -77,6 +77,7 @@ function buildProfileCards() {
                     <button id="checklist-${i}" onclick="sendChecklist(${i})" title="Gửi lệnh ;checklist" disabled>✅ Checklist</button>
                     <button id="bag-${i}" onclick="sendBag(${i})" title="Gửi lệnh ;bag" disabled>🎒 Bag</button>
                     <button id="swap-${i}" onclick="sendSwap(${i})" title="Gửi lệnh ;swap" disabled>🔄 Swap</button>
+                    <button id="box-${i}" onclick="sendBox(${i})" title="Gửi lệnh ;box" disabled>📦 Box</button>
                 </div>
                 <div class="p-btns-row">
                     <button id="daily-${i}" onclick="sendDaily(${i})" title="Gửi lệnh ;daily" disabled>📅 Daily</button>
@@ -85,6 +86,24 @@ function buildProfileCards() {
                     <button id="egghatch-${i}" onclick="sendEggHatch(${i})" title="Gửi lệnh ;egg hatch" disabled>🐣 Hatch</button>
                     <button id="grazzall-${i}" onclick="sendGrazzAll(${i})" title="Gửi lệnh ;grazz all" disabled>🍇 Grazz</button>
                     <button id="repelall-${i}" onclick="sendRepelAll(${i})" title="Gửi lệnh ;repel all" disabled>🧴 Repel</button>
+                </div>
+                <div class="p-btns-row" style="gap:2px">
+                    <div style="display:flex;flex:1;gap:1px;align-items:stretch">
+                        <input id="shopqty1-${i}" type="number" value="100" min="1" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
+                        <button id="shop1-${i}" onclick="sendShopBuy(${i},1)" title=";shop buy 1 sl" disabled style="flex:1;padding:2px 2px">Poké</button>
+                    </div>
+                    <div style="display:flex;flex:1;gap:1px;align-items:stretch">
+                        <input id="shopqty2-${i}" type="number" value="50" min="1" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
+                        <button id="shop2-${i}" onclick="sendShopBuy(${i},2)" title=";shop buy 2 sl" disabled style="flex:1;padding:2px 2px">Great</button>
+                    </div>
+                    <div style="display:flex;flex:1;gap:1px;align-items:stretch">
+                        <input id="shopqty3-${i}" type="number" value="10" min="1" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
+                        <button id="shop3-${i}" onclick="sendShopBuy(${i},3)" title=";shop buy 3 sl" disabled style="flex:1;padding:2px 2px">Ultra</button>
+                    </div>
+                    <div style="display:flex;flex:1;gap:1px;align-items:stretch">
+                        <input id="shopqty4-${i}" type="number" value="1" min="1" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
+                        <button id="shop4-${i}" onclick="sendShopBuy(${i},4)" title=";shop buy 4 sl" disabled style="flex:1;padding:2px 2px">Master</button>
+                    </div>
                 </div>
                 <div class="p-btns-row">
                     <button id="sidebar-${i}" onclick="injectSidebar(${i})" title="Thu gọn/mở sidebar Discord" disabled>⋮ Sidebar</button>
@@ -198,8 +217,18 @@ async function sendSwap(idx) { toggleCmd(idx, ';swap'); }
 async function sendEggHold(idx) { toggleCmd(idx, ';egg hold'); }
 async function sendEggHatch(idx) { toggleCmd(idx, ';egg hatch'); }
 async function sendBag(idx) { toggleCmd(idx, ';bag'); }
+async function sendBox(idx) { toggleCmd(idx, ';box'); }
 async function sendGrazzAll(idx) { toggleCmd(idx, ';grazz all'); }
 async function sendRepelAll(idx) { toggleCmd(idx, ';repel all'); }
+
+async function sendShopBuy(idx, ballId) {
+    const input = document.getElementById(`shopqty${ballId}-${idx}`);
+    const qty = input ? parseInt(input.value) || 1 : 1;
+    const result = await window.api.botToggleShopBuy(idx, ballId, qty);
+    const btn = document.getElementById(`shop${ballId}-${idx}`);
+    if (result === 'added' && btn) { btn.style.background = '#1a5a2e'; btn.style.borderColor = '#2a7a3e'; }
+    else if (result === 'removed' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
+}
 
 async function injectSidebar(idx) {
     await window.api.injectSidebar(idx);
@@ -229,6 +258,11 @@ async function pollStatus() {
         const huntBtn = document.getElementById(`hunt-${i}`);
         const swapBtn = document.getElementById(`swap-${i}`);
         const bagBtn = document.getElementById(`bag-${i}`);
+        const boxBtn = document.getElementById(`box-${i}`);
+        const shop1Btn = document.getElementById(`shop1-${i}`);
+        const shop2Btn = document.getElementById(`shop2-${i}`);
+        const shop3Btn = document.getElementById(`shop3-${i}`);
+        const shop4Btn = document.getElementById(`shop4-${i}`);
         const eggholdBtn = document.getElementById(`egghold-${i}`);
         const egghatchBtn = document.getElementById(`egghatch-${i}`);
         const grazzallBtn = document.getElementById(`grazzall-${i}`);
@@ -252,6 +286,11 @@ async function pollStatus() {
             if (huntBtn) huntBtn.disabled = true;
             if (swapBtn) swapBtn.disabled = true;
             if (bagBtn) bagBtn.disabled = true;
+            if (boxBtn) boxBtn.disabled = true;
+            if (shop1Btn) shop1Btn.disabled = true;
+            if (shop2Btn) shop2Btn.disabled = true;
+            if (shop3Btn) shop3Btn.disabled = true;
+            if (shop4Btn) shop4Btn.disabled = true;
             if (eggholdBtn) eggholdBtn.disabled = true;
             if (egghatchBtn) egghatchBtn.disabled = true;
             if (grazzallBtn) grazzallBtn.disabled = true;
@@ -279,6 +318,12 @@ async function pollStatus() {
         if (huntBtn) { huntBtn.disabled = false; huntBtn.style.background = isCmdActive(';hunt') ? '#1a5a2e' : '#0f3460'; huntBtn.style.borderColor = isCmdActive(';hunt') ? '#2a7a3e' : '#1a1a4e'; }
         if (swapBtn) { swapBtn.disabled = false; swapBtn.style.background = isCmdActive(';swap') ? '#1a5a2e' : '#0f3460'; swapBtn.style.borderColor = isCmdActive(';swap') ? '#2a7a3e' : '#1a1a4e'; }
         if (bagBtn) { bagBtn.disabled = false; bagBtn.style.background = isCmdActive(';bag') ? '#1a5a2e' : '#0f3460'; bagBtn.style.borderColor = isCmdActive(';bag') ? '#2a7a3e' : '#1a1a4e'; }
+        if (boxBtn) { boxBtn.disabled = false; boxBtn.style.background = isCmdActive(';box') ? '#1a5a2e' : '#0f3460'; boxBtn.style.borderColor = isCmdActive(';box') ? '#2a7a3e' : '#1a1a4e'; }
+        function isShopActive(id) { return cmdQueue.some(c => c.startsWith(`;shop buy ${id} `)) || pending.startsWith(`;shop buy ${id} `); }
+        if (shop1Btn) { shop1Btn.disabled = false; shop1Btn.style.background = isShopActive(1) ? '#1a5a2e' : '#0f3460'; shop1Btn.style.borderColor = isShopActive(1) ? '#2a7a3e' : '#1a1a4e'; }
+        if (shop2Btn) { shop2Btn.disabled = false; shop2Btn.style.background = isShopActive(2) ? '#1a5a2e' : '#0f3460'; shop2Btn.style.borderColor = isShopActive(2) ? '#2a7a3e' : '#1a1a4e'; }
+        if (shop3Btn) { shop3Btn.disabled = false; shop3Btn.style.background = isShopActive(3) ? '#1a5a2e' : '#0f3460'; shop3Btn.style.borderColor = isShopActive(3) ? '#2a7a3e' : '#1a1a4e'; }
+        if (shop4Btn) { shop4Btn.disabled = false; shop4Btn.style.background = isShopActive(4) ? '#1a5a2e' : '#0f3460'; shop4Btn.style.borderColor = isShopActive(4) ? '#2a7a3e' : '#1a1a4e'; }
         if (eggholdBtn) { eggholdBtn.disabled = false; eggholdBtn.style.background = isCmdActive(';egg hold') ? '#1a5a2e' : '#0f3460'; eggholdBtn.style.borderColor = isCmdActive(';egg hold') ? '#2a7a3e' : '#1a1a4e'; }
         if (egghatchBtn) { egghatchBtn.disabled = false; egghatchBtn.style.background = isCmdActive(';egg hatch') ? '#1a5a2e' : '#0f3460'; egghatchBtn.style.borderColor = isCmdActive(';egg hatch') ? '#2a7a3e' : '#1a1a4e'; }
         if (grazzallBtn) { grazzallBtn.disabled = false; grazzallBtn.style.background = isCmdActive(';grazz all') ? '#1a5a2e' : '#0f3460'; grazzallBtn.style.borderColor = isCmdActive(';grazz all') ? '#2a7a3e' : '#1a1a4e'; }

@@ -909,6 +909,22 @@ class BotInstance {
         return 'added';
     }
 
+    toggleShopBuy(ballId, qty) {
+        const prefix = `;shop buy ${ballId} `;
+        const existing = this.commandQueue.filter(c => c.startsWith(prefix));
+        if (existing.length > 0) {
+            this.commandQueue = this.commandQueue.filter(c => !c.startsWith(prefix));
+            this.log(`[CMD] Đã xoá lệnh "${prefix}..." khỏi hàng chờ`);
+            return 'removed';
+        }
+        if (this.state.pendingCommand && this.state.pendingCommand.startsWith(prefix)) return 'executing';
+        const cmd = `${prefix}${qty}`;
+        this.commandQueue.push(cmd);
+        this.log(`[CMD] Đã xếp lệnh "${cmd}" vào hàng chờ`);
+        if (!this.loopRunning) this.startBot();
+        return 'added';
+    }
+
     stop() {
         this.state.autoSpawn = false;
         this.state.autoFish = false;
