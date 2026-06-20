@@ -159,6 +159,7 @@ function removeWebview(idx) {
 
 async function startProfile(idx) {
     if (document.getElementById(`wv-${idx}`)) return;
+    window.api.logMessage(profiles[idx].name, 'Registering');
     createWebview(idx);
 }
 

@@ -219,6 +219,14 @@ ipcMain.handle('inject-sidebar', (e, idx) => {
     if (entry) entry.bot.injectSidebarCollapse();
 });
 
+ipcMain.handle('log-message', (e, profileName, message) => {
+    const ts = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const msg = `[${ts}] [${profileName}] ${message}`;
+    console.log(msg);
+    globalLogBuffer.push(msg);
+    if (globalLogBuffer.length > 500) globalLogBuffer.splice(0, globalLogBuffer.length - 500);
+});
+
 ipcMain.handle('get-logs', () => globalLogBuffer);
 
 ipcMain.handle('window-minimize', () => { if (mainWin) mainWin.minimize(); });

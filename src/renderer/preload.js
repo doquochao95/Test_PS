@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld('api', {
     minimize: () => ipcRenderer.invoke('window-minimize'),
     maximize: () => ipcRenderer.invoke('window-maximize'),
     hide: () => ipcRenderer.invoke('window-hide'),
+    logMessage: (profileName, message) => ipcRenderer.invoke('log-message', profileName, message),
     getLogs: () => ipcRenderer.invoke('get-logs'),
     devtoolsView: (idx) => ipcRenderer.invoke('devtools-view', idx),
     onCaptchaAlert: (cb) => ipcRenderer.on('captcha-alert', (e, idx) => cb(idx)),
