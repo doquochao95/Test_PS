@@ -3,7 +3,7 @@ const fs = require('fs');
 const { CONFIG, getMaxBall, colorByRarity } = require('./config');
 const Stats = require('./stats');
 const { rand, delay } = require('./human-behavior');
-const { sendCatchWebhook, sendTelegramCatch, sendWebhook, sendTelegram, showCaptchaAlert } = require('./notifier');
+const { sendCatchWebhook, sendTelegramCatch, sendWebhook, sendTelegram, showCaptchaAlert, sendCaptchaToTelegram } = require('./notifier');
 
 class BotInstance {
     constructor(idx, wc, profile) {
@@ -213,6 +213,23 @@ class BotInstance {
         return null;
     }
 
+    async getCaptchaImageUrl() {
+        return this.exec(`(() => {
+            const msgs = document.querySelectorAll('[role="article"]');
+            const lastTwo = Array.from(msgs).slice(-2);
+            for (const msg of lastTwo.reverse()) {
+                const embed = msg.querySelector('article[class*="embedFull"]');
+                if (!embed) continue;
+                if (!embed.textContent.toLowerCase().includes('captcha')) continue;
+                const link = embed.querySelector('a[class*="originalLink"]');
+                if (link && link.href) return link.href;
+                const img = embed.querySelector('[class*="imageContent"] img, [class*="embedMedia"] img');
+                if (img && img.src) return img.src;
+            }
+            return null;
+        })()`);
+    }
+
     async readRarityFromEmbed(data) {
         if (!data || !data.footer) return '';
         return data.footer.split('\n')[0].trim();
@@ -408,6 +425,47 @@ class BotInstance {
 
     // ── Captcha ─────────────────────────────────────────────────────────
 
+    async captureScreenshot() {
+        try {
+            await delay(500);
+            const image = await this.wc.capturePage();
+            return image.toPNG();
+        } catch (e) {
+            this.log('[SCREENSHOT] Lỗi chụp:', e.message);
+            return null;
+        }
+    }
+
+    async typeCode(code) {
+        await delay(rand(200, 500));
+        await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
+        await delay(rand(200, 400));
+        for (const ch of code) {
+            const upper = ch.toUpperCase();
+            const isLetter = /[a-zA-Z]/.test(ch);
+            const codeStr = isLetter ? `'Key${upper}'` : null;
+            await this.exec(`(() => {
+                const el = document.querySelector('[role="textbox"]');
+                if (!el) return;
+                el.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(ch)}, code: ${codeStr || JSON.stringify('Digit' + ch)}, bubbles: true }));
+                el.dispatchEvent(new KeyboardEvent('keypress', { key: ${JSON.stringify(ch)}, code: ${codeStr || JSON.stringify('Digit' + ch)}, bubbles: true }));
+                el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: ${JSON.stringify(ch)}, bubbles: true, cancelable: true }));
+                el.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: ${JSON.stringify(ch)}, bubbles: true, cancelable: true }));
+                el.dispatchEvent(new KeyboardEvent('keyup', { key: ${JSON.stringify(ch)}, code: ${codeStr || JSON.stringify('Digit' + ch)}, bubbles: true }));
+            })()`);
+            await delay(rand(40, 100));
+        }
+        await delay(rand(100, 300));
+        await this.exec(`(() => {
+            const el = document.querySelector('[role="textbox"]');
+            if (!el) return;
+            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+            el.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+            el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+        })()`);
+        this.log('[CAPTCHA] ✅ Đã gõ mã captcha từ Telegram');
+    }
+
     async handleCaptcha() {
         if (this.savedState) return;
         this.savedState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish };
@@ -416,7 +474,27 @@ class BotInstance {
         this.log('🚨 CAPTCHA DETECTED! All auto modes OFF.');
         this.log('⏳ Đợi captcha được giải, sẽ tự động resume...');
         await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!', this.profile.discordUserId);
-        await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!');
+        if (CONFIG.TELEGRAM_NOTIFY && CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID) {
+            let buf = null;
+            const imageUrl = await this.getCaptchaImageUrl();
+            if (imageUrl) {
+                try {
+                    const res = await fetch(imageUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+                    buf = Buffer.from(await res.arrayBuffer());
+                    this.log('[CAPTCHA] Đã tải ảnh từ URL:', imageUrl.slice(0, 60) + '...');
+                } catch (e) {
+                    this.log('[CAPTCHA] Lỗi tải ảnh từ URL, fallback screenshot:', e.message);
+                }
+            }
+            if (!buf) buf = await this.captureScreenshot();
+            if (buf) {
+                await sendCaptchaToTelegram(buf, this.profile.name, this.idx);
+            } else {
+                await sendTelegram('🚨 CAPTCHA DETECTED! Reply mã captcha vào đây!');
+            }
+        } else {
+            await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!');
+        }
         showCaptchaAlert(null, this.profile.name);
         if (this.onCaptcha) this.onCaptcha();
     }

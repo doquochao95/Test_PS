@@ -11,6 +11,7 @@ const CONFIG = {
     WEBHOOK_URL: '',
     DISCORD_NOTIFY: true,
     TELEGRAM_NOTIFY: true,
+    TELEGRAM_CAPTCHA_AUTO: true,
     TELEGRAM_BOT_TOKEN: '',
     TELEGRAM_CHAT_ID: '',
     TYPO_CHANCE: 0.04,

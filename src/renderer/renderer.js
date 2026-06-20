@@ -87,6 +87,7 @@ function createWebview(idx) {
     wv.setAttribute('src', 'https://discord.com/app');
     let registered = false;
     wv.addEventListener('dom-ready', () => {
+        wv.focus();
         if (registered) return;
         registered = true;
         const wcId = wv.getWebContentsId();
@@ -98,6 +99,7 @@ function createWebview(idx) {
         });
     });
     document.getElementById('content').appendChild(wv);
+    setTimeout(() => wv.focus(), 1500);
     console.log(`[RENDERER] createWebview(${idx}) appended`);
     updateGrid();
 }
@@ -263,6 +265,7 @@ function escapeHtml(text) {
 let lockScreenEnabled = true;
 let discordNotify = true;
 let telegramNotify = true;
+
 
 async function toggleLockScreen() {
     lockScreenEnabled = await window.api.setLockScreen(!lockScreenEnabled);
@@ -445,6 +448,36 @@ function toggleNotify(type) {
     const icon = enabled ? (type === 'discord' ? '🟣' : '🔵') : '⚫';
     btn.textContent = `${icon} ${label}: ${enabled ? 'ON' : 'OFF'}`;
     btn.style.background = enabled ? '#1a5a2e' : '#5a1a1a';
+}
+
+async function testDiscord() {
+    const btn = document.getElementById('btn-test-discord');
+    btn.textContent = '⏳...';
+    btn.disabled = true;
+    const result = await window.api.testDiscord();
+    btn.textContent = '🧪 Test';
+    btn.disabled = false;
+    if (result.success) {
+        alert('✅ Test Discord thành công!');
+    } else {
+        alert('❌ Discord thất bại:\n' + (result.error || 'Lỗi không xác định'));
+    }
+}
+
+async function testTelegram() {
+    const btn = document.getElementById('btn-test-telegram');
+    btn.textContent = '⏳...';
+    btn.disabled = true;
+    const botToken = document.getElementById('set-telegramBotToken')?.value.trim();
+    const chatId = document.getElementById('set-telegramChatId')?.value.trim();
+    const result = await window.api.testTelegram({ botToken, chatId });
+    btn.textContent = '🧪 Test';
+    btn.disabled = false;
+    if (result.success) {
+        alert('✅ Test Telegram thành công!');
+    } else {
+        alert('❌ Telegram thất bại:\n' + (result.error || 'Lỗi không xác định'));
+    }
 }
 
 async function saveSettings() {

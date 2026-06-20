@@ -1,5 +1,5 @@
 {
-  "name": "test_ps",
+  "name": "PokeMeow Bot",
   "version": "1.0.0",
   "main": "src/main/main.js",
   "scripts": {

@@ -240,7 +240,7 @@ ipcMain.handle('devtools-view', (e, idx) => {
 
 const SETTING_KEYS = [
     'webhookUrl', 'telegramBotToken', 'telegramChatId',
-    'discordNotify', 'telegramNotify',
+        'discordNotify', 'telegramNotify',
     'spawnCooldown', 'fishCooldown',
     'typoChance', 'skipCycleChance', 'naturalPauseChance',
     'naturalPauseMin', 'naturalPauseMax',
@@ -322,8 +322,40 @@ ipcMain.handle('save-settings', (e, s) => {
     settingsOverrides.lockScreenEnabled = !!s.lockScreenEnabled;
     saveSettingsFile();
     applySettings();
+    stopCaptchaPolling();
+    initTelegramPolling();
     return true;
 });
+
+const { testDiscord, testTelegram, startCaptchaPolling, stopCaptchaPolling, sendCaptchaToTelegram } = require('./notifier');
+
+ipcMain.handle('test-discord', async (e, opts) => {
+    return await testDiscord(opts);
+});
+
+ipcMain.handle('test-telegram', async (e, opts) => {
+    return await testTelegram(opts);
+});
+
+ipcMain.handle('type-captcha-code', (e, idx, code) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot && typeof entry.bot.typeCode === 'function') {
+        entry.bot.typeCode(code);
+        return true;
+    }
+    return false;
+});
+
+function initTelegramPolling() {
+    const hasTelegram = settingsOverrides.telegramBotToken && settingsOverrides.telegramChatId;
+    if (!hasTelegram) return;
+    startCaptchaPolling((idx, code, profileName) => {
+        const entry = botMap[idx];
+        if (entry && entry.bot && typeof entry.bot.typeCode === 'function') {
+            entry.bot.typeCode(code);
+        }
+    });
+}
 
 // ── Token IPC ───────────────────────────────────────────────────────────
 
@@ -370,7 +402,7 @@ function createTray() {
     const { Tray, Menu } = require('electron');
     try {
         tray = new Tray(getIcon(16));
-        tray.setToolTip('Bot Control');
+        tray.setToolTip('PokeMeow Bot');
         const ctx = Menu.buildFromTemplate([
             { label: 'Hiện cửa sổ', click: () => { if (mainWin) { mainWin.show(); mainWin.focus(); } } },
             { type: 'separator' },
@@ -451,6 +483,7 @@ app.whenReady().then(() => {
         createMainWindow();
         createTray();
         if (lockScreenEnabled) startLockMonitor();
+        initTelegramPolling();
     } else {
         showLoginWindow();
     }

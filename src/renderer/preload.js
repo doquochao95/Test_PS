@@ -26,4 +26,6 @@ contextBridge.exposeInMainWorld('api', {
     addProfile: (profile) => ipcRenderer.invoke('add-profile', profile),
     updateProfile: (idx, profile) => ipcRenderer.invoke('update-profile', idx, profile),
     deleteProfile: (idx) => ipcRenderer.invoke('delete-profile', idx),
+    testDiscord: (opts) => ipcRenderer.invoke('test-discord', opts),
+    testTelegram: (opts) => ipcRenderer.invoke('test-telegram', opts),
 });

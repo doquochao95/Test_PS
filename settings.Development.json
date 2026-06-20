@@ -1,7 +1,7 @@
 {
     "webhookUrl": "https://discord.com/api/webhooks/1513700565228453918/Mg8tzIadL7BL5GRmfE5DunLeDCzvp5YjiVlbibYR05v6fDi5GXKyEA6tR3twjsHWOTim",
-    "telegramBotToken": "",
-    "telegramChatId": "",
+    "telegramBotToken": "8867324880:AAHGf5FUnBAu1Myx7rSLBDhk8wNG4yZBfNM",
+    "telegramChatId": "-1003787393179",
     "spawnCooldown": 10000,
     "fishCooldown": 25000,
     "typoChance": 0.04,
@@ -24,6 +24,6 @@
     "captchaBanWaitMs": 900000,
     "staleCaptchaSkipMs": 10000,
     "discordNotify": true,
-    "telegramNotify": false,
+    "telegramNotify": true,
     "lockScreenEnabled": true
 }

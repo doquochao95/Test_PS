@@ -141,12 +141,13 @@ async function sendTelegram(message) {
     const chatId = CONFIG.TELEGRAM_CHAT_ID;
     if (!botToken || !chatId) return;
     try {
-        await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ chat_id: chatId, text: message }),
         });
-    } catch { }
+        if (!res.ok) console.error('[TELEGRAM] Lỗi gửi:', res.status, await res.text());
+    } catch (e) { console.error('[TELEGRAM] Lỗi:', e.message); }
 }
 
 async function sendTelegramCatch(pokeName, rarity, success) {
@@ -173,7 +174,7 @@ async function sendTelegramCatch(pokeName, rarity, success) {
     ].join('\n');
 
     try {
-        await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+        const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -183,7 +184,124 @@ async function sendTelegramCatch(pokeName, rarity, success) {
                 parse_mode: 'HTML',
             }),
         });
-    } catch { }
+        if (!res.ok) console.error('[TELEGRAM] Lỗi sendPhoto:', res.status, await res.text());
+    } catch (e) { console.error('[TELEGRAM] Lỗi sendPhoto:', e.message); }
 }
 
-module.exports = { showCaptchaAlert, sendWebhook, sendCatchWebhook, sendTelegram, sendTelegramCatch };
+async function testDiscord(opts) {
+    const webhookUrl = opts?.webhookUrl || CONFIG.WEBHOOK_URL;
+    if (!webhookUrl) return { success: false, error: 'Webhook URL chưa được cấu hình' };
+    try {
+        const res = await fetch(webhookUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content: '🧪 Test notification from PokeMeow Bot!' }),
+        });
+        if (!res.ok) {
+            const text = await res.text();
+            return { success: false, error: `HTTP ${res.status}: ${text.slice(0, 200)}` };
+        }
+        return { success: true };
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
+}
+
+async function testTelegram(opts) {
+    const botToken = opts?.botToken || CONFIG.TELEGRAM_BOT_TOKEN;
+    const chatId = opts?.chatId || CONFIG.TELEGRAM_CHAT_ID;
+    if (!botToken || !chatId) {
+        return { success: false, error: 'Telegram Bot Token hoặc Chat ID chưa được cấu hình' };
+    }
+    try {
+        const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: chatId, text: '🧪 Test notification from PokeMeow Bot!' }),
+        });
+        if (!res.ok) {
+            const text = await res.text();
+            return { success: false, error: `HTTP ${res.status}: ${text.slice(0, 200)}` };
+        }
+        return { success: true };
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
+}
+
+// ── Captcha auto-fill via Telegram ──────────────────────────────────────
+
+const captchaMessageMap = new Map();
+let captchaPollInterval = null;
+let captchaPollTimeout = null;
+let lastUpdateId = 0;
+let onCaptchaReply = null;
+
+async function sendCaptchaToTelegram(screenshotBuffer, profileName, idx) {
+    if (CONFIG.TELEGRAM_NOTIFY === false) return;
+    const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
+    const chatId = CONFIG.TELEGRAM_CHAT_ID;
+    if (!botToken || !chatId) return;
+    try {
+        const formData = new FormData();
+        formData.append('chat_id', chatId);
+        const blob = new Blob([screenshotBuffer], { type: 'image/png' });
+        formData.append('photo', blob, `captcha_${idx}_${Date.now()}.png`);
+        formData.append('caption', `🔴 CAPTCHA: ${profileName}\nReply tin nhắn này với mã captcha để tự động nhập.`);
+        const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+            method: 'POST', body: formData,
+        });
+        const data = await res.json();
+        if (data.ok && data.result?.message_id) {
+            captchaMessageMap.set(data.result.message_id, { idx, profileName, timestamp: Date.now() });
+            for (const [mid, entry] of captchaMessageMap) {
+                if (Date.now() - entry.timestamp > 600000) captchaMessageMap.delete(mid);
+            }
+        } else if (!data.ok) {
+            console.error('[TELEGRAM] Lỗi sendCaptchaPhoto:', data);
+        }
+    } catch (e) { console.error('[TELEGRAM] Lỗi sendCaptchaToTelegram:', e.message); }
+}
+
+async function pollLoop() {
+    try {
+        const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
+        if (!botToken) return;
+        const url = `https://api.telegram.org/bot${botToken}/getUpdates?offset=${lastUpdateId}&timeout=5`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (!data.ok || !data.result) return;
+        for (const update of data.result) {
+            lastUpdateId = Math.max(lastUpdateId, update.update_id + 1);
+            const msg = update.message || update.channel_post;
+            if (!msg || !msg.text || !msg.reply_to_message) continue;
+            const repliedId = msg.reply_to_message.message_id;
+            const entry = captchaMessageMap.get(repliedId);
+            if (!entry) continue;
+            const code = msg.text.trim();
+            if (!code) continue;
+            if (onCaptchaReply) onCaptchaReply(entry.idx, code, entry.profileName);
+            captchaMessageMap.delete(repliedId);
+        }
+    } catch (e) { console.error('[TELEGRAM] Polling error:', e.message); }
+    captchaPollTimeout = setTimeout(pollLoop, 2000);
+}
+
+function startCaptchaPolling(handler) {
+    onCaptchaReply = handler;
+    if (captchaPollInterval) return;
+    lastUpdateId = 0;
+    captchaPollInterval = true;
+    if (captchaPollTimeout) clearTimeout(captchaPollTimeout);
+    captchaPollTimeout = setTimeout(pollLoop, 0);
+}
+
+function stopCaptchaPolling() {
+    captchaPollInterval = null;
+    if (captchaPollTimeout) {
+        clearTimeout(captchaPollTimeout);
+        captchaPollTimeout = null;
+    }
+}
+
+module.exports = { showCaptchaAlert, sendWebhook, sendCatchWebhook, sendTelegram, sendTelegramCatch, testDiscord, testTelegram, sendCaptchaToTelegram, startCaptchaPolling, stopCaptchaPolling };

@@ -211,7 +211,7 @@ body {
 </head>
 <body>
 <div id="bar">
-  <h1>Bot Control</h1>
+  <h1>PokeMeow Bot</h1>
   <button onclick="minimize()" class="win-btn" title="Thu nhỏ">─</button>
   <button onclick="maximize()" class="win-btn" title="Phóng to">☐</button>
   <button onclick="hideWin()" class="win-btn" title="Ẩn">⤓</button>
@@ -268,8 +268,9 @@ body {
             <label for="set-webhookUrl">Webhook URL</label>
             <input id="set-webhookUrl" type="text" placeholder="https://discord.com/api/webhooks/..." oninput="updateNotifyBtns()">
           </div>
-          <div style="padding-top:22px">
+          <div style="padding-top:22px;display:flex;flex-direction:column;gap:4px">
             <button id="btn-discord-notify" onclick="toggleNotify('discord')" style="width:100%;padding:6px;border-radius:4px;font-size:12px;cursor:pointer;font-weight:600;color:#fff;border:none">Discord</button>
+            <button id="btn-test-discord" onclick="testDiscord()" style="width:100%;padding:4px;border-radius:4px;font-size:10px;cursor:pointer;font-weight:600;color:#fff;border:none;background:#2a2a5a">🧪 Test</button>
           </div>
           </div>
       </div>
@@ -284,10 +285,12 @@ body {
             <label for="set-telegramChatId">Chat ID</label>
             <input id="set-telegramChatId" type="text" placeholder="-1001234567890" oninput="updateNotifyBtns()">
           </div>
-          <div style="padding-top:22px">
+          <div style="padding-top:22px;display:flex;flex-direction:column;gap:4px">
             <button id="btn-telegram-notify" onclick="toggleNotify('telegram')" style="width:100%;padding:6px;border-radius:4px;font-size:12px;cursor:pointer;font-weight:600;color:#fff;border:none">Telegram</button>
+            <button id="btn-test-telegram" onclick="testTelegram()" style="width:100%;padding:4px;border-radius:4px;font-size:10px;cursor:pointer;font-weight:600;color:#fff;border:none;background:#2a2a5a">🧪 Test</button>
           </div>
         </div>
+
       </div>
       <div class="settings-group">
         <div class="settings-group-title">Cooldown</div>
