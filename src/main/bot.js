@@ -23,6 +23,7 @@ class BotInstance {
         this.savedLockState = null;
         this.onCaptcha = null;
         this.lastCaptchaImageUrl = null;
+        this.commandQueue = [];
 
         const logDir = path.dirname(CONFIG.LOG_FILE);
         fs.mkdirSync(logDir, { recursive: true });
@@ -787,6 +788,14 @@ class BotInstance {
 
     // ── Main loop ───────────────────────────────────────────────────────
 
+    async processCommandQueue() {
+        if (this.state.isRunning || !this.commandQueue.length) return;
+        const cmd = this.commandQueue.shift();
+        this.log(`[CMD] Đang gửi lệnh: ${cmd}`);
+        await this.clearAndType(cmd);
+        await delay(rand(800, 1500));
+    }
+
     async runBot() {
         this.state.sessionStart = Date.now();
 
@@ -808,6 +817,11 @@ class BotInstance {
                     this.state.inBreak = false;
                     this.state.sessionStart = Date.now();
                     this.state.cooldownMultiplier = 1;
+                    continue;
+                }
+
+                if (this.commandQueue.length && !this.state.isRunning) {
+                    await this.processCommandQueue();
                     continue;
                 }
 
@@ -875,6 +889,13 @@ class BotInstance {
         this.state.sessionStart = Date.now();
         this.state.cooldownMultiplier = 1;
         this.log('☕ Đã thoát break sớm!');
+    }
+
+    enqueueCommand(cmd) {
+        if (!cmd || !cmd.trim()) return;
+        this.commandQueue.push(cmd.trim());
+        this.log(`[CMD] Đã xếp lệnh "${cmd.trim()}" vào hàng chờ`);
+        if (!this.loopRunning) this.startBot();
     }
 
     stop() {

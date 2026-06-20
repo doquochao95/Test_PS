@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('api', {
     unregisterWebview: (idx) => ipcRenderer.invoke('unregister-webview', idx),
     botToggleSpawn: (idx, val) => ipcRenderer.invoke('bot-toggle-spawn', idx, val),
     botToggleFish: (idx, val) => ipcRenderer.invoke('bot-toggle-fish', idx, val),
+    botCommand: (idx, cmd) => ipcRenderer.invoke('bot-command', idx, cmd),
     botStop: (idx) => ipcRenderer.invoke('bot-stop', idx),
     botResume: (idx) => ipcRenderer.invoke('bot-resume', idx),
     botResumeBreak: (idx) => ipcRenderer.invoke('bot-resume-break', idx),

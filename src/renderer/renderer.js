@@ -70,7 +70,8 @@ function buildProfileCards() {
                 <div class="p-btns-row">
                     <button id="stop-${i}" onclick="stopBot(${i})" title="Dừng bot" disabled>⏹ Stop</button>
                     <button id="restart-${i}" onclick="restartBot(${i})" title="Khởi động lại" disabled>🔄 Restart</button>
-                    <button id="sidebar-${i}" onclick="injectSidebar(${i})" title="Toggle sidebar Discord" disabled>⋮ Toggle Sidebar</button>
+                    <button id="quest-${i}" onclick="sendQuest(${i})" title="Gửi lệnh ;quest (chạy khi bot rảnh)" disabled>📋 Quest</button>
+                    <button id="sidebar-${i}" onclick="injectSidebar(${i})" title="Thu gọn/mở sidebar Discord" disabled>⋮ Sidebar</button>
                     <button onclick="editProfile(${i})" style="background:#1a5a2e;border-color:#2a7a3e" title="Sửa">✎</button>
                     <button onclick="deleteProfile(${i})" style="background:#5a1a1a;border-color:#7a2a2a" title="Xoá">✕</button>
                 </div>
@@ -141,6 +142,10 @@ async function restartBot(idx) {
     setTimeout(() => createWebview(idx), 500);
 }
 
+async function sendQuest(idx) {
+    await window.api.botCommand(idx, ';quest');
+}
+
 async function injectSidebar(idx) {
     await window.api.injectSidebar(idx);
 }
@@ -162,6 +167,7 @@ async function pollStatus() {
         const fishBtn = document.getElementById(`fish-${i}`);
         const resumeBtn = document.getElementById(`resume-${i}`);
         const restartBtn = document.getElementById(`restart-${i}`);
+        const questBtn = document.getElementById(`quest-${i}`);
         const sidebarBtn = document.getElementById(`sidebar-${i}`);
         const statsEl = document.getElementById(`stats-${i}`);
         if (!dot) continue;
@@ -174,6 +180,7 @@ async function pollStatus() {
             if (resumeBtn) resumeBtn.disabled = true;
             if (stopBtn) stopBtn.disabled = true;
             if (restartBtn) restartBtn.disabled = true;
+            if (questBtn) questBtn.disabled = true;
             if (sidebarBtn) sidebarBtn.disabled = true;
             if (statsEl) statsEl.textContent = 'OFF';
             continue;
@@ -185,6 +192,7 @@ async function pollStatus() {
         if (resumeBtn) resumeBtn.disabled = false;
         if (stopBtn) stopBtn.disabled = false;
         if (restartBtn) restartBtn.disabled = false;
+        if (questBtn) questBtn.disabled = false;
         if (sidebarBtn) sidebarBtn.disabled = false;
 
         if (s.autoSpawn && s.autoFish) dot.className = 'status-dot both';
