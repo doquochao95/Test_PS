@@ -265,19 +265,31 @@ function loadSettings() {
         }
     } catch (e) { console.error('[SETTINGS] Lỗi load:', e.message); }
     const defaults = {
+        // Discord / Telegram
         webhookUrl: '', telegramBotToken: '', telegramChatId: '',
-        spawnCooldown: 10000, fishCooldown: 25000,
-        typoChance: 0.04, skipCycleChance: 0.12, naturalPauseChance: 0.25,
-        naturalPauseMin: 2000, naturalPauseMax: 10000,
-        cooldownVarianceMin: 0.5, cooldownVarianceMax: 2.5,
-        sessionBreakMin: 600000, sessionBreakMax: 1800000,
-        sessionBreakDurationMin: 120000, sessionBreakDurationMax: 600000,
-        humanTypeMean: 350, humanTypeStd: 120,
-        humanTypeMin: 150, humanTypeMax: 700,
-        humanMoveStepsMin: 10, humanMoveStepsMax: 25,
-        captchaBanWaitMs: 900000, staleCaptchaSkipMs: 10000,
         discordNotify: true, telegramNotify: true,
         lockScreenEnabled: true,
+        spawnCooldown: 10000,   // Thời gian chờ spawn (ms)
+        fishCooldown: 25000,    // Thời gian chờ fish (ms)
+        typoChance: 0.04,       // Xác suất gõ sai
+        skipCycleChance: 0.12,  // Xác suất bỏ qua 1 chu kỳ
+        naturalPauseChance: 0.25, // Xác suất tạm dừng tự nhiên
+        naturalPauseMin: 2000,  // Pause min (ms)
+        naturalPauseMax: 10000, // Pause max (ms)
+        cooldownVarianceMin: 0.5,  // Hệ số biến động cooldown min
+        cooldownVarianceMax: 2.5,  // Hệ số biến động cooldown max
+        sessionBreakMin: 600000,    // Thời gian chạy min trước khi nghỉ (ms)
+        sessionBreakMax: 1800000,   // Thời gian chạy max trước khi nghỉ (ms)
+        sessionBreakDurationMin: 120000, // Thời gian nghỉ min (ms)
+        sessionBreakDurationMax: 600000, // Thời gian nghỉ max (ms)
+        humanTypeMean: 350,     // Tốc độ gõ trung bình (ms)
+        humanTypeStd: 120,      // Độ lệch chuẩn tốc độ gõ (ms)
+        humanTypeMin: 150,      // Tốc độ gõ tối thiểu (ms)
+        humanTypeMax: 700,      // Tốc độ gõ tối đa (ms)
+        humanMoveStepsMin: 10,  // Số bước di chuột min khi click
+        humanMoveStepsMax: 25,  // Số bước di chuột max khi click
+        captchaBanWaitMs: 900000,  // Thời gian chờ khi bị ban captcha (ms)
+        staleCaptchaSkipMs: 10000, // Bỏ qua captcha cũ sau khi hết ban (ms)
     };
     settingsOverrides = { ...defaults, ...settingsOverrides };
     lockScreenEnabled = settingsOverrides.lockScreenEnabled;

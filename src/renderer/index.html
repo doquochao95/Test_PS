@@ -265,7 +265,7 @@ body {
         <div class="settings-group-title">Discord</div>
         <div class="settings-grid">
           <div style="grid-column:1/3">
-            <label for="set-webhookUrl">Webhook URL</label>
+            <label for="set-webhookUrl" title="URL webhook Discord để bot gửi thông báo bắt Pokémon, captcha, v.v.">Webhook URL</label>
             <input id="set-webhookUrl" type="text" placeholder="https://discord.com/api/webhooks/..." oninput="updateNotifyBtns()">
           </div>
           <div style="padding-top:22px;display:flex;flex-direction:column;gap:4px">
@@ -278,11 +278,11 @@ body {
         <div class="settings-group-title">Telegram</div>
         <div class="settings-grid">
           <div>
-            <label for="set-telegramBotToken">Bot Token</label>
+            <label for="set-telegramBotToken" title="Token bot Telegram dùng để gửi ảnh captcha và nhận mã captcha reply">Bot Token</label>
             <input id="set-telegramBotToken" type="text" placeholder="123456789:ABCdef..." oninput="updateNotifyBtns()">
           </div>
           <div>
-            <label for="set-telegramChatId">Chat ID</label>
+            <label for="set-telegramChatId" title="ID chat/channel Telegram để gửi/nhận captcha (VD: -1001234567890)">Chat ID</label>
             <input id="set-telegramChatId" type="text" placeholder="-1001234567890" oninput="updateNotifyBtns()">
           </div>
           <div style="padding-top:22px;display:flex;flex-direction:column;gap:4px">
@@ -296,17 +296,17 @@ body {
         <div class="settings-group-title">Cooldown</div>
         <div class="settings-grid">
           <div>
-            <label for="set-spawnCooldown">Spawn (ms)</label>
+            <label for="set-spawnCooldown" title="Thời gian chờ giữa các lần spawn (săn Pokémon)">Spawn (ms)</label>
             <input id="set-spawnCooldown" type="number" placeholder="10000">
           </div>
           <div>
-            <label for="set-fishCooldown">Fish (ms)</label>
+            <label for="set-fishCooldown" title="Thời gian chờ giữa các lần câu">Fish (ms)</label>
             <input id="set-fishCooldown" type="number" placeholder="25000">
           </div>
         </div>
       </div>
       <div class="settings-group">
-        <button id="btn-lock-screen" onclick="toggleLockScreen()" style="width:100%;padding:8px;border-radius:4px;font-size:13px;cursor:pointer;font-weight:600;color:#fff;border:none"></button>
+        <button id="btn-lock-screen" onclick="toggleLockScreen()" style="width:100%;padding:8px;border-radius:4px;font-size:13px;cursor:pointer;font-weight:600;color:#fff;border:none" title="Tắt auto mode khi màn hình bị khóa, tự động bật lại khi mở khóa"></button>
       </div>
     </div>
     <div id="stab-advanced-content" style="flex:1;overflow-y:auto;padding-right:4px;display:none">
@@ -314,47 +314,47 @@ body {
         <div class="settings-group-title">Human Behavior</div>
         <div class="settings-grid">
           <div class="settings-field">
-            <label for="set-typoChance">Typo Chance</label>
+            <label for="set-typoChance" title="Xác suất gõ sai (0-1) để giống người thật">Typo Chance</label>
             <input id="set-typoChance" type="number" step="0.01" min="0" max="1" placeholder="0.04">
           </div>
           <div class="settings-field">
-            <label for="set-skipCycleChance">Skip Cycle Chance</label>
+            <label for="set-skipCycleChance" title="Xác suất bỏ qua 1 chu kỳ spawn/fish (0-1)">Skip Cycle Chance</label>
             <input id="set-skipCycleChance" type="number" step="0.01" min="0" max="1" placeholder="0.12">
           </div>
           <div class="settings-field">
-            <label for="set-naturalPauseChance">Natural Pause Chance</label>
+            <label for="set-naturalPauseChance" title="Xác suất tạm dừng tự nhiên giữa các hành động (0-1)">Natural Pause Chance</label>
             <input id="set-naturalPauseChance" type="number" step="0.01" min="0" max="1" placeholder="0.25">
           </div>
           <div class="settings-field">
-            <label for="set-naturalPauseMin">Pause Min (ms)</label>
+            <label for="set-naturalPauseMin" title="Thời gian tạm dừng tối thiểu (ms)">Pause Min (ms)</label>
             <input id="set-naturalPauseMin" type="number" placeholder="2000">
           </div>
           <div class="settings-field">
-            <label for="set-naturalPauseMax">Pause Max (ms)</label>
+            <label for="set-naturalPauseMax" title="Thời gian tạm dừng tối đa (ms)">Pause Max (ms)</label>
             <input id="set-naturalPauseMax" type="number" placeholder="10000">
           </div>
           <div class="settings-field">
-            <label for="set-humanTypeMean">Type Mean (ms)</label>
+            <label for="set-humanTypeMean" title="Tốc độ gõ phím trung bình (ms)">Type Mean (ms)</label>
             <input id="set-humanTypeMean" type="number" placeholder="350">
           </div>
           <div class="settings-field">
-            <label for="set-humanTypeStd">Type Std (ms)</label>
+            <label for="set-humanTypeStd" title="Độ lệch chuẩn tốc độ gõ (ms)">Type Std (ms)</label>
             <input id="set-humanTypeStd" type="number" placeholder="120">
           </div>
           <div class="settings-field">
-            <label for="set-humanTypeMin">Type Min (ms)</label>
+            <label for="set-humanTypeMin" title="Tốc độ gõ tối thiểu (ms)">Type Min (ms)</label>
             <input id="set-humanTypeMin" type="number" placeholder="150">
           </div>
           <div class="settings-field">
-            <label for="set-humanTypeMax">Type Max (ms)</label>
+            <label for="set-humanTypeMax" title="Tốc độ gõ tối đa (ms)">Type Max (ms)</label>
             <input id="set-humanTypeMax" type="number" placeholder="700">
           </div>
           <div class="settings-field">
-            <label for="set-humanMoveStepsMin">Move Steps Min</label>
+            <label for="set-humanMoveStepsMin" title="Số bước di chuyển chuột tối thiểu khi click">Move Steps Min</label>
             <input id="set-humanMoveStepsMin" type="number" placeholder="10">
           </div>
           <div class="settings-field">
-            <label for="set-humanMoveStepsMax">Move Steps Max</label>
+            <label for="set-humanMoveStepsMax" title="Số bước di chuyển chuột tối đa khi click">Move Steps Max</label>
             <input id="set-humanMoveStepsMax" type="number" placeholder="25">
           </div>
         </div>
@@ -363,11 +363,11 @@ body {
         <div class="settings-group-title">Cooldown Variance</div>
         <div class="settings-grid">
           <div class="settings-field">
-            <label for="set-cooldownVarianceMin">Min</label>
+            <label for="set-cooldownVarianceMin" title="Hệ số biến động cooldown tối thiểu (VD: 0.5 = cooldown có thể ngắn hơn 50%)">Min</label>
             <input id="set-cooldownVarianceMin" type="number" step="0.1" min="0" placeholder="0.5">
           </div>
           <div class="settings-field">
-            <label for="set-cooldownVarianceMax">Max</label>
+            <label for="set-cooldownVarianceMax" title="Hệ số biến động cooldown tối đa (VD: 2.5 = cooldown có thể dài hơn 150%)">Max</label>
             <input id="set-cooldownVarianceMax" type="number" step="0.1" min="0" placeholder="2.5">
           </div>
         </div>
@@ -376,19 +376,19 @@ body {
         <div class="settings-group-title">Break Settings</div>
         <div class="settings-grid">
           <div class="settings-field">
-            <label for="set-sessionBreakMin">Session Break Min</label>
+            <label for="set-sessionBreakMin" title="Thời gian chạy tối thiểu trước khi nghỉ (ms)">Session Break Min</label>
             <input id="set-sessionBreakMin" type="number" placeholder="600000">
           </div>
           <div class="settings-field">
-            <label for="set-sessionBreakMax">Session Break Max</label>
+            <label for="set-sessionBreakMax" title="Thời gian chạy tối đa trước khi nghỉ (ms)">Session Break Max</label>
             <input id="set-sessionBreakMax" type="number" placeholder="1800000">
           </div>
           <div class="settings-field">
-            <label for="set-sessionBreakDurationMin">Duration Min</label>
+            <label for="set-sessionBreakDurationMin" title="Thời gian nghỉ tối thiểu (ms)">Duration Min</label>
             <input id="set-sessionBreakDurationMin" type="number" placeholder="120000">
           </div>
           <div class="settings-field">
-            <label for="set-sessionBreakDurationMax">Duration Max</label>
+            <label for="set-sessionBreakDurationMax" title="Thời gian nghỉ tối đa (ms)">Duration Max</label>
             <input id="set-sessionBreakDurationMax" type="number" placeholder="600000">
           </div>
         </div>
@@ -397,11 +397,11 @@ body {
         <div class="settings-group-title">Captcha</div>
         <div class="settings-grid">
           <div class="settings-field">
-            <label for="set-captchaBanWaitMs">Ban Wait (ms)</label>
+            <label for="set-captchaBanWaitMs" title="Thời gian chờ khi bị ban captcha trước khi tự động resume (ms)">Ban Wait (ms)</label>
             <input id="set-captchaBanWaitMs" type="number" placeholder="900000">
           </div>
           <div class="settings-field">
-            <label for="set-staleCaptchaSkipMs">Stale Skip (ms)</label>
+            <label for="set-staleCaptchaSkipMs" title="Thời gian bỏ qua captcha cũ ngay sau khi hết ban (ms)">Stale Skip (ms)</label>
             <input id="set-staleCaptchaSkipMs" type="number" placeholder="10000">
           </div>
         </div>
