@@ -486,10 +486,10 @@ class BotInstance {
             if (buf) {
                 await sendCaptchaToTelegram(buf, this.profile.name, this.idx);
             } else {
-                await sendTelegram('🚨 CAPTCHA DETECTED! Reply mã captcha vào đây!');
+                await sendTelegram('🚨 CAPTCHA DETECTED! Reply mã captcha vào đây!', this.profile.name);
             }
         } else {
-            await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!');
+            await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!', this.profile.name);
         }
         showCaptchaAlert(null, this.profile.name);
         if (this.onCaptcha) this.onCaptcha();
@@ -624,7 +624,7 @@ class BotInstance {
             this.log('✅ CAPTCHA SOLVED! Restored previous state.');
             this.log(`[STATUS] Auto Spawn: ${this.state.autoSpawn} | Auto Fish: ${this.state.autoFish}`);
             if (CONFIG.WEBHOOK_URL) await sendWebhook('✅ Captcha solved, bot resumed!', this.profile.discordUserId);
-            await sendTelegram('✅ Captcha solved! Bot tiếp tục tự động.');
+            await sendTelegram('✅ Captcha solved! Bot tiếp tục tự động.', this.profile.name);
             closeCaptchaAlert(this.profile.name);
             this.savedState = null;
         }
@@ -633,7 +633,7 @@ class BotInstance {
             this.log('❌ CAPTCHA FAILED! Đã bị ban tạm thời.');
             this.log('⏳ Chờ 900s để tự động resume...');
             if (CONFIG.WEBHOOK_URL) await sendWebhook('❌ Captcha failed, banned for 15min', this.profile.discordUserId);
-            await sendTelegram('❌ Captcha sai! Bị ban 15 phút. Đang chờ tự động resume...');
+            await sendTelegram('❌ Captcha sai! Bị ban 15 phút. Đang chờ tự động resume...', this.profile.name);
             await delay(CONFIG.CAPTCHA_BAN_WAIT_MS);
             this.state.autoSpawn = this.savedState.autoSpawn;
             this.state.autoFish = this.savedState.autoFish;
@@ -652,7 +652,7 @@ class BotInstance {
                 if (newUrl && newUrl !== this.lastCaptchaImageUrl) {
                     this.lastCaptchaImageUrl = newUrl;
                     this.log('[CAPTCHA] Captcha mới xuất hiện, gửi lại ảnh lên Telegram...');
-                    await sendTelegram('❌ Captcha sai! Nhập mã captcha mới bên dưới:');
+                    await sendTelegram('❌ Captcha sai! Nhập mã captcha mới bên dưới:', this.profile.name);
                     let buf = null;
                     try {
                         const res = await fetch(newUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });

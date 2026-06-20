@@ -159,16 +159,17 @@ async function sendCatchWebhook(pokeName, rarity, success, discordUserId) {
     } catch { }
 }
 
-async function sendTelegram(message) {
+async function sendTelegram(message, profileName) {
     if (CONFIG.TELEGRAM_NOTIFY === false) return;
     const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
     const chatId = CONFIG.TELEGRAM_CHAT_ID;
     if (!botToken || !chatId) return;
+    const text = profileName ? `👤 ${profileName}\n${message}` : message;
     try {
         const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: chatId, text: message }),
+            body: JSON.stringify({ chat_id: chatId, text }),
         });
         if (!res.ok) console.error('[TELEGRAM] Lỗi gửi:', res.status, await res.text());
     } catch (e) { console.error('[TELEGRAM] Lỗi:', e.message); }
@@ -272,7 +273,7 @@ async function sendCaptchaToTelegram(screenshotBuffer, profileName, idx) {
         formData.append('chat_id', chatId);
         const blob = new Blob([screenshotBuffer], { type: 'image/png' });
         formData.append('photo', blob, `captcha_${idx}_${Date.now()}.png`);
-        formData.append('caption', `🔴 CAPTCHA: ${profileName}\nReply tin nhắn này với mã captcha để tự động nhập.`);
+        formData.append('caption', `👤 ${profileName}\n🔴 CAPTCHA\nReply tin nhắn này với mã captcha để tự động nhập.`);
         const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
             method: 'POST', body: formData,
         });
