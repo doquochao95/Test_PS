@@ -433,6 +433,7 @@ function createTray() {
 
 let lockMonitor = null;
 let screenLocked = false;
+let lastUnlockTime = 0;
 
 function startLockMonitor() {
     const { spawn } = require('child_process');
@@ -463,26 +464,26 @@ $p=$false; while(1){$c=[LockCheck]::IsLocked(); if($c-ne$p){if($c){'LOCK'}else{'
                 for (const key of Object.keys(botMap)) {
                     botMap[key].bot.handleScreenLock();
                 }
-            } else if (t === 'UNLOCK' && screenLocked) {
+            } else if (t === 'UNLOCK' && screenLocked && Date.now() - lastUnlockTime > 5000) {
                 screenLocked = false;
+                lastUnlockTime = Date.now();
                 console.log('[LOCK] 🔓 Màn hình đã mở khóa!');
-                try {
-                    const { execSync } = require('child_process');
-                    execSync(`
-                        Add-Type -AssemblyName System.Windows.Forms;
-                        [System.Windows.Forms.MessageBox]::Show(
-                            "Man hinh da mo khoa! Click OK de restore auto modes.",
-                            "🔓 Unlocked",
-                            [System.Windows.Forms.MessageBoxButtons]::OK,
-                            [System.Windows.Forms.MessageBoxIcon]::Information,
-                            [System.Windows.Forms.MessageBoxDefaultButton]::Button1,
-                            [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly
-                        );
-                    `, { shell: 'powershell', timeout: 0 });
+                const { exec } = require('child_process');
+                exec(`
+                    Add-Type -AssemblyName System.Windows.Forms;
+                    [System.Windows.Forms.MessageBox]::Show(
+                        "Man hinh da mo khoa! Click OK de restore auto modes.",
+                        "🔓 Unlocked",
+                        [System.Windows.Forms.MessageBoxButtons]::OK,
+                        [System.Windows.Forms.MessageBoxIcon]::Information,
+                        [System.Windows.Forms.MessageBoxDefaultButton]::Button1,
+                        [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly
+                    );
+                `, { shell: 'powershell' }, () => {
                     for (const key of Object.keys(botMap)) {
-                        botMap[key].bot.handleScreenUnlock();
+                        if (botMap[key]) botMap[key].bot.handleScreenUnlock();
                     }
-                } catch {}
+                });
             }
         }
     });
