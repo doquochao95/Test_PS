@@ -63,21 +63,30 @@ function buildProfileCards() {
             <div class="p-btns">
                 <div class="p-btns-row">
                     <button id="start-${i}" onclick="startProfile(${i})" title="Mở cửa sổ Discord">▶ Start</button>
-                    <button id="spawn-${i}" onclick="toggleSpawn(${i})" title="Bật/tắt tự động Spawn" disabled>🌿 Spawn</button>
-                    <button id="fish-${i}" onclick="toggleFish(${i})" title="Bật/tắt tự động Fish" disabled>🎣 Fish</button>
+                    <button id="stop-${i}" onclick="stopBot(${i})" title="Dừng bot" disabled>⏹ Stop</button>
+                    <button id="restart-${i}" onclick="restartBot(${i})" title="Khởi động lại" disabled>🔄 Restart</button>
                     <button id="resume-${i}" onclick="resumeBreak(${i})" title="Thoát break sớm" disabled>☕ Resume</button>
                 </div>
                 <div class="p-btns-row">
-                    <button id="stop-${i}" onclick="stopBot(${i})" title="Dừng bot" disabled>⏹ Stop</button>
-                    <button id="restart-${i}" onclick="restartBot(${i})" title="Khởi động lại" disabled>🔄 Restart</button>
+                    <button id="spawn-${i}" onclick="toggleSpawn(${i})" title="Bật/tắt tự động Spawn" disabled>🌿 Spawn</button>
+                    <button id="fish-${i}" onclick="toggleFish(${i})" title="Bật/tắt tự động Fish" disabled>🎣 Fish</button>
+                </div>
+                <div class="p-btns-row">
                     <button id="quest-${i}" onclick="sendQuest(${i})" title="Gửi lệnh ;quest" disabled>📋 Quest</button>
                     <button id="shop-${i}" onclick="sendShop(${i})" title="Gửi lệnh ;shop" disabled>🛒 Shop</button>
                     <button id="checklist-${i}" onclick="sendChecklist(${i})" title="Gửi lệnh ;checklist" disabled>✅ Checklist</button>
+                    <button id="bag-${i}" onclick="sendBag(${i})" title="Gửi lệnh ;bag" disabled>🎒 Bag</button>
+                    <button id="swap-${i}" onclick="sendSwap(${i})" title="Gửi lệnh ;swap" disabled>🔄 Swap</button>
                 </div>
                 <div class="p-btns-row">
                     <button id="daily-${i}" onclick="sendDaily(${i})" title="Gửi lệnh ;daily" disabled>📅 Daily</button>
                     <button id="hunt-${i}" onclick="sendHunt(${i})" title="Gửi lệnh ;hunt" disabled>🔫 Hunt</button>
-                    <button id="swap-${i}" onclick="sendSwap(${i})" title="Gửi lệnh ;swap" disabled>🔄 Swap</button>
+                    <button id="egghold-${i}" onclick="sendEggHold(${i})" title="Gửi lệnh ;egg hold" disabled>🥚 Hold</button>
+                    <button id="egghatch-${i}" onclick="sendEggHatch(${i})" title="Gửi lệnh ;egg hatch" disabled>🐣 Hatch</button>
+                    <button id="grazzall-${i}" onclick="sendGrazzAll(${i})" title="Gửi lệnh ;grazz all" disabled>🍇 Grazz</button>
+                    <button id="repelall-${i}" onclick="sendRepelAll(${i})" title="Gửi lệnh ;repel all" disabled>🧴 Repel</button>
+                </div>
+                <div class="p-btns-row">
                     <button id="sidebar-${i}" onclick="injectSidebar(${i})" title="Thu gọn/mở sidebar Discord" disabled>⋮ Sidebar</button>
                     <button onclick="editProfile(${i})" style="background:#1a5a2e;border-color:#2a7a3e" title="Sửa">✎</button>
                     <button onclick="deleteProfile(${i})" style="background:#5a1a1a;border-color:#7a2a2a" title="Xoá">✕</button>
@@ -160,29 +169,37 @@ async function restartBot(idx) {
     setTimeout(() => createWebview(idx), 500);
 }
 
-async function sendQuest(idx) {
-    await window.api.botCommand(idx, ';quest');
+function cmdBtnId(idx, cmd) {
+    return `${cmd.replace(';', '').replace(/\s+/g, '')}-${idx}`;
 }
 
-async function sendShop(idx) {
-    await window.api.botCommand(idx, ';shop');
+function setCmdPending(idx, cmd) {
+    const btn = document.getElementById(cmdBtnId(idx, cmd));
+    if (btn) { btn.style.background = '#1a5a2e'; btn.style.borderColor = '#2a7a3e'; }
 }
 
-async function sendChecklist(idx) {
-    await window.api.botCommand(idx, ';checklist');
+function setCmdNormal(idx, cmd) {
+    const btn = document.getElementById(cmdBtnId(idx, cmd));
+    if (btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
 }
 
-async function sendDaily(idx) {
-    await window.api.botCommand(idx, ';daily');
+async function toggleCmd(idx, cmd) {
+    const result = await window.api.botCommand(idx, cmd);
+    if (result === 'added') setCmdPending(idx, cmd);
+    else if (result === 'removed') setCmdNormal(idx, cmd);
 }
 
-async function sendHunt(idx) {
-    await window.api.botCommand(idx, ';hunt');
-}
-
-async function sendSwap(idx) {
-    await window.api.botCommand(idx, ';swap');
-}
+async function sendQuest(idx) { toggleCmd(idx, ';quest'); }
+async function sendShop(idx) { toggleCmd(idx, ';shop'); }
+async function sendChecklist(idx) { toggleCmd(idx, ';checklist'); }
+async function sendDaily(idx) { toggleCmd(idx, ';daily'); }
+async function sendHunt(idx) { toggleCmd(idx, ';hunt'); }
+async function sendSwap(idx) { toggleCmd(idx, ';swap'); }
+async function sendEggHold(idx) { toggleCmd(idx, ';egg hold'); }
+async function sendEggHatch(idx) { toggleCmd(idx, ';egg hatch'); }
+async function sendBag(idx) { toggleCmd(idx, ';bag'); }
+async function sendGrazzAll(idx) { toggleCmd(idx, ';grazz all'); }
+async function sendRepelAll(idx) { toggleCmd(idx, ';repel all'); }
 
 async function injectSidebar(idx) {
     await window.api.injectSidebar(idx);
@@ -211,6 +228,11 @@ async function pollStatus() {
         const dailyBtn = document.getElementById(`daily-${i}`);
         const huntBtn = document.getElementById(`hunt-${i}`);
         const swapBtn = document.getElementById(`swap-${i}`);
+        const bagBtn = document.getElementById(`bag-${i}`);
+        const eggholdBtn = document.getElementById(`egghold-${i}`);
+        const egghatchBtn = document.getElementById(`egghatch-${i}`);
+        const grazzallBtn = document.getElementById(`grazzall-${i}`);
+        const repelallBtn = document.getElementById(`repelall-${i}`);
         const sidebarBtn = document.getElementById(`sidebar-${i}`);
         const statsEl = document.getElementById(`stats-${i}`);
         if (!dot) continue;
@@ -229,6 +251,11 @@ async function pollStatus() {
             if (dailyBtn) dailyBtn.disabled = true;
             if (huntBtn) huntBtn.disabled = true;
             if (swapBtn) swapBtn.disabled = true;
+            if (bagBtn) bagBtn.disabled = true;
+            if (eggholdBtn) eggholdBtn.disabled = true;
+            if (egghatchBtn) egghatchBtn.disabled = true;
+            if (grazzallBtn) grazzallBtn.disabled = true;
+            if (repelallBtn) repelallBtn.disabled = true;
             if (sidebarBtn) sidebarBtn.disabled = true;
             if (statsEl) statsEl.textContent = 'OFF';
             continue;
@@ -237,16 +264,25 @@ async function pollStatus() {
         if (startBtn) startBtn.disabled = true;
         if (spawnBtn) spawnBtn.disabled = false;
         if (fishBtn) fishBtn.disabled = false;
-        if (resumeBtn) resumeBtn.disabled = false;
+        if (resumeBtn) resumeBtn.disabled = !s.inBreak;
         if (stopBtn) stopBtn.disabled = false;
         if (restartBtn) restartBtn.disabled = false;
-        if (questBtn) questBtn.disabled = false;
-        if (shopBtn) shopBtn.disabled = false;
-        if (checklistBtn) checklistBtn.disabled = false;
-        if (dailyBtn) dailyBtn.disabled = false;
-        if (huntBtn) huntBtn.disabled = false;
-        if (swapBtn) swapBtn.disabled = false;
         if (sidebarBtn) sidebarBtn.disabled = false;
+
+        const cmdQueue = s.commandQueue || [];
+        const pending = s.pendingCommand || '';
+        function isCmdActive(cmd) { return cmdQueue.includes(cmd) || pending === cmd; }
+        if (questBtn) { questBtn.disabled = false; questBtn.style.background = isCmdActive(';quest') ? '#1a5a2e' : '#0f3460'; questBtn.style.borderColor = isCmdActive(';quest') ? '#2a7a3e' : '#1a1a4e'; }
+        if (shopBtn) { shopBtn.disabled = false; shopBtn.style.background = isCmdActive(';shop') ? '#1a5a2e' : '#0f3460'; shopBtn.style.borderColor = isCmdActive(';shop') ? '#2a7a3e' : '#1a1a4e'; }
+        if (checklistBtn) { checklistBtn.disabled = false; checklistBtn.style.background = isCmdActive(';checklist') ? '#1a5a2e' : '#0f3460'; checklistBtn.style.borderColor = isCmdActive(';checklist') ? '#2a7a3e' : '#1a1a4e'; }
+        if (dailyBtn) { dailyBtn.disabled = false; dailyBtn.style.background = isCmdActive(';daily') ? '#1a5a2e' : '#0f3460'; dailyBtn.style.borderColor = isCmdActive(';daily') ? '#2a7a3e' : '#1a1a4e'; }
+        if (huntBtn) { huntBtn.disabled = false; huntBtn.style.background = isCmdActive(';hunt') ? '#1a5a2e' : '#0f3460'; huntBtn.style.borderColor = isCmdActive(';hunt') ? '#2a7a3e' : '#1a1a4e'; }
+        if (swapBtn) { swapBtn.disabled = false; swapBtn.style.background = isCmdActive(';swap') ? '#1a5a2e' : '#0f3460'; swapBtn.style.borderColor = isCmdActive(';swap') ? '#2a7a3e' : '#1a1a4e'; }
+        if (bagBtn) { bagBtn.disabled = false; bagBtn.style.background = isCmdActive(';bag') ? '#1a5a2e' : '#0f3460'; bagBtn.style.borderColor = isCmdActive(';bag') ? '#2a7a3e' : '#1a1a4e'; }
+        if (eggholdBtn) { eggholdBtn.disabled = false; eggholdBtn.style.background = isCmdActive(';egg hold') ? '#1a5a2e' : '#0f3460'; eggholdBtn.style.borderColor = isCmdActive(';egg hold') ? '#2a7a3e' : '#1a1a4e'; }
+        if (egghatchBtn) { egghatchBtn.disabled = false; egghatchBtn.style.background = isCmdActive(';egg hatch') ? '#1a5a2e' : '#0f3460'; egghatchBtn.style.borderColor = isCmdActive(';egg hatch') ? '#2a7a3e' : '#1a1a4e'; }
+        if (grazzallBtn) { grazzallBtn.disabled = false; grazzallBtn.style.background = isCmdActive(';grazz all') ? '#1a5a2e' : '#0f3460'; grazzallBtn.style.borderColor = isCmdActive(';grazz all') ? '#2a7a3e' : '#1a1a4e'; }
+        if (repelallBtn) { repelallBtn.disabled = false; repelallBtn.style.background = isCmdActive(';repel all') ? '#1a5a2e' : '#0f3460'; repelallBtn.style.borderColor = isCmdActive(';repel all') ? '#2a7a3e' : '#1a1a4e'; }
 
         if (s.autoSpawn && s.autoFish) dot.className = 'status-dot both';
         else if (s.autoSpawn) dot.className = 'status-dot spawn';

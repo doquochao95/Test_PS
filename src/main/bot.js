@@ -791,9 +791,11 @@ class BotInstance {
     async processCommandQueue() {
         if (this.state.isRunning || !this.commandQueue.length) return;
         const cmd = this.commandQueue.shift();
+        this.state.pendingCommand = cmd;
         this.log(`[CMD] Đang gửi lệnh: ${cmd}`);
         await this.clearAndType(cmd);
-        await delay(rand(800, 1500));
+        await delay(rand(3000, 6000));
+        this.state.pendingCommand = null;
     }
 
     async runBot() {
@@ -892,10 +894,19 @@ class BotInstance {
     }
 
     enqueueCommand(cmd) {
-        if (!cmd || !cmd.trim()) return;
-        this.commandQueue.push(cmd.trim());
-        this.log(`[CMD] Đã xếp lệnh "${cmd.trim()}" vào hàng chờ`);
+        if (!cmd || !cmd.trim()) return 'ignored';
+        const trimmed = cmd.trim();
+        const idx = this.commandQueue.indexOf(trimmed);
+        if (idx !== -1) {
+            this.commandQueue.splice(idx, 1);
+            this.log(`[CMD] Đã xoá lệnh "${trimmed}" khỏi hàng chờ`);
+            return 'removed';
+        }
+        if (this.state.pendingCommand === trimmed) return 'executing';
+        this.commandQueue.push(trimmed);
+        this.log(`[CMD] Đã xếp lệnh "${trimmed}" vào hàng chờ`);
         if (!this.loopRunning) this.startBot();
+        return 'added';
     }
 
     stop() {
@@ -942,6 +953,9 @@ class BotInstance {
             autoSpawn: this.state.autoSpawn,
             autoFish: this.state.autoFish,
             running: this.loopRunning,
+            inBreak: this.state.inBreak || false,
+            commandQueue: this.commandQueue.slice(),
+            pendingCommand: this.state.pendingCommand || null,
             elapsed: Math.floor((Date.now() - this.state.sessionStart) / 1000),
             spawns: this.stats.spawnCount,
             fish: this.stats.fishCount,

@@ -174,18 +174,18 @@ async function sendTelegramCatch(pokeName, rarity, success) {
     ].join('\n');
 
     try {
-        const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+        const res = await fetch(`https://api.telegram.org/bot${botToken}/sendAnimation`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 chat_id: chatId,
-                photo: gifUrl,
+                animation: gifUrl,
                 caption,
                 parse_mode: 'HTML',
             }),
         });
-        if (!res.ok) console.error('[TELEGRAM] Lỗi sendPhoto:', res.status, await res.text());
-    } catch (e) { console.error('[TELEGRAM] Lỗi sendPhoto:', e.message); }
+        if (!res.ok) console.error('[TELEGRAM] Lỗi sendAnimation:', res.status, await res.text());
+    } catch (e) { console.error('[TELEGRAM] Lỗi sendAnimation:', e.message); }
 }
 
 async function testDiscord(opts) {

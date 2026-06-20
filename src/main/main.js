@@ -174,7 +174,8 @@ ipcMain.handle('bot-toggle-fish', (e, idx, val) => {
 
 ipcMain.handle('bot-command', (e, idx, cmd) => {
     const entry = botMap[idx];
-    if (entry && entry.bot) entry.bot.enqueueCommand(cmd);
+    if (entry && entry.bot) return entry.bot.enqueueCommand(cmd);
+    return 'ignored';
 });
 
 ipcMain.handle('bot-stop', (e, idx) => {
