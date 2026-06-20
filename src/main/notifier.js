@@ -174,7 +174,7 @@ async function sendTelegram(message) {
     } catch (e) { console.error('[TELEGRAM] Lỗi:', e.message); }
 }
 
-async function sendTelegramCatch(pokeName, rarity, success, discordUserId) {
+async function sendTelegramCatch(pokeName, rarity, success, profileName) {
     if (CONFIG.TELEGRAM_NOTIFY === false) return;
     const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
     const chatId = CONFIG.TELEGRAM_CHAT_ID;
@@ -187,11 +187,10 @@ async function sendTelegramCatch(pokeName, rarity, success, discordUserId) {
     const statusIcon = success ? '✅' : '❌';
     const statusText = success ? 'Bắt thành công' : 'Đã thoát';
     const colorHex = success ? getColorByRarity(rarity).toString(16).padStart(6, '0') : 'ff0000';
-    const discordTag = discordUserId ? `\n👤 <code>${discordUserId}</code>` : '';
 
     const caption = [
         `<b>${statusIcon} ${pokeName}</b>`,
-        discordTag,
+        profileName ? `👤 ${profileName}` : '',
         ``,
         `📊 Độ hiếm: <i>${rarityText || 'unknown'}</i>`,
         `📌 ${statusText}`,

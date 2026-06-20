@@ -336,7 +336,7 @@ class BotInstance {
                     : low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare');
                 if (shouldNotify) {
                     await sendCatchWebhook(pokeName, rarity, true, this.profile.discordUserId);
-                    await sendTelegramCatch(pokeName, rarity, true, this.profile.discordUserId);
+                    await sendTelegramCatch(pokeName, rarity, true, this.profile.name);
                 }
                 return true;
             }
@@ -351,7 +351,7 @@ class BotInstance {
                     : low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare');
                 if (shouldNotify) {
                     await sendCatchWebhook(pokeName, rarity, false, this.profile.discordUserId);
-                    await sendTelegramCatch(pokeName, rarity, false, this.profile.discordUserId);
+                    await sendTelegramCatch(pokeName, rarity, false, this.profile.name);
                 }
                 return false;
             }
