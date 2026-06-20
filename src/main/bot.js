@@ -209,17 +209,11 @@ class BotInstance {
         return wait > 0 ? wait : 0;
     }
 
-    async checkForCaptcha() {
-        const data = await this.getLastEmbed();
-        if (data && (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha'))) return data;
-        return null;
-    }
-
     async getCaptchaImageUrl() {
         return this.exec(`(() => {
             const msgs = document.querySelectorAll('[role="article"]');
-            const lastTwo = Array.from(msgs).slice(-2);
-            for (const msg of lastTwo.reverse()) {
+            const recent = Array.from(msgs).slice(-5);
+            for (const msg of recent.reverse()) {
                 const embed = msg.querySelector('article[class*="embedFull"]');
                 if (!embed) continue;
                 if (!embed.textContent.toLowerCase().includes('captcha')) continue;
@@ -458,7 +452,6 @@ class BotInstance {
             el.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
             el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
         })()`);
-        this.lastCaptchaImageUrl = null;
         this.log('[CAPTCHA] ✅ Đã gõ mã captcha từ Telegram');
     }
 
@@ -467,6 +460,7 @@ class BotInstance {
         this.savedState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish };
         this.state.autoSpawn = false;
         this.state.autoFish = false;
+        this.captchaStartedAt = Date.now();
         this.log('🚨 CAPTCHA DETECTED! All auto modes OFF.');
         this.log('⏳ Đợi captcha được giải, sẽ tự động resume...');
         await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!', this.profile.discordUserId);
@@ -642,29 +636,39 @@ class BotInstance {
             this.savedState = null;
         }
 
-        const captcha = await this.checkForCaptcha();
-        if (captcha) {
-            if (this.state.banServedAt && Date.now() - this.state.banServedAt < CONFIG.STALE_CAPTCHA_SKIP_MS) return;
-            if (!this.savedState) {
+        if (this.state.banServedAt && Date.now() - this.state.banServedAt < CONFIG.STALE_CAPTCHA_SKIP_MS) return;
+        if (!this.savedState) {
+            const url = await this.getCaptchaImageUrl();
+            if (url) {
+                this.lastCaptchaImageUrl = url;
                 await this.handleCaptcha();
-            } else {
-                const newUrl = await this.getCaptchaImageUrl();
-                if (newUrl && newUrl !== this.lastCaptchaImageUrl) {
-                    this.lastCaptchaImageUrl = newUrl;
-                    this.log('[CAPTCHA] Captcha mới xuất hiện, gửi lại ảnh lên Telegram...');
-                    await sendTelegram('❌ Captcha sai! Nhập mã captcha mới bên dưới:', this.profile.name);
-                    let buf = null;
-                    try {
-                        const res = await fetch(newUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-                        buf = Buffer.from(await res.arrayBuffer());
-                    } catch (e) {
-                        this.log('[CAPTCHA] Lỗi tải ảnh URL mới, fallback screenshot:', e.message);
-                    }
-                    if (!buf) buf = await this.captureScreenshot();
-                    if (buf) await sendCaptchaToTelegram(buf, this.profile.name, this.idx);
-                }
             }
             return;
+        }
+        const newUrl = await this.getCaptchaImageUrl();
+        if (!newUrl) {
+            if (Date.now() - this.captchaStartedAt > 5 * 60 * 1000) {
+                this.log('[CAPTCHA] ⏰ Hết thời gian chờ captcha, tự động resume...');
+                this.state.autoSpawn = this.savedState.autoSpawn;
+                this.state.autoFish = this.savedState.autoFish;
+                closeCaptchaAlert(this.profile.name);
+                this.savedState = null;
+            }
+            return;
+        }
+        if (newUrl !== this.lastCaptchaImageUrl) {
+            this.lastCaptchaImageUrl = newUrl;
+            this.log('[CAPTCHA] Captcha mới xuất hiện, gửi lại ảnh lên Telegram...');
+            await sendTelegram('❌ Captcha sai! Nhập mã captcha mới bên dưới:', this.profile.name);
+            let buf = null;
+            try {
+                const res = await fetch(newUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+                buf = Buffer.from(await res.arrayBuffer());
+            } catch (e) {
+                this.log('[CAPTCHA] Lỗi tải ảnh URL mới, fallback screenshot:', e.message);
+            }
+            if (!buf) buf = await this.captureScreenshot();
+            if (buf) await sendCaptchaToTelegram(buf, this.profile.name, this.idx);
         }
     }
 
