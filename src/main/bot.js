@@ -458,6 +458,7 @@ class BotInstance {
             el.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
             el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
         })()`);
+        this.lastCaptchaImageUrl = null;
         this.log('[CAPTCHA] ✅ Đã gõ mã captcha từ Telegram');
     }
 
@@ -734,6 +735,11 @@ class BotInstance {
             if (banWait === 0) { this.log('[F] ✅ Ban đã hết, tiếp tục...'); found = true; break; }
             if (banWait) { this.log('[F] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...'); await delay(banWait + 2000); found = true; break; }
 
+            if (data.full.toLowerCase().includes('got away')) {
+                this.log('[F] 😞 Pokémon đã thoát!');
+                found = true; break;
+            }
+
             const rodClicked = await this.clickRod();
             if (rodClicked) {
                 this.log('[F] 🎣 Cá cắn câu! Đã giựt cần!');
@@ -750,9 +756,19 @@ class BotInstance {
                 found = true; break;
             }
 
+            if (data.full.toLowerCase().includes('got away')) {
+                this.log('[F] 😞 Pokémon đã thoát!');
+                found = true; break;
+            }
+
             if (data.author && data.author.toLowerCase().includes('ocean')) {
                 for (let r = 0; r < 10; r++) {
                     await delay(rand(400, 700));
+                    const subData = await this.getLastEmbed();
+                    if (subData && subData.full.toLowerCase().includes('got away')) {
+                        this.log('[F] 😞 Pokémon đã thoát!');
+                        found = true; break;
+                    }
                     if (await this.clickRod()) {
                         this.log('[F] 🎣 Cá cắn câu! Đã giựt cần!');
                         const fishResult = await this.waitForFishPokemon();
