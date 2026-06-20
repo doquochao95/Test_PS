@@ -3,7 +3,7 @@ const fs = require('fs');
 const { CONFIG, getMaxBall, colorByRarity } = require('./config');
 const Stats = require('./stats');
 const { rand, delay } = require('./human-behavior');
-const { sendCatchWebhook, sendTelegramCatch, sendWebhook, sendTelegram, showCaptchaAlert, sendCaptchaToTelegram } = require('./notifier');
+const { sendCatchWebhook, sendTelegramCatch, sendWebhook, sendTelegram, showCaptchaAlert, closeCaptchaAlert, sendCaptchaToTelegram } = require('./notifier');
 
 class BotInstance {
     constructor(idx, wc, profile) {
@@ -285,29 +285,20 @@ class BotInstance {
 
     async clickRod() {
         for (let retry = 0; retry < 6; retry++) {
-            const rect = await this.exec(`(() => {
+            const data = await this.exec(`(() => {
                 const msgs = document.querySelectorAll('[role="article"]');
                 const msg = msgs[msgs.length - 1];
                 if (!msg) return null;
                 const btns = msg.querySelectorAll('button:not([disabled])');
                 const btn = btns[btns.length - 1];
                 if (!btn) return null;
+                btn.click();
                 const r = btn.getBoundingClientRect();
                 return { x: r.x, y: r.y, w: r.width, h: r.height };
             })()`);
-            if (rect) {
-                await this.humanMouseClick(rect);
-                await delay(rand(100, 300));
-                const clicked = await this.exec(`(() => {
-                    const msgs = document.querySelectorAll('[role="article"]');
-                    const msg = msgs[msgs.length - 1];
-                    if (!msg) return false;
-                    const btns = msg.querySelectorAll('button:not([disabled])');
-                    const btn = btns[btns.length - 1];
-                    if (btn) { btn.click(); return true; }
-                    return false;
-                })()`);
-                if (clicked) return true;
+            if (data) {
+                await this.humanMouseClick(data);
+                return true;
             }
             await delay(500);
         }
@@ -328,7 +319,7 @@ class BotInstance {
         return { type: 'timeout' };
     }
 
-    async checkCatchResult(label) {
+    async checkCatchResult(label, isFishing) {
         for (let j = 0; j < 50; j++) {
             await delay(rand(400, 700));
             const data = await this.getLastEmbed();
@@ -338,15 +329,14 @@ class BotInstance {
                 const pokeName = data.pokeName || '';
                 const rarity = data.footer || '';
                 const low = rarity.toLowerCase();
-                if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
-                    this.log(`${label} ✅ Bắt thành công ${colorByRarity(pokeName, rarity)}!`);
-                } else {
-                    this.log(`${label} ✅ Bắt thành công ${colorByRarity(pokeName, rarity)}!`);
-                }
+                this.log(`${label} ✅ Bắt thành công ${colorByRarity(pokeName, rarity)}!`);
                 this.stats.recordCatch(pokeName, rarity, true);
-                if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
+                const shouldNotify = isFishing
+                    ? (() => { const d = pokeName.lastIndexOf('-'); return d !== -1 && pokeName.length - d - 1 > 3; })()
+                    : low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare');
+                if (shouldNotify) {
                     await sendCatchWebhook(pokeName, rarity, true, this.profile.discordUserId);
-                    await sendTelegramCatch(pokeName, rarity, true);
+                    await sendTelegramCatch(pokeName, rarity, true, this.profile.discordUserId);
                 }
                 return true;
             }
@@ -356,9 +346,12 @@ class BotInstance {
                 const low = rarity.toLowerCase();
                 this.log(`${label} ❌ ${colorByRarity(pokeName, rarity)} đã thoát!`);
                 this.stats.recordCatch(pokeName, rarity, false);
-                if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare')) {
+                const shouldNotify = isFishing
+                    ? (() => { const d = pokeName.lastIndexOf('-'); return d !== -1 && pokeName.length - d - 1 > 3; })()
+                    : low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare');
+                if (shouldNotify) {
                     await sendCatchWebhook(pokeName, rarity, false, this.profile.discordUserId);
-                    await sendTelegramCatch(pokeName, rarity, false);
+                    await sendTelegramCatch(pokeName, rarity, false, this.profile.discordUserId);
                 }
                 return false;
             }
@@ -631,6 +624,7 @@ class BotInstance {
             this.log(`[STATUS] Auto Spawn: ${this.state.autoSpawn} | Auto Fish: ${this.state.autoFish}`);
             if (CONFIG.WEBHOOK_URL) await sendWebhook('✅ Captcha solved, bot resumed!', this.profile.discordUserId);
             await sendTelegram('✅ Captcha solved! Bot tiếp tục tự động.');
+            closeCaptchaAlert(this.profile.name);
             this.savedState = null;
         }
 
@@ -678,7 +672,7 @@ class BotInstance {
         await delay(rand(500, 1000));
         const used = await this.tryCatch(rarity, isFishing, data?.pokeName);
         if (used) {
-            await this.checkCatchResult(label);
+            await this.checkCatchResult(label, isFishing);
         } else {
             this.log(`${label} ⚠️ Không click được nút bắt`);
         }

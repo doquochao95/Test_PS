@@ -2,6 +2,8 @@ const { exec } = require('child_process');
 const { CONFIG } = require('./config');
 const { log } = require('./human-behavior');
 
+const captchaAlertProcesses = new Map();
+
 async function showCaptchaAlert(page, profile = '', userDataDir = '') {
     const dir = userDataDir;
     let hintPid = 0;
@@ -48,9 +50,33 @@ async function showCaptchaAlert(page, profile = '', userDataDir = '') {
         if (-not $ok) { $wshell.AppActivate("Discord") }
         if (-not $ok) { $wshell.AppActivate("Chrome") }
     `;
-    exec(script, { shell: 'powershell' }, (e) => {
+    const child = exec(script, { shell: 'powershell' }, (e) => {
         if (e) log('[ALERT] Không thể hiện popup:', e.message);
+        if (profile) captchaAlertProcesses.delete(profile);
     });
+    if (profile) captchaAlertProcesses.set(profile, child);
+}
+
+async function closeCaptchaAlert(profileName) {
+    if (!profileName) return;
+    const child = captchaAlertProcesses.get(profileName);
+    if (child) {
+        try { child.kill(); } catch { }
+        captchaAlertProcesses.delete(profileName);
+    }
+    const script = `
+        Add-Type @"
+        using System;
+        using System.Runtime.InteropServices;
+        public class WA {
+            [DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string w);
+            [DllImport("user32.dll")] public static extern int SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+        }
+"@
+        $h = [WA]::FindWindow([System.DBNull]::Value, "🚨 CAPTCHA: ${profileName}");
+        if ($h -ne [IntPtr]::Zero) { [WA]::SendMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }
+    `;
+    exec(script, { shell: 'powershell' });
 }
 
 const POKEMON_GIF_BASE = 'https://play.pokemonshowdown.com/sprites/ani';
@@ -148,7 +174,7 @@ async function sendTelegram(message) {
     } catch (e) { console.error('[TELEGRAM] Lỗi:', e.message); }
 }
 
-async function sendTelegramCatch(pokeName, rarity, success) {
+async function sendTelegramCatch(pokeName, rarity, success, discordUserId) {
     if (CONFIG.TELEGRAM_NOTIFY === false) return;
     const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
     const chatId = CONFIG.TELEGRAM_CHAT_ID;
@@ -161,9 +187,11 @@ async function sendTelegramCatch(pokeName, rarity, success) {
     const statusIcon = success ? '✅' : '❌';
     const statusText = success ? 'Bắt thành công' : 'Đã thoát';
     const colorHex = success ? getColorByRarity(rarity).toString(16).padStart(6, '0') : 'ff0000';
+    const discordTag = discordUserId ? `\n👤 <code>${discordUserId}</code>` : '';
 
     const caption = [
         `<b>${statusIcon} ${pokeName}</b>`,
+        discordTag,
         ``,
         `📊 Độ hiếm: <i>${rarityText || 'unknown'}</i>`,
         `📌 ${statusText}`,
@@ -302,4 +330,4 @@ function stopCaptchaPolling() {
     }
 }
 
-module.exports = { showCaptchaAlert, sendWebhook, sendCatchWebhook, sendTelegram, sendTelegramCatch, testDiscord, testTelegram, sendCaptchaToTelegram, startCaptchaPolling, stopCaptchaPolling };
+module.exports = { showCaptchaAlert, closeCaptchaAlert, sendWebhook, sendCatchWebhook, sendTelegram, sendTelegramCatch, testDiscord, testTelegram, sendCaptchaToTelegram, startCaptchaPolling, stopCaptchaPolling };
