@@ -70,7 +70,14 @@ function buildProfileCards() {
                 <div class="p-btns-row">
                     <button id="stop-${i}" onclick="stopBot(${i})" title="Dừng bot" disabled>⏹ Stop</button>
                     <button id="restart-${i}" onclick="restartBot(${i})" title="Khởi động lại" disabled>🔄 Restart</button>
-                    <button id="quest-${i}" onclick="sendQuest(${i})" title="Gửi lệnh ;quest (chạy khi bot rảnh)" disabled>📋 Quest</button>
+                    <button id="quest-${i}" onclick="sendQuest(${i})" title="Gửi lệnh ;quest" disabled>📋 Quest</button>
+                    <button id="shop-${i}" onclick="sendShop(${i})" title="Gửi lệnh ;shop" disabled>🛒 Shop</button>
+                    <button id="checklist-${i}" onclick="sendChecklist(${i})" title="Gửi lệnh ;checklist" disabled>✅ Checklist</button>
+                </div>
+                <div class="p-btns-row">
+                    <button id="daily-${i}" onclick="sendDaily(${i})" title="Gửi lệnh ;daily" disabled>📅 Daily</button>
+                    <button id="hunt-${i}" onclick="sendHunt(${i})" title="Gửi lệnh ;hunt" disabled>🔫 Hunt</button>
+                    <button id="swap-${i}" onclick="sendSwap(${i})" title="Gửi lệnh ;swap" disabled>🔄 Swap</button>
                     <button id="sidebar-${i}" onclick="injectSidebar(${i})" title="Thu gọn/mở sidebar Discord" disabled>⋮ Sidebar</button>
                     <button onclick="editProfile(${i})" style="background:#1a5a2e;border-color:#2a7a3e" title="Sửa">✎</button>
                     <button onclick="deleteProfile(${i})" style="background:#5a1a1a;border-color:#7a2a2a" title="Xoá">✕</button>
@@ -99,9 +106,20 @@ function createWebview(idx) {
             console.error(`[RENDERER] registerWebview(${idx}) ERROR:`, err);
         });
     });
-    document.getElementById('content').appendChild(wv);
+    const content = document.getElementById('content');
+    const existing = content.querySelectorAll('webview');
+    let inserted = false;
+    for (const w of existing) {
+        const wIdx = parseInt(w.id.replace('wv-', ''), 10);
+        if (wIdx > idx) {
+            content.insertBefore(wv, w);
+            inserted = true;
+            break;
+        }
+    }
+    if (!inserted) content.appendChild(wv);
     setTimeout(() => wv.focus(), 1500);
-    console.log(`[RENDERER] createWebview(${idx}) appended`);
+    console.log(`[RENDERER] createWebview(${idx}) done`);
     updateGrid();
 }
 
@@ -146,6 +164,26 @@ async function sendQuest(idx) {
     await window.api.botCommand(idx, ';quest');
 }
 
+async function sendShop(idx) {
+    await window.api.botCommand(idx, ';shop');
+}
+
+async function sendChecklist(idx) {
+    await window.api.botCommand(idx, ';checklist');
+}
+
+async function sendDaily(idx) {
+    await window.api.botCommand(idx, ';daily');
+}
+
+async function sendHunt(idx) {
+    await window.api.botCommand(idx, ';hunt');
+}
+
+async function sendSwap(idx) {
+    await window.api.botCommand(idx, ';swap');
+}
+
 async function injectSidebar(idx) {
     await window.api.injectSidebar(idx);
 }
@@ -168,6 +206,11 @@ async function pollStatus() {
         const resumeBtn = document.getElementById(`resume-${i}`);
         const restartBtn = document.getElementById(`restart-${i}`);
         const questBtn = document.getElementById(`quest-${i}`);
+        const shopBtn = document.getElementById(`shop-${i}`);
+        const checklistBtn = document.getElementById(`checklist-${i}`);
+        const dailyBtn = document.getElementById(`daily-${i}`);
+        const huntBtn = document.getElementById(`hunt-${i}`);
+        const swapBtn = document.getElementById(`swap-${i}`);
         const sidebarBtn = document.getElementById(`sidebar-${i}`);
         const statsEl = document.getElementById(`stats-${i}`);
         if (!dot) continue;
@@ -181,6 +224,11 @@ async function pollStatus() {
             if (stopBtn) stopBtn.disabled = true;
             if (restartBtn) restartBtn.disabled = true;
             if (questBtn) questBtn.disabled = true;
+            if (shopBtn) shopBtn.disabled = true;
+            if (checklistBtn) checklistBtn.disabled = true;
+            if (dailyBtn) dailyBtn.disabled = true;
+            if (huntBtn) huntBtn.disabled = true;
+            if (swapBtn) swapBtn.disabled = true;
             if (sidebarBtn) sidebarBtn.disabled = true;
             if (statsEl) statsEl.textContent = 'OFF';
             continue;
@@ -193,6 +241,11 @@ async function pollStatus() {
         if (stopBtn) stopBtn.disabled = false;
         if (restartBtn) restartBtn.disabled = false;
         if (questBtn) questBtn.disabled = false;
+        if (shopBtn) shopBtn.disabled = false;
+        if (checklistBtn) checklistBtn.disabled = false;
+        if (dailyBtn) dailyBtn.disabled = false;
+        if (huntBtn) huntBtn.disabled = false;
+        if (swapBtn) swapBtn.disabled = false;
         if (sidebarBtn) sidebarBtn.disabled = false;
 
         if (s.autoSpawn && s.autoFish) dot.className = 'status-dot both';
