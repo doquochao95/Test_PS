@@ -1,4 +1,4 @@
-const { execSync } = require('child_process');
+const { exec } = require('child_process');
 const { CONFIG } = require('./config');
 const { log } = require('./human-behavior');
 
@@ -48,11 +48,9 @@ async function showCaptchaAlert(page, profile = '', userDataDir = '') {
         if (-not $ok) { $wshell.AppActivate("Discord") }
         if (-not $ok) { $wshell.AppActivate("Chrome") }
     `;
-    try {
-        execSync(script, { shell: 'powershell', timeout: 0 });
-    } catch (e) {
-        log('[ALERT] Không thể hiện popup:', e.message);
-    }
+    exec(script, { shell: 'powershell' }, (e) => {
+        if (e) log('[ALERT] Không thể hiện popup:', e.message);
+    });
 }
 
 const POKEMON_GIF_BASE = 'https://play.pokemonshowdown.com/sprites/ani';
