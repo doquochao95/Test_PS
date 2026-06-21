@@ -60,4 +60,14 @@ function colorByRarity(text, rarity) {
     return `\x1b[38;2;234;37;11m${text}\x1b[0m`;
 }
 
-module.exports = { CONFIG, getMaxBall, colorByRarity };
+function getMaxBallByBorderColor(borderLeftColor) {
+    const match = (borderLeftColor || '').match(/hsla?\s*\(\s*([\d.]+)/i);
+    if (!match) return 'masterball';
+    const hue = parseFloat(match[1]);
+    if (hue >= 170 && hue <= 250) return 'pokeball';
+    if (hue >= 20 && hue <= 40) return 'greatball';
+    if (hue >= 50 && hue <= 70) return 'ultraball';
+    return 'masterball';
+}
+
+module.exports = { CONFIG, getMaxBall, getMaxBallByBorderColor, colorByRarity };

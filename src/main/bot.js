@@ -1,6 +1,6 @@
 const path = require('path');
 const fs = require('fs');
-const { CONFIG, getMaxBall, colorByRarity } = require('./config');
+const { CONFIG, getMaxBall, getMaxBallByBorderColor, colorByRarity } = require('./config');
 const Stats = require('./stats');
 const { rand, delay } = require('./human-behavior');
 const { sendCatchWebhook, sendTelegramCatch, sendWebhook, sendTelegram, showCaptchaAlert, closeCaptchaAlert, sendCaptchaToTelegram } = require('./notifier');
@@ -172,12 +172,21 @@ class BotInstance {
             const author = embed.querySelector('[class*="embedAuthorName"]');
             const footer = embed.querySelector('[class*="embedFooterText"]');
             const nameEl = desc?.querySelector('strong:last-of-type');
+            let imageUrl = embed.querySelector('a[class*="originalLink"]')?.href || '';
+            if (!imageUrl) {
+                const img = embed.querySelector('[class*="embedMedia"] img');
+                if (img) imageUrl = img.src;
+            }
+            const style = embed.getAttribute('style') || '';
+            const colorMatch = style.match(/border-left-color:\s*([^;]+)/i);
             return {
                 content: desc?.textContent || '',
                 footer: footer?.textContent || '',
                 full: embed.textContent,
                 author: author?.textContent || '',
                 pokeName: nameEl?.textContent?.trim() || '',
+                imageUrl,
+                borderLeftColor: colorMatch ? colorMatch[1].trim() : '',
             };
         })()`);
     }
@@ -253,7 +262,7 @@ class BotInstance {
         return null;
     }
 
-    async tryCatch(rarity, isFishing, pokeName) {
+    async tryCatch(rarity, isFishing, pokeName, borderLeftColor) {
         const hierarchy = ['pokeball', 'greatball', 'ultraball', 'premierball', 'diveball', 'masterball'];
         let allowed;
         if (isFishing) {
@@ -264,7 +273,7 @@ class BotInstance {
                 allowed = ['pokeball'];
             }
         } else {
-            const maxIdx = hierarchy.indexOf(getMaxBall(rarity));
+            const maxIdx = hierarchy.indexOf(getMaxBallByBorderColor(borderLeftColor));
             allowed = hierarchy.slice(0, maxIdx + 1).reverse();
         }
         let result = await this.findAndClickBall(allowed);
@@ -329,8 +338,8 @@ class BotInstance {
                     ? (() => { const d = pokeName.lastIndexOf('-'); return d !== -1 && pokeName.length - d - 1 > 3; })()
                     : low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare');
                 if (shouldNotify) {
-                    await sendCatchWebhook(pokeName, rarity, true, this.profile.discordUserId);
-                    await sendTelegramCatch(pokeName, rarity, true, this.profile.name);
+                    await sendCatchWebhook(pokeName, rarity, true, this.profile.discordUserId, data.imageUrl);
+                    await sendTelegramCatch(pokeName, rarity, true, this.profile.name, data.imageUrl);
                 }
                 return true;
             }
@@ -344,8 +353,8 @@ class BotInstance {
                     ? (() => { const d = pokeName.lastIndexOf('-'); return d !== -1 && pokeName.length - d - 1 > 3; })()
                     : low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare') || low.includes('super rare');
                 if (shouldNotify) {
-                    await sendCatchWebhook(pokeName, rarity, false, this.profile.discordUserId);
-                    await sendTelegramCatch(pokeName, rarity, false, this.profile.name);
+                    await sendCatchWebhook(pokeName, rarity, false, this.profile.discordUserId, data.imageUrl);
+                    await sendTelegramCatch(pokeName, rarity, false, this.profile.name, data.imageUrl);
                 }
                 return false;
             }
@@ -675,7 +684,7 @@ class BotInstance {
     async handleCatchResult(label, data, rarity) {
         const isFishing = label === '[F]';
         await delay(rand(500, 1000));
-        const used = await this.tryCatch(rarity, isFishing, data?.pokeName);
+        const used = await this.tryCatch(rarity, isFishing, data?.pokeName, data?.borderLeftColor);
         if (used) {
             await this.checkCatchResult(label, isFishing);
         } else {
@@ -705,6 +714,12 @@ class BotInstance {
             const banWait = await this.checkForBan();
             if (banWait === 0) { this.log('[S] ✅ Ban đã hết, tiếp tục...'); found = true; break; }
             if (banWait) { this.log('[S] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...'); await delay(banWait + 2000); found = true; break; }
+
+            if (data.full.toLowerCase().includes('daily catch limit')) {
+                this.log('[S] ⛔ Đã đạt giới hạn bắt trong ngày, tắt spawn...');
+                this.state.autoSpawn = false;
+                found = true; break;
+            }
 
             if (data.pokeName) {
                 const rarity = await this.readRarityFromEmbed(data);

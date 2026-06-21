@@ -77,7 +77,8 @@ async function closeCaptchaAlert(profileName) {
 
 const POKEMON_GIF_BASE = 'https://play.pokemonshowdown.com/sprites/ani';
 
-function getPokemonGifUrl(name) {
+function getPokemonGifUrl(name, embedUrl) {
+    if (embedUrl) return embedUrl;
     const normalized = (name || '')
         .toLowerCase()
         .replace(/[^a-z0-9\s'-]/g, '')
@@ -109,9 +110,9 @@ async function sendWebhook(message, discordUserId) {
     } catch { }
 }
 
-async function sendCatchWebhook(pokeName, rarity, success, discordUserId) {
+async function sendCatchWebhook(pokeName, rarity, success, discordUserId, imageUrl) {
     if (!CONFIG.WEBHOOK_URL || CONFIG.DISCORD_NOTIFY === false) return;
-    const gifUrl = getPokemonGifUrl(pokeName);
+    const gifUrl = getPokemonGifUrl(pokeName, imageUrl);
     const color = success ? getColorByRarity(rarity) : 0xFF0000;
     const mention = discordUserId ? `<@${discordUserId}>` : '';
     const rarityText = (rarity?.split('\n')[0] || '').toLowerCase();
@@ -171,13 +172,13 @@ async function sendTelegram(message, profileName) {
     } catch (e) { console.error('[TELEGRAM] Lỗi:', e.message); }
 }
 
-async function sendTelegramCatch(pokeName, rarity, success, profileName) {
+async function sendTelegramCatch(pokeName, rarity, success, profileName, imageUrl) {
     if (CONFIG.TELEGRAM_NOTIFY === false) return;
     const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
     const chatId = CONFIG.TELEGRAM_CHAT_ID;
     if (!botToken || !chatId) return;
 
-    const gifUrl = getPokemonGifUrl(pokeName);
+    const gifUrl = getPokemonGifUrl(pokeName, imageUrl);
     const rarityText = (rarity?.split('\n')[0] || '').toLowerCase();
     const timeStr = new Date().toLocaleTimeString('vi-VN');
 
