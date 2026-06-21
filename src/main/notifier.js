@@ -65,16 +65,12 @@ async function closeCaptchaAlert(profileName) {
         captchaAlertProcesses.delete(profileName);
     }
     const script = `
-        Add-Type @"
-        using System;
-        using System.Runtime.InteropServices;
-        public class WA {
-            [DllImport("user32.dll")] public static extern IntPtr FindWindow(string c, string w);
-            [DllImport("user32.dll")] public static extern int SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
-        }
-"@
-        $h = [WA]::FindWindow([System.DBNull]::Value, "🚨 CAPTCHA: ${profileName}");
-        if ($h -ne [IntPtr]::Zero) { [WA]::SendMessage($h, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }
+        try {
+            $wshell = New-Object -ComObject WScript.Shell;
+            $wshell.AppActivate("🚨 CAPTCHA: ${profileName}");
+            Start-Sleep -Milliseconds 300;
+            $wshell.SendKeys("{ENTER}");
+        } catch { }
     `;
     exec(script, { shell: 'powershell' });
 }
