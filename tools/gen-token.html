@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';">
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+    font: 14px/1.4 sans-serif;
+    background: #1a1a2e;
+    color: #eee;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+}
+.box {
+    background: #16213e;
+    border: 1px solid #0f3460;
+    border-radius: 8px;
+    padding: 28px;
+    width: 380px;
+    text-align: center;
+}
+.box h2 { color: #e94560; margin-bottom: 4px; font-size: 18px; }
+.box p { color: #888; margin-bottom: 18px; font-size: 13px; }
+label { display: block; text-align: left; color: #aaa; font-size: 13px; margin-bottom: 4px; }
+input {
+    width: 100%; padding: 10px 14px; background: #0a0a1a; border: 1px solid #1a1a4e;
+    border-radius: 4px; color: #eee; font-size: 14px; outline: none; margin-bottom: 16px;
+}
+input:focus { border-color: #e94560; }
+button {
+    width: 100%; padding: 10px; background: #e94560; border: none; border-radius: 4px;
+    color: #fff; font-size: 14px; cursor: pointer; font-weight: 600;
+}
+button:hover { background: #ff5568; }
+#result {
+    margin-top: 14px; word-break: break-all; display: none;
+    background: #0a0a1a; border: 1px solid #1a3a1a; border-radius: 4px; padding: 10px;
+    font: 12px monospace; color: #8f8; text-align: left; max-height: 80px; overflow-y: auto;
+}
+#error {
+    margin-top: 14px; display: none; color: #e94560; font-size: 12px;
+}
+#copy-btn {
+    margin-top: 8px; display: none; padding: 6px; font-size: 12px; background: #1a5a2e;
+}
+#copy-btn:hover { background: #2a7a3e; }
+</style>
+</head>
+<body>
+<div class="box">
+    <h2>Generate Token</h2>
+    <p>Tạo token xác thực cho PokeMeow Bot</p>
+    <label for="hours">Số giờ có hiệu lực:</label>
+    <input id="hours" type="number" value="24" min="1" max="8760">
+    <button id="gen-btn">Generate</button>
+    <div id="result"></div>
+    <button id="copy-btn">Copy to Clipboard</button>
+    <div id="error"></div>
+</div>
+<script>
+const hoursInput = document.getElementById('hours');
+const genBtn = document.getElementById('gen-btn');
+const resultDiv = document.getElementById('result');
+const copyBtn = document.getElementById('copy-btn');
+const errorDiv = document.getElementById('error');
+
+genBtn.addEventListener('click', async () => {
+    const hours = parseInt(hoursInput.value, 10) || 24;
+    genBtn.disabled = true;
+    genBtn.textContent = 'Generating...';
+    resultDiv.style.display = 'none';
+    copyBtn.style.display = 'none';
+    errorDiv.style.display = 'none';
+
+    const res = await window.api.generateToken(hours);
+    if (res.error) {
+        errorDiv.textContent = 'Loi: ' + res.error;
+        errorDiv.style.display = 'block';
+    } else {
+        const expDate = new Date(res.exp);
+        resultDiv.textContent = res.token;
+        resultDiv.style.display = 'block';
+        copyBtn.style.display = 'block';
+        errorDiv.textContent = 'Token co hieu luc ' + hours + 'h, den ' + expDate.toLocaleString();
+        errorDiv.style.color = '#8f8';
+        errorDiv.style.display = 'block';
+    }
+    genBtn.disabled = false;
+    genBtn.textContent = 'Generate';
+});
+
+copyBtn.addEventListener('click', () => {
+    navigator.clipboard.writeText(resultDiv.textContent).then(() => {
+        copyBtn.textContent = 'Copied!';
+        setTimeout(() => { copyBtn.textContent = 'Copy to Clipboard'; }, 2000);
+    });
+});
+</script>
+</body>
+</html>

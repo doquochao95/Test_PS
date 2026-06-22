@@ -2,14 +2,16 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "type": "node",
+            "command": "npm start",
+            "name": "Run npm start",
             "request": "launch",
-            "name": "Debug Pokemeow Auto",
-            "skipFiles": [
-                "<node_internals>/**"
-            ],
-            "program": "${workspaceFolder}/debug_pokemeow_auto.js",
-            "console": "integratedTerminal"
+            "type": "node-terminal"
+        },
+        {
+            "command": "npm run gen-token-ui",
+            "name": "Generate Token (UI)",
+            "request": "launch",
+            "type": "node-terminal"
         }
     ]
 }

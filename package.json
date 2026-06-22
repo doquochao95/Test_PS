@@ -1,15 +1,43 @@
 {
-  "name": "test_ps",
+  "name": "pokemeow-bot",
   "version": "1.0.0",
-  "main": "debug_myuu.js",
+  "main": "src/main/main.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "electron .",
+    "build": "electron tools/generate-icon.js && electron-builder --win dir",
+    "gen-token-ui": "electron tools/gen-token-ui.js"
+  },
+  "build": {
+    "appId": "com.pokemeow.bot",
+    "productName": "PokeMeow Bot",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "icon": "build/icon.ico",
+    "files": [
+      "src/**/*",
+      "profiles.json",
+      "settings.json",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "profiles.json",
+      "settings.json"
+    ],
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "sign": false
+    }
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": "",
-  "dependencies": {
-    "playwright": "^1.60.0"
+  "description": "PokeMeow Discord Bot Automation",
+  "devDependencies": {
+    "electron": "^41.7.1",
+    "electron-builder": "^25.1.8"
   }
 }
