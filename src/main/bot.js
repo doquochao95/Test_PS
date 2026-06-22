@@ -267,11 +267,9 @@ class BotInstance {
         let allowed;
         if (isFishing) {
             const dashIdx = pokeName ? pokeName.lastIndexOf('-') : -1;
-            if (dashIdx !== -1 && pokeName.length - dashIdx - 1 > 3) {
-                allowed = ['masterball'];
-            } else {
-                allowed = ['pokeball'];
-            }
+            const hasLongSuffix = dashIdx !== -1 && pokeName.length - dashIdx - 1 > 3;
+            const specialName = pokeName && (pokeName.startsWith('Shiny') || pokeName.startsWith('Golden'));
+            allowed = (hasLongSuffix || specialName) ? ['masterball'] : ['pokeball'];
         } else {
             const maxIdx = hierarchy.indexOf(getMaxBallByBorderColor(borderLeftColor));
             allowed = hierarchy.slice(0, maxIdx + 1).reverse();
@@ -335,7 +333,7 @@ class BotInstance {
                 this.stats.recordCatch(pokeName, rarity, true);
                 const ball = getMaxBallByBorderColor(borderLeftColor);
                 const shouldNotify = isFishing
-                    ? (() => { const d = pokeName.lastIndexOf('-'); return d !== -1 && pokeName.length - d - 1 > 3; })()
+                    ? (() => { const d = pokeName.lastIndexOf('-'); return (d !== -1 && pokeName.length - d - 1 > 3) || pokeName.startsWith('Shiny') || pokeName.startsWith('Golden'); })()
                     : ball === 'masterball' || ball === 'ultraball';
                 if (shouldNotify) {
                     await sendCatchWebhook(pokeName, rarity, true, this.profile.discordUserId, data.imageUrl);
@@ -350,7 +348,7 @@ class BotInstance {
                 this.stats.recordCatch(pokeName, rarity, false);
                 const ball = getMaxBallByBorderColor(borderLeftColor);
                 const shouldNotify = isFishing
-                    ? (() => { const d = pokeName.lastIndexOf('-'); return d !== -1 && pokeName.length - d - 1 > 3; })()
+                    ? (() => { const d = pokeName.lastIndexOf('-'); return (d !== -1 && pokeName.length - d - 1 > 3) || pokeName.startsWith('Shiny') || pokeName.startsWith('Golden'); })()
                     : ball === 'masterball' || ball === 'ultraball';
                 if (shouldNotify) {
                     await sendCatchWebhook(pokeName, rarity, false, this.profile.discordUserId, data.imageUrl);
