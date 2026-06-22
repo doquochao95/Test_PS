@@ -7,5 +7,11 @@
             "request": "launch",
             "type": "node-terminal"
         },
+        {
+            "command": "npm run gen-token-ui",
+            "name": "Generate Token (UI)",
+            "request": "launch",
+            "type": "node-terminal"
+        }
     ]
 }

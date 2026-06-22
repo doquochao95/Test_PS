@@ -88,15 +88,23 @@ Output trong `release/win-unpacked/`. Copy cả thư mục này đi đâu cũng 
 
 Khi chạy bản production (app đã build), **bắt buộc phải nhập token** để xác thực.
 
-**Tạo token:**
+Token được ký bằng **ECDSA P-256** (asymmetric). App chỉ chứa public key → chỉ verify được, **không thể tự tạo token** dù có source code.
 
+**Tạo token** (cần private key, chỉ admin mới có):
+
+**UI tool** (khuyên dùng):
+```bash
+npm run gen-token-ui
+```
+
+**CLI**:
 ```bash
 npm run gen-token           # Mặc định 24 giờ
 npm run gen-token -- 48     # 48 giờ
 npm run gen-token -- 1      # 1 giờ
 ```
 
-Token được ký bằng HMAC-SHA256, có thời hạn. Khi hết hạn phải tạo token mới.
+Private key được đọc từ file `ecdsa-private.pem` (đã gitignore) hoặc biến môi trường `ECDSA_PRIVATE_KEY`. Token có thời hạn, khi hết hạn phải tạo mới.
 
 ## Tính năng
 
@@ -128,9 +136,9 @@ Token được ký bằng HMAC-SHA256, có thời hạn. Khi hết hạn phải 
 2. Pokémon xuất hiện → bắt bằng pokeball
 
 ### Token
-- Dùng `crypto.createHmac('sha256')` để ký payload JSON chứa timestamp hết hạn
+- Dùng **ECDSA P-256** (cặp khoá bất đối xứng) qua `crypto.createSign` / `crypto.createVerify`
 - Token format: `base64url(payload).base64url(signature)`
-- Secret mặc định: `PokeMeowBot-Default-Secret-2026!@#$%^`
+- App nhúng public key, chỉ verify được; private key nằm riêng trên máy admin
 
 ## Cấu trúc project
 
@@ -140,10 +148,14 @@ Token được ký bằng HMAC-SHA256, có thời hạn. Khi hết hạn phải 
 ├── settings.Development.json    # Settings mặc định (development)
 ├── profiles.json                # Danh sách tài khoản (production)
 ├── profiles.Development.json    # Danh sách tài khoản (development)
+├── ecdsa-private.pem            # Private key ECDSA (gitignored, chỉ admin)
 ├── build/
 │   └── icon.ico               # App icon (tự gen từ icon.js khi build)
 ├── tools/
-│   ├── generate-token.js      # CLI tạo token
+│   ├── generate-token.js      # Tạo token (ECDSA P-256)
+│   ├── gen-token-ui.js        # Electron main process (UI tool)
+│   ├── gen-token.html         # Giao diện UI tool
+│   ├── gen-token-preload.js   # Preload cho UI tool
 │   └── generate-icon.js       # Tạo icon.ico từ getIcon() (chạy tự động khi build)
 ├── src/
 │   ├── main/

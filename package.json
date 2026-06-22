@@ -1,11 +1,11 @@
 {
-  "name": "PokeMeow Bot",
+  "name": "pokemeow-bot",
   "version": "1.0.0",
   "main": "src/main/main.js",
   "scripts": {
     "start": "electron .",
     "build": "electron tools/generate-icon.js && electron-builder --win dir",
-    "gen-token": "node tools/generate-token.js"
+    "gen-token-ui": "electron tools/gen-token-ui.js"
   },
   "build": {
     "appId": "com.pokemeow.bot",
