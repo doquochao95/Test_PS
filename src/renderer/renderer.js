@@ -261,14 +261,14 @@ async function sendShopBuy(idx, ballId) {
 }
 
 async function sendReleaseDup(idx) {
-    await window.api.botCommand(idx, ';release duplicate');
+    toggleCmd(idx, ';release duplicate');
 }
 
-async function sendMarketView(idx) {
+function sendMarketView(idx) {
     const input = document.getElementById(`marketname-${idx}`);
     const pokemon = input ? input.value.trim() : '';
     if (!pokemon) return;
-    await window.api.botCommand(idx, `;market view ${pokemon}`);
+    toggleCmd(idx, `;market view ${pokemon}`);
 }
 
 async function injectSidebar(idx) {
@@ -389,12 +389,21 @@ async function pollStatus() {
                 sidebarBtn.style.borderColor = '#2a7a3e';
             }
         }
-        if (releasedupBtn) releasedupBtn.disabled = false;
-        if (marketviewBtn) marketviewBtn.disabled = false;
-
         const cmdQueue = s.commandQueue || [];
         const pending = s.pendingCommand || '';
         function isCmdActive(cmd) { return cmdQueue.includes(cmd) || pending === cmd; }
+        if (releasedupBtn) {
+            releasedupBtn.disabled = false;
+            releasedupBtn.style.background = isCmdActive(';release duplicate') ? '#1a5a2e' : '#0f3460';
+            releasedupBtn.style.borderColor = isCmdActive(';release duplicate') ? '#2a7a3e' : '#1a1a4e';
+        }
+        if (marketviewBtn) {
+            marketviewBtn.disabled = false;
+            const hasMarketCmd = cmdQueue.some(c => c.startsWith(';market view')) || pending.startsWith(';market view');
+            marketviewBtn.style.background = hasMarketCmd ? '#1a5a2e' : '#0f3460';
+            marketviewBtn.style.borderColor = hasMarketCmd ? '#2a7a3e' : '#1a1a4e';
+        }
+
         if (questBtn) { questBtn.disabled = false; questBtn.style.background = isCmdActive(';quest') ? '#1a5a2e' : '#0f3460'; questBtn.style.borderColor = isCmdActive(';quest') ? '#2a7a3e' : '#1a1a4e'; }
         if (shopBtn) { shopBtn.disabled = false; shopBtn.style.background = isCmdActive(';shop') ? '#1a5a2e' : '#0f3460'; shopBtn.style.borderColor = isCmdActive(';shop') ? '#2a7a3e' : '#1a1a4e'; }
         if (checklistBtn) { checklistBtn.disabled = false; checklistBtn.style.background = isCmdActive(';checklist') ? '#1a5a2e' : '#0f3460'; checklistBtn.style.borderColor = isCmdActive(';checklist') ? '#2a7a3e' : '#1a1a4e'; }
