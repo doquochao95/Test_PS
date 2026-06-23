@@ -479,10 +479,11 @@ async function pollStatus() {
         }
     }
 
-    const anySidebarReady = statuses.some(s => s.sidebarReady);
-    const allSidebarReady = statuses.length > 0 && statuses.every(s => s.sidebarReady);
-    const allCollapsed = allSidebarReady && statuses.every(s => s.sidebarCollapsed);
-    const allExpanded = allSidebarReady && statuses.every(s => !s.sidebarCollapsed);
+    const active = statuses.filter(s => s.hasView);
+    const anySidebarReady = active.some(s => s.sidebarReady);
+    const allSidebarReady = active.length > 0 && active.every(s => s.sidebarReady);
+    const allCollapsed = allSidebarReady && active.every(s => s.sidebarCollapsed);
+    const allExpanded = allSidebarReady && active.every(s => !s.sidebarCollapsed);
     const sidebarAllBtn = document.getElementById('btn-all-sidebar');
     if (sidebarAllBtn) {
         sidebarAllBtn.textContent = '⋮ Sidebar';
