@@ -104,7 +104,6 @@ body {
 .profile-card button:hover { background: #1a4a80; }
 .profile-card button:disabled { opacity: 0.35; cursor: default; }
 .profile-card button:disabled:hover { background: #0f3460; }
-.profile-card .p-info { font-size: 9px; color: #666; white-space: nowrap; }
 
 /* Section 2: Global buttons row */
 #section-global { flex-shrink: 0; }
@@ -224,10 +223,8 @@ body {
         <button id="btn-all-start" onclick="allStart()" title="Start tất cả profiles">▶ Start</button>
         <button id="btn-all-stop" onclick="allStop()" title="Stop tất cả" class="bb-all-off">⏹ Stop</button>
         <button onclick="allRestart()" title="Khởi động lại tất cả">🔄 Restart</button>
-        <button id="btn-all-spawn-on" class="bb-all-on" onclick="allSpawnOn()">🌿 Spawn ON</button>
-        <button id="btn-all-spawn-off" class="bb-all-off" onclick="allSpawnOff()">🌿 Spawn OFF</button>
-        <button id="btn-all-fish-on" class="bb-all-on" onclick="allFishOn()">🎣 Fish ON</button>
-        <button id="btn-all-fish-off" class="bb-all-off" onclick="allFishOff()">🎣 Fish OFF</button>
+        <button id="btn-all-spawn" onclick="allToggleSpawn()" title="Bật/tắt Spawn tất cả">🌿 Spawn</button>
+        <button id="btn-all-fish" onclick="allToggleFish()" title="Bật/tắt Fish tất cả">🎣 Fish</button>
         <button id="btn-all-pause" onclick="allTogglePause()" title="Tạm dừng/Tiếp tục tất cả" style="background:#b8860b;border-color:#daa520">⏸ Pause</button>
         <button id="btn-all-break" onclick="allToggleBreak()" title="Break / Wake tất cả">☕ Break</button>
         <button id="btn-all-sidebar" onclick="allToggleSidebar()" title="Thu gọn/mở sidebar tất cả">⋮ Sidebar</button>
@@ -271,7 +268,7 @@ body {
             <button id="btn-discord-notify" onclick="toggleNotify('discord')" style="width:100%;padding:6px;border-radius:4px;font-size:12px;cursor:pointer;font-weight:600;color:#fff;border:none">Discord</button>
             <button id="btn-test-discord" onclick="testDiscord()" style="width:100%;padding:4px;border-radius:4px;font-size:10px;cursor:pointer;font-weight:600;color:#fff;border:none;background:#2a2a5a">🧪 Test</button>
           </div>
-          </div>
+        </div>
       </div>
       <div class="settings-group">
         <div class="settings-group-title">Telegram</div>
@@ -287,9 +284,10 @@ body {
           <div style="padding-top:22px;display:flex;flex-direction:column;gap:4px">
             <button id="btn-telegram-notify" onclick="toggleNotify('telegram')" style="width:100%;padding:6px;border-radius:4px;font-size:12px;cursor:pointer;font-weight:600;color:#fff;border:none">Telegram</button>
             <button id="btn-test-telegram" onclick="testTelegram()" style="width:100%;padding:4px;border-radius:4px;font-size:10px;cursor:pointer;font-weight:600;color:#fff;border:none;background:#2a2a5a">🧪 Test</button>
+            <select id="test-captcha-profile" style="flex:1;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;padding:2px 4px;outline:none"></select>
+            <button id="btn-test-telegram-captcha" onclick="testTelegramCaptcha()" style="width:100%;padding:4px;border-radius:4px;font-size:10px;cursor:pointer;font-weight:600;color:#fff;border:none;background:#5a1a1a">🧪 Test Captcha</button>
           </div>
         </div>
-
       </div>
       <div class="settings-group">
         <div class="settings-group-title">Cooldown</div>

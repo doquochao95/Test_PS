@@ -254,13 +254,14 @@ async function testTelegram(opts) {
 
 // ── Captcha auto-fill via Telegram ──────────────────────────────────────
 
-const captchaMessageMap = new Map();
+const CAPTCHA_MARKER = '🤖';
 let captchaPollInterval = null;
 let captchaPollTimeout = null;
 let lastUpdateId = 0;
 let onCaptchaReply = null;
+let onTelegramMessage = null;
 
-async function sendCaptchaToTelegram(screenshotBuffer, profileName, idx) {
+async function sendCaptchaToTelegram(screenshotBuffer, profileName, guid) {
     if (CONFIG.TELEGRAM_NOTIFY === false) return;
     const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
     const chatId = CONFIG.TELEGRAM_CHAT_ID;
@@ -269,21 +270,24 @@ async function sendCaptchaToTelegram(screenshotBuffer, profileName, idx) {
         const formData = new FormData();
         formData.append('chat_id', chatId);
         const blob = new Blob([screenshotBuffer], { type: 'image/png' });
-        formData.append('photo', blob, `captcha_${idx}_${Date.now()}.png`);
-        formData.append('caption', `👤 ${profileName}\n🔴 CAPTCHA\nReply tin nhắn này với mã captcha để tự động nhập.`);
-        const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+        formData.append('photo', blob, `captcha_${guid}_${Date.now()}.png`);
+        formData.append('caption', `🔴 CAPTCHA\n👤 ${profileName}\n${CAPTCHA_MARKER} ${guid}\nReply tin nhắn này với mã captcha để tự động nhập.`);
+        await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
             method: 'POST', body: formData,
         });
-        const data = await res.json();
-        if (data.ok && data.result?.message_id) {
-            captchaMessageMap.set(data.result.message_id, { idx, profileName, timestamp: Date.now() });
-            for (const [mid, entry] of captchaMessageMap) {
-                if (Date.now() - entry.timestamp > 600000) captchaMessageMap.delete(mid);
-            }
-        } else if (!data.ok) {
-            console.error('[TELEGRAM] Lỗi sendCaptchaPhoto:', data);
-        }
     } catch (e) { console.error('[TELEGRAM] Lỗi sendCaptchaToTelegram:', e.message); }
+}
+
+function parseCaptchaReply(msg) {
+    if (!msg || !msg.reply_to_message) return null;
+    const caption = msg.reply_to_message.caption || '';
+    const i = caption.indexOf(CAPTCHA_MARKER);
+    if (i === -1) return null;
+    const guid = caption.substring(i + CAPTCHA_MARKER.length).trim();
+    if (!guid) return null;
+    const nameMatch = caption.match(/^👤\s*(.+)/m);
+    const profileName = nameMatch ? nameMatch[1].trim() : null;
+    return { guid, profileName };
 }
 
 async function pollLoop() {
@@ -297,21 +301,25 @@ async function pollLoop() {
         for (const update of data.result) {
             lastUpdateId = Math.max(lastUpdateId, update.update_id + 1);
             const msg = update.message || update.channel_post;
-            if (!msg || !msg.text || !msg.reply_to_message) continue;
-            const repliedId = msg.reply_to_message.message_id;
-            const entry = captchaMessageMap.get(repliedId);
-            if (!entry) continue;
-            const code = msg.text.trim();
-            if (!code) continue;
-            if (onCaptchaReply) onCaptchaReply(entry.idx, code, entry.profileName);
-            captchaMessageMap.delete(repliedId);
+            if (!msg || !msg.text) continue;
+            const text = msg.text.trim();
+            if (!text) continue;
+
+            const entry = parseCaptchaReply(msg);
+            if (entry) {
+                if (onCaptchaReply) onCaptchaReply(entry.guid, text);
+                if (onTelegramMessage) onTelegramMessage(text, entry.guid, entry.profileName);
+            } else {
+                if (onTelegramMessage) onTelegramMessage(text, null, null);
+            }
         }
     } catch (e) { console.error('[TELEGRAM] Polling error:', e.message); }
     captchaPollTimeout = setTimeout(pollLoop, 2000);
 }
 
-function startCaptchaPolling(handler) {
-    onCaptchaReply = handler;
+function startCaptchaPolling(captchaHandler, messageHandler) {
+    onCaptchaReply = captchaHandler;
+    onTelegramMessage = messageHandler;
     if (captchaPollInterval) return;
     lastUpdateId = 0;
     captchaPollInterval = true;
@@ -327,4 +335,31 @@ function stopCaptchaPolling() {
     }
 }
 
-module.exports = { showCaptchaAlert, closeCaptchaAlert, sendWebhook, sendCatchWebhook, sendTelegram, sendTelegramCatch, testDiscord, testTelegram, sendCaptchaToTelegram, startCaptchaPolling, stopCaptchaPolling };
+async function testTelegramCaptcha(opts) {
+    const botToken = opts?.botToken || CONFIG.TELEGRAM_BOT_TOKEN;
+    const chatId = opts?.chatId || CONFIG.TELEGRAM_CHAT_ID;
+    const profileName = opts?.profileName || 'TestProfile';
+    const guid = opts?.guid || 'test';
+    if (!botToken || !chatId) {
+        return { success: false, error: 'Telegram Bot Token hoặc Chat ID chưa được cấu hình' };
+    }
+    try {
+        const buf = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+        const formData = new FormData();
+        formData.append('chat_id', chatId);
+        const blob = new Blob([buf], { type: 'image/png' });
+        formData.append('photo', blob, `test_captcha_${Date.now()}.png`);
+        formData.append('caption', `🔴 CAPTCHA\n👤 ${profileName}\n${CAPTCHA_MARKER} ${guid}\nReply tin nhắn này với mã captcha để tự động nhập.`);
+        const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+            method: 'POST', body: formData,
+        });
+        const data = await res.json();
+        if (data.ok) return { success: true };
+        return { success: false, error: `HTTP ${res.status}: ${JSON.stringify(data).slice(0, 200)}` };
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
+}
+
+module.exports = { showCaptchaAlert, closeCaptchaAlert, sendWebhook, sendCatchWebhook, sendTelegram, sendTelegramCatch, testDiscord, testTelegram, testTelegramCaptcha, sendCaptchaToTelegram, startCaptchaPolling, stopCaptchaPolling };

@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, screen: electronScreen, webContents } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
 const { getIcon } = require('./icon');
 const { validateToken, isDev } = require('./token');
 
@@ -12,9 +13,24 @@ if (isDev()) {
     PROFILES_PATH = path.join(process.resourcesPath, 'app.asar.unpacked', 'profiles.json');
 }
 let profiles = JSON.parse(fs.readFileSync(PROFILES_PATH, 'utf8'));
+for (const p of profiles) {
+    p.guid = genId();
+}
+
+const guidToIdx = new Map();
+function rebuildGuidToIdx() {
+    guidToIdx.clear();
+    profiles.forEach((p, i) => guidToIdx.set(p.guid, i));
+}
+rebuildGuidToIdx();
+
+function genId() {
+    return crypto.randomBytes(4).toString('hex');
+}
 
 function saveProfiles() {
-    fs.writeFileSync(PROFILES_PATH, JSON.stringify(profiles, null, 4), 'utf8');
+    const clean = profiles.map(p => ({ id: p.id, name: p.name, discordUserId: p.discordUserId }));
+    fs.writeFileSync(PROFILES_PATH, JSON.stringify(clean, null, 4), 'utf8');
 }
 
 app.commandLine.appendSwitch('disable-site-isolation-trials');
@@ -72,9 +88,10 @@ ipcMain.handle('get-profiles', () => profiles);
 
 ipcMain.handle('add-profile', (e, profile) => {
     const maxId = profiles.reduce((m, p) => Math.max(m, p.id || 0), 0);
-    const newProfile = { id: maxId + 1, name: profile.name, discordUserId: profile.discordUserId };
+    const newProfile = { guid: genId(), id: maxId + 1, name: profile.name, discordUserId: profile.discordUserId };
     profiles.push(newProfile);
     saveProfiles();
+    rebuildGuidToIdx();
     return profiles;
 });
 
@@ -82,7 +99,9 @@ ipcMain.handle('update-profile', (e, idx, profile) => {
     if (profiles[idx]) {
         profiles[idx].name = profile.name;
         profiles[idx].discordUserId = profile.discordUserId;
+        if (!profiles[idx].guid) profiles[idx].guid = genId();
         saveProfiles();
+        rebuildGuidToIdx();
     }
     return profiles;
 });
@@ -117,7 +136,7 @@ ipcMain.handle('register-webview', (e, idx, wcId) => {
     }
 
     console.log(`[MAIN] register-webview(${idx}): creating BotInstance for ${profile.name}`);
-    const bot = new BotInstance(idx, wc, profile);
+    const bot = new BotInstance(wc, profile);
     bot.onCaptcha = () => {
         if (mainWin) {
             mainWin.show();
@@ -365,7 +384,7 @@ ipcMain.handle('save-settings', (e, s) => {
     return true;
 });
 
-const { testDiscord, testTelegram, startCaptchaPolling, stopCaptchaPolling, sendCaptchaToTelegram } = require('./notifier');
+const { testDiscord, testTelegram, testTelegramCaptcha, startCaptchaPolling, stopCaptchaPolling, sendCaptchaToTelegram } = require('./notifier');
 
 ipcMain.handle('test-discord', async (e, opts) => {
     return await testDiscord(opts);
@@ -375,24 +394,31 @@ ipcMain.handle('test-telegram', async (e, opts) => {
     return await testTelegram(opts);
 });
 
-ipcMain.handle('type-captcha-code', (e, idx, code) => {
-    const entry = botMap[idx];
-    if (entry && entry.bot && typeof entry.bot.typeCode === 'function') {
-        entry.bot.typeCode(code);
-        return true;
-    }
-    return false;
+ipcMain.handle('test-telegram-captcha', async (e, opts) => {
+    return await testTelegramCaptcha({ botToken: opts.botToken, chatId: opts.chatId, profileName: opts.profileName, guid: opts.guid });
 });
 
 function initTelegramPolling() {
     const hasTelegram = settingsOverrides.telegramBotToken && settingsOverrides.telegramChatId;
     if (!hasTelegram) return;
-    startCaptchaPolling((idx, code, profileName) => {
-        const entry = botMap[idx];
-        if (entry && entry.bot && typeof entry.bot.typeCode === 'function') {
-            entry.bot.typeCode(code);
+    startCaptchaPolling(
+        (guid, code) => {
+            const idx = guidToIdx.get(guid);
+            const entry = idx != null ? botMap[idx] : null;
+            if (entry && entry.bot && typeof entry.bot.typeCode === 'function') {
+                entry.bot.typeCode(code);
+            }
+        },
+        (text, guid, profileName) => {
+            const ts = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            const tag = profileName ? `[${profileName}]` : (guid ? `[?]` : '[Global]');
+            const guidTag = guid ? ` [${guid}]` : '';
+            const msg = `[${ts}] [Telegram] ${tag}${guidTag} ${text}`;
+            console.log(msg);
+            globalLogBuffer.push(msg);
+            if (globalLogBuffer.length > 500) globalLogBuffer.splice(0, globalLogBuffer.length - 500);
         }
-    });
+    );
 }
 
 // ── Token IPC ───────────────────────────────────────────────────────────

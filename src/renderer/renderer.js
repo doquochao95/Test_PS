@@ -56,10 +56,9 @@ function buildProfileCards() {
         card.id = `card-${i}`;
         card.innerHTML = `
             <div class="p-top">
-                <span class="p-name">${p.name}</span>
+                <span class="p-name">${p.name} <span style="font-size:9px;color:#555">${p.guid || ''}</span></span>
                 <span class="p-status" id="pstatus-${i}"></span>
                 <span style="margin-left:auto;display:flex;align-items:center;gap:2px;flex:none">
-                    <span class="p-info" id="stats-${i}">OFF</span>
                     <button id="sidebar-${i}" onclick="injectSidebar(${i})" title="Thu gọn/mở sidebar Discord" disabled style="flex:none;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 4px;white-space:nowrap">⋮ Sidebar</button>
                     <button onclick="editProfile(${i})" title="Sửa" style="flex:none;background:none;border:none;color:#4a8;cursor:pointer;font-size:13px;padding:1px 2px">✏️</button>
                     <button onclick="deleteProfile(${i})" title="Xoá" style="flex:none;background:none;border:none;color:#e45;cursor:pointer;font-size:11px;padding:1px 2px">✕</button>
@@ -321,7 +320,6 @@ async function pollStatus() {
         const sidebarBtn = document.getElementById(`sidebar-${i}`);
         const releasedupBtn = document.getElementById(`releasedup-${i}`);
         const marketviewBtn = document.getElementById(`marketview-${i}`);
-        const statsEl = document.getElementById(`stats-${i}`);
         const pstatusEl = document.getElementById(`pstatus-${i}`);
 
         if (!s.hasView) {
@@ -358,7 +356,6 @@ async function pollStatus() {
             if (sidebarBtn) sidebarBtn.disabled = true;
             if (releasedupBtn) releasedupBtn.disabled = true;
             if (marketviewBtn) marketviewBtn.disabled = true;
-            if (statsEl) statsEl.textContent = 'OFF';
             continue;
         }
 
@@ -437,11 +434,6 @@ async function pollStatus() {
             fishBtn.style.borderColor = s.autoFish ? '#2a7a3e' : '#1a1a4e';
         }
 
-        if (statsEl) {
-            const min = Math.floor(s.elapsed / 60);
-            statsEl.textContent = `${min}m ${s.caught}C`;
-        }
-
         totalSpawn += s.spawns;
         totalFish += s.fish;
         totalCaught += s.caught;
@@ -458,17 +450,19 @@ async function pollStatus() {
 
     const allSpawnOn = statuses.length > 0 && statuses.every(s => s.autoSpawn);
     const anySpawnOn = statuses.some(s => s.autoSpawn);
-    const spawnOnBtn = document.getElementById('btn-all-spawn-on');
-    const spawnOffBtn = document.getElementById('btn-all-spawn-off');
-    if (spawnOnBtn) spawnOnBtn.style.display = allSpawnOn ? 'none' : '';
-    if (spawnOffBtn) spawnOffBtn.style.display = anySpawnOn ? '' : 'none';
+    const spawnBtn = document.getElementById('btn-all-spawn');
+    if (spawnBtn) {
+        spawnBtn.style.background = allSpawnOn ? '#1a5a2e' : (anySpawnOn ? '#b8860b' : '#0f3460');
+        spawnBtn.style.borderColor = allSpawnOn ? '#2a7a3e' : (anySpawnOn ? '#daa520' : '#1a1a4e');
+    }
 
     const allFishOn = statuses.length > 0 && statuses.every(s => s.autoFish);
     const anyFishOn = statuses.some(s => s.autoFish);
-    const fishOnBtn = document.getElementById('btn-all-fish-on');
-    const fishOffBtn = document.getElementById('btn-all-fish-off');
-    if (fishOnBtn) fishOnBtn.style.display = allFishOn ? 'none' : '';
-    if (fishOffBtn) fishOffBtn.style.display = anyFishOn ? '' : 'none';
+    const fishBtn = document.getElementById('btn-all-fish');
+    if (fishBtn) {
+        fishBtn.style.background = allFishOn ? '#1a5a2e' : (anyFishOn ? '#b8860b' : '#0f3460');
+        fishBtn.style.borderColor = allFishOn ? '#2a7a3e' : (anyFishOn ? '#daa520' : '#1a1a4e');
+    }
 
     const anyInBreak = statuses.some(s => s.inBreak);
     const breakBtn = document.getElementById('btn-all-break');
@@ -603,21 +597,23 @@ async function allStart() {
     profiles.forEach((_, i) => startProfile(i));
 }
 
-async function allSpawnOn() {
-    profiles.forEach((_, i) => window.api.botToggleSpawn(i, true));
-    setTimeout(pollStatus, 100);
-}
-async function allSpawnOff() {
-    profiles.forEach((_, i) => window.api.botToggleSpawn(i, false));
+async function allToggleSpawn() {
+    const statuses = await window.api.botStatus();
+    if (!statuses) return;
+    const anySpawnOn = statuses.some(s => s.autoSpawn);
+    for (let i = 0; i < profiles.length; i++) {
+        await window.api.botToggleSpawn(i, !anySpawnOn);
+    }
     setTimeout(pollStatus, 100);
 }
 
-async function allFishOn() {
-    profiles.forEach((_, i) => window.api.botToggleFish(i, true));
-    setTimeout(pollStatus, 100);
-}
-async function allFishOff() {
-    profiles.forEach((_, i) => window.api.botToggleFish(i, false));
+async function allToggleFish() {
+    const statuses = await window.api.botStatus();
+    if (!statuses) return;
+    const anyFishOn = statuses.some(s => s.autoFish);
+    for (let i = 0; i < profiles.length; i++) {
+        await window.api.botToggleFish(i, !anyFishOn);
+    }
     setTimeout(pollStatus, 100);
 }
 
@@ -766,6 +762,10 @@ async function showSettingsModal() {
     updateLockScreenBtn();
     updateAutoBreakBtn();
     updateNotifyBtns();
+    const sel = document.getElementById('test-captcha-profile');
+    if (sel) {
+        sel.innerHTML = profiles.map((p, i) => `<option value="${i}">${p.name}</option>`).join('');
+    }
     document.getElementById('settings-modal').classList.add('show');
 }
 
@@ -813,6 +813,31 @@ async function testDiscord() {
         alert('✅ Test Discord thành công!');
     } else {
         alert('❌ Discord thất bại:\n' + (result.error || 'Lỗi không xác định'));
+    }
+}
+
+async function testTelegramCaptcha() {
+    const btn = document.getElementById('btn-test-telegram-captcha');
+    btn.textContent = '⏳...';
+    btn.disabled = true;
+    const sel = document.getElementById('test-captcha-profile');
+    const idx = parseInt(sel?.value);
+    const profile = profiles[idx];
+    if (!profile) {
+        alert('❌ Vui lòng chọn profile');
+        btn.textContent = '🧪 Test Captcha';
+        btn.disabled = false;
+        return;
+    }
+    const botToken = document.getElementById('set-telegramBotToken')?.value.trim();
+    const chatId = document.getElementById('set-telegramChatId')?.value.trim();
+    const result = await window.api.testTelegramCaptcha({ botToken, chatId, profileName: profile.name, guid: profile.guid });
+    btn.textContent = '🧪 Test Captcha';
+    btn.disabled = false;
+    if (result.success) {
+        alert('✅ Test Captcha Telegram thành công!');
+    } else {
+        alert('❌ Telegram captcha thất bại:\n' + (result.error || 'Lỗi không xác định'));
     }
 }
 

@@ -6,8 +6,7 @@ const { rand, delay } = require('./human-behavior');
 const { sendCatchWebhook, sendTelegramCatch, sendWebhook, sendTelegram, showCaptchaAlert, closeCaptchaAlert, sendCaptchaToTelegram } = require('./notifier');
 
 class BotInstance {
-    constructor(idx, wc, profile) {
-        this.idx = idx;
+    constructor(wc, profile) {
         this.wc = wc;
         this.profile = profile;
         this.state = {
@@ -162,10 +161,10 @@ class BotInstance {
 
     // ── Discord DOM helpers ─────────────────────────────────────────────
 
-    async getLastEmbed(offset = 0) {
+    async getLastEmbed() {
         return this.exec(`(() => {
             const msgs = document.querySelectorAll('[role="article"]');
-            const msg = msgs[msgs.length - 1 - ${offset}];
+            const msg = msgs[msgs.length - 1];
             if (!msg) return null;
             const embed = msg.querySelector('article[class*="embedFull"]');
             if (!embed) return null;
@@ -179,7 +178,7 @@ class BotInstance {
                 if (img) imageUrl = img.src;
             }
             const style = embed.getAttribute('style') || '';
-            const colorMatch = style.match(/border-left-color:\s*([^;]+)/i);
+            const colorMatch = style.match(/border-left-color:\\s*([^;]+)/i);
             return {
                 content: desc?.textContent || '',
                 footer: footer?.textContent || '',
@@ -189,6 +188,46 @@ class BotInstance {
                 imageUrl,
                 borderLeftColor: colorMatch ? colorMatch[1].trim() : '',
             };
+        })()`);
+    }
+
+    async getLastEmbedSkipNonEmbed() {
+        return this.exec(`(() => {
+            const msgs = document.querySelectorAll('[role="article"]');
+            for (let i = msgs.length - 1; i >= 0; i--) {
+                const msg = msgs[i];
+                const embed = msg.querySelector('article[class*="embedFull"]');
+                if (!embed) continue;
+                const desc = embed.querySelector('[class*="embedDescription"]');
+                const author = embed.querySelector('[class*="embedAuthorName"]');
+                const footer = embed.querySelector('[class*="embedFooterText"]');
+                const nameEl = desc?.querySelector('strong:last-of-type');
+                let imageUrl = embed.querySelector('a[class*="originalLink"]')?.href || '';
+                if (!imageUrl) {
+                    const img = embed.querySelector('[class*="embedMedia"] img');
+                    if (img) imageUrl = img.src;
+                }
+                const style = embed.getAttribute('style') || '';
+                const colorMatch = style.match(/border-left-color:\\s*([^;]+)/i);
+                return {
+                    content: desc?.textContent || '',
+                    footer: footer?.textContent || '',
+                    full: embed.textContent,
+                    author: author?.textContent || '',
+                    pokeName: nameEl?.textContent?.trim() || '',
+                    imageUrl,
+                    borderLeftColor: colorMatch ? colorMatch[1].trim() : '',
+                };
+            }
+            return null;
+        })()`);
+    }
+
+    async getLastMessageText() {
+        return this.exec(`(() => {
+            const msgs = document.querySelectorAll('[role="article"]');
+            const msg = msgs[msgs.length - 1];
+            return msg?.textContent?.trim() || '';
         })()`);
     }
 
@@ -311,10 +350,9 @@ class BotInstance {
         const maxCycles = rand(30, 50);
         for (let j = 0; j < maxCycles; j++) {
             await delay(rand(400, 700));
-            const poke = await this.getLastEmbed();
+            const poke = await this.getLastEmbedSkipNonEmbed();
             if (!poke || !poke.author) continue;
             if (poke.full.toLowerCase().includes('got away')) return { type: 'gone' };
-            if (poke.full.toLowerCase().includes('your egg is ready to hatch')) return { type: 'timeout' };
             if (poke.footer && poke.footer.includes('Balls left') && poke.pokeName && poke.author.toLowerCase().includes('wild')) {
                 return { type: 'pokemon', pokeName: poke.pokeName, footer: poke.footer, data: poke };
             }
@@ -325,15 +363,9 @@ class BotInstance {
     async checkCatchResult(label, isFishing, borderLeftColor) {
         for (let j = 0; j < 50; j++) {
             await delay(rand(400, 700));
-            let data = await this.getLastEmbed();
+            const data = await this.getLastEmbedSkipNonEmbed();
             if (!data) continue;
-            let full = data.full;
-
-            if (full.toLowerCase().includes('your egg is ready to hatch')) {
-                data = await this.getLastEmbed(1);
-                if (!data) continue;
-                full = data.full;
-            }
+            const full = data.full;
             if (full.includes('Great work') || full.includes('You caught a')) {
                 const pokeName = data.pokeName || '';
                 const rarity = data.footer || '';
@@ -371,9 +403,9 @@ class BotInstance {
     }
 
     async checkEggReady() {
-        const data = await this.getLastEmbed();
-        if (!data) return;
-        if (!data.full.toLowerCase().includes('your egg is ready to hatch')) return;
+        const text = await this.getLastMessageText();
+        if (!text) return;
+        if (!text.toLowerCase().includes('your egg is ready to hatch')) return;
 
         const hatch = ';egg hatch';
         const hold = ';egg hold';
@@ -512,7 +544,7 @@ class BotInstance {
             }
             if (!buf) buf = await this.captureScreenshot();
             if (buf) {
-                await sendCaptchaToTelegram(buf, this.profile.name, this.idx);
+                await sendCaptchaToTelegram(buf, this.profile.name, this.profile.guid);
             } else {
                 await sendTelegram('🚨 CAPTCHA DETECTED! Reply mã captcha vào đây!', this.profile.name);
             }
@@ -635,7 +667,7 @@ class BotInstance {
                 this.log('[CAPTCHA] Lỗi tải ảnh URL mới, fallback screenshot:', e.message);
             }
             if (!buf) buf = await this.captureScreenshot();
-            if (buf) await sendCaptchaToTelegram(buf, this.profile.name, this.idx);
+            if (buf) await sendCaptchaToTelegram(buf, this.profile.name, this.profile.guid);
         }
     }
 
