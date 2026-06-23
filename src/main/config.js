@@ -21,6 +21,7 @@ const CONFIG = {
     NATURAL_PAUSE_MAX: 10000,     // Thời gian tạm dừng tự nhiên tối đa (ms)
     COOLDOWN_VARIANCE_MIN: 0.5,   // Hệ số biến động cooldown tối thiểu (VD: 0.5 = ngắn hơn 50%)
     COOLDOWN_VARIANCE_MAX: 2.5,   // Hệ số biến động cooldown tối đa (VD: 2.5 = dài hơn 150%)
+    AUTO_BREAK: true,              // Bật/tắt tự động nghỉ giải lao
     SESSION_BREAK_MIN: 600000,    // Thời gian chạy tối thiểu trước khi nghỉ (ms)
     SESSION_BREAK_MAX: 1800000,   // Thời gian chạy tối đa trước khi nghỉ (ms)
     SESSION_BREAK_DURATION_MIN: 120000,  // Thời gian nghỉ tối thiểu (ms)

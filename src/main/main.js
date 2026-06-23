@@ -43,9 +43,6 @@ function createMainWindow() {
         },
     });
     mainWin.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
-    if (isDev()) {
-        mainWin.webContents.openDevTools({ mode: 'detach' });
-    }
 }
 
 function showLoginWindow() {
@@ -211,9 +208,14 @@ ipcMain.handle('bot-resume', (e, idx) => {
     }
 });
 
-ipcMain.handle('bot-wake-break', (e, idx) => {
+ipcMain.handle('bot-wake', (e, idx) => {
     const entry = botMap[idx];
-    if (entry) entry.bot.wakeFromBreak();
+    if (entry) entry.bot.wake();
+});
+
+ipcMain.handle('bot-break', (e, idx) => {
+    const entry = botMap[idx];
+    if (entry) entry.bot.break();
 });
 
 ipcMain.handle('inject-sidebar', (e, idx) => {
@@ -267,6 +269,7 @@ const SETTING_KEYS = [
     'typoChance', 'skipCycleChance', 'naturalPauseChance',
     'naturalPauseMin', 'naturalPauseMax',
     'cooldownVarianceMin', 'cooldownVarianceMax',
+    'autoBreak',
     'sessionBreakMin', 'sessionBreakMax',
     'sessionBreakDurationMin', 'sessionBreakDurationMax',
     'humanTypeMean', 'humanTypeStd', 'humanTypeMin', 'humanTypeMax',
@@ -290,6 +293,7 @@ function loadSettings() {
         // Discord / Telegram
         webhookUrl: '', telegramBotToken: '', telegramChatId: '',
         discordNotify: true, telegramNotify: true,
+        autoBreak: true,
         lockScreenEnabled: true,
         spawnCooldown: 10000,   // Thời gian chờ spawn (ms)
         fishCooldown: 25000,    // Thời gian chờ fish (ms)
@@ -315,6 +319,7 @@ function loadSettings() {
     };
     settingsOverrides = { ...defaults, ...settingsOverrides };
     lockScreenEnabled = settingsOverrides.lockScreenEnabled;
+    settingsOverrides.autoBreak = settingsOverrides.autoBreak !== undefined ? settingsOverrides.autoBreak : true;
 }
 loadSettings();
 
@@ -347,7 +352,7 @@ ipcMain.handle('get-settings', () => {
     return s;
 });
 
-const BOOL_KEYS = new Set(['discordNotify', 'telegramNotify', 'lockScreenEnabled']);
+const BOOL_KEYS = new Set(['discordNotify', 'telegramNotify', 'lockScreenEnabled', 'autoBreak']);
 
 ipcMain.handle('save-settings', (e, s) => {
     for (const k of SETTING_KEYS) {

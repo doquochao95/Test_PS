@@ -71,10 +71,10 @@ function buildProfileCards() {
                     <button id="restart-${i}" onclick="restartBot(${i})" title="Khởi động lại" disabled>🔄 Restart</button>
                     <button id="spawn-${i}" onclick="toggleSpawn(${i})" title="Bật/tắt tự động Spawn" disabled>🌿 Spawn</button>
                     <button id="fish-${i}" onclick="toggleFish(${i})" title="Bật/tắt tự động Fish" disabled>🎣 Fish</button>
-                    <button id="resume-${i}" onclick="wakeBreak(${i})" title="Thoát break sớm" disabled>☕ Wake</button>
+                    <button id="break-${i}" onclick="toggleBreak(${i})" title="Chủ động nghỉ / Thoát break sớm">☕ Break</button>
                 </div>
                 <div class="p-btns-row">
-                    <button id="shop-${i}" onclick="sendShop(${i})" title="Gửi lệnh ;shop" disabled>🛒 Shop</button>
+                    <button id="shop-${i}" onclick="sendShop(${i})" title="Gửi lệnh ;shop" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/shop.png" style="width:12px;height:12px">Shop</button>
                     <button id="checklist-${i}" onclick="sendChecklist(${i})" title="Gửi lệnh ;checklist" disabled>✅ Check</button>
                     <button id="bag-${i}" onclick="sendBag(${i})" title="Gửi lệnh ;bag" disabled>🎒 Bag</button>
                     <button id="swap-${i}" onclick="sendSwap(${i})" title="Gửi lệnh ;swap" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/swap.svg" style="width:12px;height:12px">Swap</button>
@@ -101,6 +101,11 @@ function buildProfileCards() {
                     <button id="openlball-${i}" onclick="sendOpenLB(${i})" title=";open lb all" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/lb.png" style="width:12px;height:12px"></button>
                     <button id="opensball-${i}" onclick="sendOpenSB(${i})" title=";open sb all" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/sb.webp" style="width:12px;height:12px"></button>
                 </div>
+                <div class="p-btns-row">
+                    <input id="marketname-${i}" type="text" placeholder="Tên/ID" style="flex:1;min-width:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;outline:none;padding:2px 3px">
+                    <button id="marketview-${i}" onclick="sendMarketView(${i})" title=";market view" disabled style="flex:1;display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap">🛒 Market</button>
+                    <button id="releasedup-${i}" onclick="sendReleaseDup(${i})" title=";release duplicate" disabled style="display:flex;align-items:center;justify-content:center;gap:2px">🗑 Release</button>
+                </div>
                 <div class="p-btns-row" style="gap:2px">
                     <div style="display:flex;flex:1;gap:1px;align-items:stretch">
                         <input id="shopqty1-${i}" type="number" value="100" min="1" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
@@ -119,7 +124,6 @@ function buildProfileCards() {
                         <button id="shop4-${i}" onclick="sendShopBuy(${i},4)" title=";shop buy 4 sl" disabled style="flex:1;padding:2px 2px;display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/master.png" style="width:12px;height:12px"></button>
                     </div>
                 </div>
-
             </div>
         `;
         row.appendChild(card);
@@ -183,8 +187,15 @@ async function toggleFish(idx) {
     pollStatus();
 }
 
-async function wakeBreak(idx) {
-    await window.api.botWakeBreak(idx);
+async function toggleBreak(idx) {
+    const statuses = await window.api.botStatus();
+    if (!statuses || !statuses[idx]) return;
+    if (statuses[idx].inBreak) {
+        await window.api.botWake(idx);
+    } else {
+        await window.api.botBreak(idx);
+    }
+    pollStatus();
 }
 
 async function stopBot(idx) {
@@ -250,6 +261,17 @@ async function sendShopBuy(idx, ballId) {
     else if (result === 'removed' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
 }
 
+async function sendReleaseDup(idx) {
+    await window.api.botCommand(idx, ';release duplicate');
+}
+
+async function sendMarketView(idx) {
+    const input = document.getElementById(`marketname-${idx}`);
+    const pokemon = input ? input.value.trim() : '';
+    if (!pokemon) return;
+    await window.api.botCommand(idx, `;market view ${pokemon}`);
+}
+
 async function injectSidebar(idx) {
     await window.api.injectSidebar(idx);
 }
@@ -267,7 +289,7 @@ async function pollStatus() {
         const startstopBtn = document.getElementById(`startstop-${i}`);
         const spawnBtn = document.getElementById(`spawn-${i}`);
         const fishBtn = document.getElementById(`fish-${i}`);
-        const resumeBtn = document.getElementById(`resume-${i}`);
+        const breakBtn = document.getElementById(`break-${i}`);
         const restartBtn = document.getElementById(`restart-${i}`);
         const questBtn = document.getElementById(`quest-${i}`);
         const shopBtn = document.getElementById(`shop-${i}`);
@@ -294,6 +316,8 @@ async function pollStatus() {
         const openlbBtn = document.getElementById(`openlball-${i}`);
         const opensbBtn = document.getElementById(`opensball-${i}`);
         const sidebarBtn = document.getElementById(`sidebar-${i}`);
+        const releasedupBtn = document.getElementById(`releasedup-${i}`);
+        const marketviewBtn = document.getElementById(`marketview-${i}`);
         const statsEl = document.getElementById(`stats-${i}`);
         const pstatusEl = document.getElementById(`pstatus-${i}`);
 
@@ -302,7 +326,7 @@ async function pollStatus() {
             if (startstopBtn) { startstopBtn.textContent = '▶ Start'; startstopBtn.disabled = false; startstopBtn.title = 'Mở cửa sổ Discord'; }
             if (spawnBtn) { spawnBtn.disabled = true; spawnBtn.style.background = '#0f3460'; spawnBtn.style.borderColor = '#1a1a4e'; }
             if (fishBtn) { fishBtn.disabled = true; fishBtn.style.background = '#0f3460'; fishBtn.style.borderColor = '#1a1a4e'; }
-            if (resumeBtn) resumeBtn.disabled = true;
+            if (breakBtn) breakBtn.disabled = true;
             if (restartBtn) restartBtn.disabled = true;
             if (questBtn) questBtn.disabled = true;
             if (shopBtn) shopBtn.disabled = true;
@@ -329,6 +353,8 @@ async function pollStatus() {
             if (openlbBtn) openlbBtn.disabled = true;
             if (opensbBtn) opensbBtn.disabled = true;
             if (sidebarBtn) sidebarBtn.disabled = true;
+            if (releasedupBtn) releasedupBtn.disabled = true;
+            if (marketviewBtn) marketviewBtn.disabled = true;
             if (statsEl) statsEl.textContent = 'OFF';
             continue;
         }
@@ -336,9 +362,22 @@ async function pollStatus() {
         if (startstopBtn) { startstopBtn.textContent = '⏹ Stop'; startstopBtn.disabled = false; startstopBtn.title = 'Dừng bot'; }
         if (spawnBtn) spawnBtn.disabled = false;
         if (fishBtn) fishBtn.disabled = false;
-        if (resumeBtn) resumeBtn.disabled = !s.inBreak;
+        if (breakBtn) {
+            breakBtn.disabled = false;
+            if (s.inBreak) {
+                breakBtn.textContent = '☕ Wake';
+                breakBtn.style.background = '#b8860b';
+                breakBtn.style.borderColor = '#daa520';
+            } else {
+                breakBtn.textContent = '☕ Break';
+                breakBtn.style.background = '#0f3460';
+                breakBtn.style.borderColor = '#1a1a4e';
+            }
+        }
         if (restartBtn) restartBtn.disabled = false;
         if (sidebarBtn) sidebarBtn.disabled = false;
+        if (releasedupBtn) releasedupBtn.disabled = false;
+        if (marketviewBtn) marketviewBtn.disabled = false;
 
         const cmdQueue = s.commandQueue || [];
         const pending = s.pendingCommand || '';
@@ -416,8 +455,19 @@ async function pollStatus() {
     if (fishOffBtn) fishOffBtn.style.display = anyFishOn ? '' : 'none';
 
     const anyInBreak = statuses.some(s => s.inBreak);
-    const wakeBtn = document.getElementById('btn-all-wake');
-    if (wakeBtn) wakeBtn.disabled = !anyInBreak;
+    const breakBtn = document.getElementById('btn-all-break');
+    if (breakBtn) {
+        breakBtn.disabled = false;
+        if (anyInBreak) {
+            breakBtn.textContent = '☕ Wake';
+            breakBtn.style.background = '#b8860b';
+            breakBtn.style.borderColor = '#daa520';
+        } else {
+            breakBtn.textContent = '☕ Break';
+            breakBtn.style.background = '#0f3460';
+            breakBtn.style.borderColor = '#1a1a4e';
+        }
+    }
 
     const anyPaused = statuses.some(s => s.paused);
     const pauseBtn = document.getElementById('btn-all-pause');
@@ -485,6 +535,7 @@ function escapeHtml(text) {
 }
 
 let lockScreenEnabled = true;
+let autoBreak = true;
 let discordNotify = true;
 let telegramNotify = true;
 
@@ -500,6 +551,19 @@ function updateLockScreenBtn() {
     btn.textContent = lockScreenEnabled ? '🔒 Pause on lock: ON' : '🔓 Pause on lock: OFF';
     btn.style.background = lockScreenEnabled ? '#1a5a2e' : '#5a1a1a';
     btn.style.borderColor = lockScreenEnabled ? '#2a7a3e' : '#7a2a2a';
+}
+
+function toggleAutoBreak() {
+    autoBreak = !autoBreak;
+    updateAutoBreakBtn();
+}
+
+function updateAutoBreakBtn() {
+    const btn = document.getElementById('btn-auto-break');
+    if (!btn) return;
+    btn.textContent = autoBreak ? '⏸ Auto Break: ON' : '▶ Auto Break: OFF';
+    btn.style.background = autoBreak ? '#1a5a2e' : '#5a1a1a';
+    btn.style.borderColor = autoBreak ? '#2a7a3e' : '#7a2a2a';
 }
 
 async function allStart() {
@@ -532,8 +596,18 @@ async function allStop() {
     setTimeout(pollStatus, 100);
 }
 
-async function allWake() {
-    profiles.forEach((_, i) => window.api.botWakeBreak(i));
+async function allToggleBreak() {
+    const statuses = await window.api.botStatus();
+    if (!statuses) return;
+    const anyInBreak = statuses.some(s => s.inBreak);
+    for (let i = 0; i < profiles.length; i++) {
+        if (anyInBreak && statuses[i]?.inBreak) {
+            await window.api.botWake(i);
+        } else if (!anyInBreak) {
+            await window.api.botBreak(i);
+        }
+    }
+    pollStatus();
 }
 
 async function allTogglePause() {
@@ -653,9 +727,11 @@ async function showSettingsModal() {
         if (el) el.value = s[k] !== null && s[k] !== undefined ? s[k] : '';
     }
     lockScreenEnabled = !!s.lockScreenEnabled;
+    autoBreak = s.autoBreak !== undefined ? !!s.autoBreak : true;
     discordNotify = !!s.discordNotify;
     telegramNotify = !!s.telegramNotify;
     updateLockScreenBtn();
+    updateAutoBreakBtn();
     updateNotifyBtns();
     document.getElementById('settings-modal').classList.add('show');
 }
@@ -734,6 +810,7 @@ async function saveSettings() {
     data.discordNotify = discordNotify;
     data.telegramNotify = telegramNotify;
     data.lockScreenEnabled = lockScreenEnabled;
+    data.autoBreak = autoBreak;
     await window.api.saveSettings(data);
     closeSettingsModal();
 }

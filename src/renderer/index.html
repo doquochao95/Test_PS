@@ -229,7 +229,7 @@ body {
         <button id="btn-all-fish-on" class="bb-all-on" onclick="allFishOn()">🎣 Fish ON</button>
         <button id="btn-all-fish-off" class="bb-all-off" onclick="allFishOff()">🎣 Fish OFF</button>
         <button id="btn-all-pause" onclick="allTogglePause()" title="Tạm dừng/Tiếp tục tất cả" style="background:#b8860b;border-color:#daa520">⏸ Pause</button>
-        <button id="btn-all-wake" onclick="allWake()" title="Thoát break sớm tất cả">☕ Wake</button>
+        <button id="btn-all-break" onclick="allToggleBreak()" title="Break / Wake tất cả">☕ Break</button>
         <button onclick="allToggleSidebar()" title="Thu gọn/mở sidebar tất cả">⋮ Sidebar</button>
         <button onclick="showProfileModal()" style="background:#1a5a2e;border-color:#2a7a3e">+ Profile</button>
         <button onclick="showSettingsModal()" style="background:#2a2a5a;border-color:#4a4a7a">⚙ Settings</button>
@@ -306,6 +306,9 @@ body {
       </div>
       <div class="settings-group">
         <button id="btn-lock-screen" onclick="toggleLockScreen()" style="width:100%;padding:8px;border-radius:4px;font-size:13px;cursor:pointer;font-weight:600;color:#fff;border:none" title="Tự động tắt Spawn/Fish khi khóa màn hình, resume khi mở khóa"></button>
+      </div>
+      <div class="settings-group">
+        <button id="btn-auto-break" onclick="toggleAutoBreak()" style="width:100%;padding:8px;border-radius:4px;font-size:13px;cursor:pointer;font-weight:600;color:#fff;border:none" title="Bật/tắt tự động nghỉ giải lao"></button>
       </div>
     </div>
     <div id="stab-advanced-content" style="flex:1;overflow-y:auto;padding-right:4px;display:none">

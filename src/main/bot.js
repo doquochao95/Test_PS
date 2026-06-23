@@ -14,7 +14,7 @@ class BotInstance {
             autoSpawn: false, autoFish: false, isRunning: false,
             lastSpawn: 0, lastFish: 0, banServedAt: 0,
             cooldownMultiplier: 1, sessionStart: Date.now(),
-            breakCancelled: false, inBreak: false, browserClosed: false, currentAction: '',
+            breakCancelled: false, inBreak: false, breakUntil: 0, browserClosed: false, currentAction: '',
         };
         this.stats = new Stats(profile.name);
         this.loopRunning = false;
@@ -161,10 +161,10 @@ class BotInstance {
 
     // ── Discord DOM helpers ─────────────────────────────────────────────
 
-    async getLastEmbed() {
+    async getLastEmbed(offset = 0) {
         return this.exec(`(() => {
             const msgs = document.querySelectorAll('[role="article"]');
-            const msg = msgs[msgs.length - 1];
+            const msg = msgs[msgs.length - 1 - ${offset}];
             if (!msg) return null;
             const embed = msg.querySelector('article[class*="embedFull"]');
             if (!embed) return null;
@@ -313,6 +313,7 @@ class BotInstance {
             const poke = await this.getLastEmbed();
             if (!poke || !poke.author) continue;
             if (poke.full.toLowerCase().includes('got away')) return { type: 'gone' };
+            if (poke.full.toLowerCase().includes('your egg is ready to hatch')) return { type: 'timeout' };
             if (poke.footer && poke.footer.includes('Balls left') && poke.pokeName && poke.author.toLowerCase().includes('wild')) {
                 return { type: 'pokemon', pokeName: poke.pokeName, footer: poke.footer, data: poke };
             }
@@ -323,9 +324,15 @@ class BotInstance {
     async checkCatchResult(label, isFishing, borderLeftColor) {
         for (let j = 0; j < 50; j++) {
             await delay(rand(400, 700));
-            const data = await this.getLastEmbed();
+            let data = await this.getLastEmbed();
             if (!data) continue;
-            const full = data.full;
+            let full = data.full;
+
+            if (full.toLowerCase().includes('your egg is ready to hatch')) {
+                data = await this.getLastEmbed(1);
+                if (!data) continue;
+                full = data.full;
+            }
             if (full.includes('Great work') || full.includes('You caught a')) {
                 const pokeName = data.pokeName || '';
                 const rarity = data.footer || '';
@@ -360,6 +367,25 @@ class BotInstance {
         }
         this.log(`${label} ⚠️ Không xác định được kết quả bắt.`);
         return null;
+    }
+
+    async checkEggReady() {
+        const data = await this.getLastEmbed();
+        if (!data) return;
+        if (!data.full.toLowerCase().includes('your egg is ready to hatch')) return;
+
+        const hatch = ';egg hatch';
+        const hold = ';egg hold';
+
+        if (this.commandQueue.includes(hatch) || this.state.pendingCommand === hatch) return;
+        if (this.commandQueue.includes(hold) || this.state.pendingCommand === hold) return;
+
+        this.commandQueue = this.commandQueue.filter(c => c !== hatch && c !== hold);
+        this.commandQueue.unshift(hold);
+        this.commandQueue.unshift(hatch);
+
+        this.log('[EGG] 🥚 Trứng sẵn sàng! Tự động xếp lệnh hatch → hold');
+        if (!this.loopRunning) this.startBot();
     }
 
     // ── Input ───────────────────────────────────────────────────────────
@@ -707,6 +733,7 @@ class BotInstance {
             }
         }
         if (!found) this.log('[S] ⚠️ Bot không phản hồi kịp thời.');
+        await this.checkEggReady();
     }
 
     async execFish() {
@@ -791,6 +818,7 @@ class BotInstance {
             }
         }
         if (!found) this.log('[F] ⚠️ Bot không phản hồi kịp thời.');
+        await this.checkEggReady();
     }
 
     // ── Main loop ───────────────────────────────────────────────────────
@@ -813,19 +841,26 @@ class BotInstance {
             try {
                 const now = Date.now();
 
+                if (this.state.inBreak) {
+                    if (this.state.breakCancelled || this.state.browserClosed || (this.state.breakUntil > 0 && Date.now() >= this.state.breakUntil)) {
+                        this.state.inBreak = false;
+                        this.state.breakUntil = 0;
+                        this.state.sessionStart = Date.now();
+                        this.state.cooldownMultiplier = 1;
+                        this.state.breakCancelled = false;
+                    } else {
+                        await delay(1000);
+                    }
+                    continue;
+                }
+
                 const sessionElapsed = now - this.state.sessionStart;
-                if (sessionElapsed > rand(CONFIG.SESSION_BREAK_MIN, CONFIG.SESSION_BREAK_MAX)) {
+                if (CONFIG.AUTO_BREAK && sessionElapsed > rand(CONFIG.SESSION_BREAK_MIN, CONFIG.SESSION_BREAK_MAX)) {
                     const breakMs = rand(CONFIG.SESSION_BREAK_DURATION_MIN, CONFIG.SESSION_BREAK_DURATION_MAX);
                     this.log(`[BREAK] 😴 Nghỉ giải lao ${(breakMs / 1000).toFixed(0)}s...`);
                     this.state.breakCancelled = false;
+                    this.state.breakUntil = Date.now() + breakMs;
                     this.state.inBreak = true;
-                    for (let elapsed = 0; elapsed < breakMs; elapsed += 1000) {
-                        if (this.state.breakCancelled || this.state.browserClosed) break;
-                        await delay(1000);
-                    }
-                    this.state.inBreak = false;
-                    this.state.sessionStart = Date.now();
-                    this.state.cooldownMultiplier = 1;
                     continue;
                 }
 
@@ -894,9 +929,19 @@ class BotInstance {
         this.runBot();
     }
 
-    wakeFromBreak() {
+    break() {
+        if (this.state.inBreak) return;
+        const breakMs = rand(CONFIG.SESSION_BREAK_DURATION_MIN, CONFIG.SESSION_BREAK_DURATION_MAX);
+        this.log(`[BREAK] 😴 Nghỉ giải lao thủ công ${(breakMs / 1000).toFixed(0)}s...`);
+        this.state.breakCancelled = false;
+        this.state.breakUntil = Date.now() + breakMs;
+        this.state.inBreak = true;
+    }
+
+    wake() {
         this.state.breakCancelled = true;
         this.state.inBreak = false;
+        this.state.breakUntil = 0;
         this.state.sessionStart = Date.now();
         this.state.cooldownMultiplier = 1;
         this.log('☕ Đã thoát break sớm!');

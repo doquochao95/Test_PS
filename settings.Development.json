@@ -25,5 +25,6 @@
     "staleCaptchaSkipMs": 10000,
     "discordNotify": true,
     "telegramNotify": true,
-    "lockScreenEnabled": false
+    "lockScreenEnabled": false,
+    "autoBreak": false
 }
