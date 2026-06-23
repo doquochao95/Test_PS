@@ -41,6 +41,13 @@ async function init() {
             wv.classList.add('captcha-alert');
             setTimeout(() => wv.classList.remove('captcha-alert'), 12000);
         });
+        window.api.onMaximizeChange((val) => {
+            const btn = document.querySelector('.max-btn');
+            if (btn) {
+                btn.textContent = val ? '❐' : '☐';
+                btn.title = val ? 'Khôi phục' : 'Phóng to';
+            }
+        });
     } catch (err) {
         console.error('[RENDERER] init ERROR:', err);
     }

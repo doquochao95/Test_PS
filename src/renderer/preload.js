@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('api', {
     getLogs: () => ipcRenderer.invoke('get-logs'),
     devtoolsView: (idx) => ipcRenderer.invoke('devtools-view', idx),
     onCaptchaAlert: (cb) => ipcRenderer.on('captcha-alert', (e, idx) => cb(idx)),
+    onMaximizeChange: (cb) => ipcRenderer.on('maximize-change', (e, val) => cb(val)),
     validateToken: (token) => ipcRenderer.invoke('validate-token', token),
     tokenValid: (token) => ipcRenderer.invoke('token-valid', token),
     botPauseAll: () => ipcRenderer.invoke('bot-pause-all'),

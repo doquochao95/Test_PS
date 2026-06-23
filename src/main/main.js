@@ -43,11 +43,7 @@ let loginWin = null;
 const botMap = {}; // idx → { bot: BotInstance }
 
 function createMainWindow() {
-    const primary = electronScreen.getPrimaryDisplay();
-    const { width, height } = primary.size;
-
     mainWin = new BrowserWindow({
-        x: 0, y: 0, width, height,
         frame: false,
         transparent: false,
         icon: getIcon(32),
@@ -58,7 +54,14 @@ function createMainWindow() {
             webviewTag: true,
         },
     });
+    mainWin.maximize();
     mainWin.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+
+    mainWin.on('maximize', () => mainWin.webContents.send('maximize-change', true));
+    mainWin.on('unmaximize', () => mainWin.webContents.send('maximize-change', false));
+    mainWin.webContents.on('did-finish-load', () => {
+        mainWin.webContents.send('maximize-change', mainWin.isMaximized());
+    });
 }
 
 function showLoginWindow() {

@@ -58,6 +58,7 @@ Mở Settings (nút ⚙) để cấu hình. Lưu vào `settings.Development.json
 | **Cooldown** | `spawnCooldown` | Cooldown giữa các lần spawn (ms) | `10000` |
 | | `fishCooldown` | Cooldown giữa các lần fish (ms) | `25000` |
 | **Lock Screen** | `lockScreenEnabled` | Tự động tắt bot khi khoá màn hình | `true` |
+| **Auto Break** | `autoBreak` | Tự động nghỉ giải lao ngẫu nhiên | `true` |
 
 #### Nâng cao
 
@@ -86,7 +87,8 @@ Mở Settings (nút ⚙) để cấu hình. Lưu vào `settings.Development.json
 ## Tính năng
 
 - **Đa tài khoản**: Grid webview, mỗi acc một cửa sổ Discord riêng
-- **Giao diện GUI**: Nút bấm điều khiển, real-time status + log
+- **Giao diện GUI**: Nút bấm điều khiển, real-time status + log, cửa sổ tự động maximized khi mở
+- **Command Queue**: Toggle lệnh (Quest, Shop, Daily, Release, Market...) — bấm lần 1 thêm queue (xanh), lần 2 xoá
 - **Captcha popup**: Tự động focus cửa sổ + popup Windows, tự resume sau khi giải
 - **Webhook / Telegram**: Thông báo captcha, rare, shiny (tag theo profile)
 - **Auto-solve captcha qua Telegram**: Reply mã captcha vào ảnh trên Telegram → tự động gõ vào Discord

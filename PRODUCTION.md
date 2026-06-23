@@ -46,9 +46,11 @@ Sau khi điền xong, bấm **Discord** / **Telegram** để bật notify. Nên 
 | Nút | Chức năng |
 |-----|-----------|
 | **─** | Thu nhỏ cửa sổ |
-| **☐** | Phóng to / thu nhỏ |
+| **☐ / ❐** | Phóng to / Khôi phục (đổi icon theo trạng thái) |
 | **⤓** | Ẩn xuống system tray |
 | **✕** | Đóng app |
+
+Cửa sổ tự động **maximized** khi mở.
 
 ### 2.2. Khu vực webview
 
@@ -132,7 +134,7 @@ Mỗi profile có các nút:
 | SB | `;open sb all` | Mở shiny box |
 
 **Hàng 6 - Market & Release:**
-- Input text + **🛒 Market**: nhập tên Pokémon → gửi `;market view <tên>`
+- Input text + **🛒 Market**: nhập tên Pokémon → toggle `;market view <tên>` (xanh = đang trong queue)
 - **🗑 Release**: toggle `;release duplicate` (xanh = đang trong queue)
 
 **Hàng 7 - Mua ball:**
@@ -283,13 +285,12 @@ Có 2 cách:
 
 ## 6. Command Queue
 
-Khi bấm các nút lệnh (Quest, Shop, Daily, Hunt, Bag, Box, Check, Swap, Release, Grazz, Repel, Egg Hold, Egg Hatch, Lootbox, RB, SRB, LB, SB):
+Khi bấm các nút lệnh (Quest, Shop, Daily, Hunt, Bag, Box, Check, Swap, Release, Grazz, Repel, Egg Hold, Egg Hatch, Market, Lootbox, RB, SRB, LB, SB):
 - **Lần 1**: thêm vào queue (nút chuyển xanh lá)
 - **Lần 2**: xoá khỏi queue (nút về xanh dương)
 
 Khi đang trong spawn/fish loop, bot sẽ xử lý từng lệnh trong queue trước khi tiếp tục auto action.
 
-Các lệnh mua ball (Pokéball, Greatball, Ultraball) và Market không có toggle queue.
 
 ---
 
