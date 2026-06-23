@@ -283,7 +283,7 @@ function parseCaptchaReply(msg) {
     const caption = msg.reply_to_message.caption || '';
     const i = caption.indexOf(CAPTCHA_MARKER);
     if (i === -1) return null;
-    const guid = caption.substring(i + CAPTCHA_MARKER.length).trim();
+    const guid = caption.substring(i + CAPTCHA_MARKER.length).trim().split(/\s+/)[0];
     if (!guid) return null;
     const nameMatch = caption.match(/^👤\s*(.+)/m);
     const profileName = nameMatch ? nameMatch[1].trim() : null;
