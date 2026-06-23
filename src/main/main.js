@@ -136,8 +136,7 @@ ipcMain.handle('register-webview', (e, idx, wcId) => {
     };
     globalLogBuffer.push(`[${bot.ts()}] [${profile.name}] Registered webview`);
 
-    setTimeout(() => bot.injectSidebarCollapse(), 3000);
-
+    bot.startSidebarCheck();
     botMap[idx] = { bot };
 });
 

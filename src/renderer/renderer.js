@@ -274,10 +274,13 @@ async function sendMarketView(idx) {
 
 async function injectSidebar(idx) {
     await window.api.injectSidebar(idx);
+    pollStatus();
 }
 
 async function allToggleSidebar() {
-    profiles.forEach((_, i) => window.api.injectSidebar(i));
+    const promises = profiles.map((_, i) => window.api.injectSidebar(i));
+    await Promise.all(promises);
+    pollStatus();
 }
 
 async function pollStatus() {
@@ -375,7 +378,20 @@ async function pollStatus() {
             }
         }
         if (restartBtn) restartBtn.disabled = false;
-        if (sidebarBtn) sidebarBtn.disabled = false;
+        if (sidebarBtn) {
+            sidebarBtn.disabled = !s.sidebarReady;
+            sidebarBtn.textContent = '⋮ Sidebar';
+            if (!s.sidebarReady) {
+                sidebarBtn.style.background = '#0f3460';
+                sidebarBtn.style.borderColor = '#1a1a4e';
+            } else if (s.sidebarCollapsed) {
+                sidebarBtn.style.background = '#0f3460';
+                sidebarBtn.style.borderColor = '#1a1a4e';
+            } else {
+                sidebarBtn.style.background = '#1a5a2e';
+                sidebarBtn.style.borderColor = '#2a7a3e';
+            }
+        }
         if (releasedupBtn) releasedupBtn.disabled = false;
         if (marketviewBtn) marketviewBtn.disabled = false;
 
@@ -466,6 +482,23 @@ async function pollStatus() {
             breakBtn.textContent = '☕ Break';
             breakBtn.style.background = '#0f3460';
             breakBtn.style.borderColor = '#1a1a4e';
+        }
+    }
+
+    const anySidebarReady = statuses.some(s => s.sidebarReady);
+    const allSidebarReady = statuses.length > 0 && statuses.every(s => s.sidebarReady);
+    const allCollapsed = allSidebarReady && statuses.every(s => s.sidebarCollapsed);
+    const allExpanded = allSidebarReady && statuses.every(s => !s.sidebarCollapsed);
+    const sidebarAllBtn = document.getElementById('btn-all-sidebar');
+    if (sidebarAllBtn) {
+        sidebarAllBtn.textContent = '⋮ Sidebar';
+        sidebarAllBtn.disabled = !anySidebarReady;
+        if (allExpanded) {
+            sidebarAllBtn.style.background = '#1a5a2e';
+            sidebarAllBtn.style.borderColor = '#2a7a3e';
+        } else {
+            sidebarAllBtn.style.background = '#0f3460';
+            sidebarAllBtn.style.borderColor = '#1a1a4e';
         }
     }
 

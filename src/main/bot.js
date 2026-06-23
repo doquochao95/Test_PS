@@ -15,6 +15,7 @@ class BotInstance {
             lastSpawn: 0, lastFish: 0, banServedAt: 0,
             cooldownMultiplier: 1, sessionStart: Date.now(),
             breakCancelled: false, inBreak: false, breakUntil: 0, browserClosed: false, currentAction: '',
+            sidebarReady: false, sidebarCollapsed: false,
         };
         this.stats = new Stats(profile.name);
         this.loopRunning = false;
@@ -526,81 +527,34 @@ class BotInstance {
 
     async injectSidebarCollapse() {
         const result = await this.exec(`(() => {
-            const existing = document.querySelector('.sdc-btn');
-            if (existing) { existing.click(); return 'toggled'; }
-
             if (!document.querySelector('.sdc-style')) {
                 const style = document.createElement('style');
                 style.className = 'sdc-style';
-                style.textContent = '.sdc-btn{width:32px!important;height:24px!important;border:none!important;border-radius:4px!important;background:transparent!important;color:#949ba4!important;cursor:pointer!important;display:flex!important;align-items:center!important;justify-content:center!important;flex-shrink:0!important;padding:0!important;transition:color .15s,background .15s!important;line-height:0!important}.sdc-btn:hover{background:#1e1f22!important;color:#dbdee1!important}.sdc-btn svg{width:20px;height:20px}.sdc-sidebar{transition:width .3s ease,min-width .3s ease,flex-basis .3s ease!important;overflow:hidden!important}.sdc-sidebar.sdc-collapsed{width:0!important;min-width:0!important;flex-basis:0!important;padding:0!important}.sdc-hover-zone{position:fixed!important;left:0!important;top:48px!important;bottom:0!important;width:5px!important;z-index:999!important;cursor:default!important;display:none!important}.sdc-hover-zone.sdc-visible{display:block!important}';
+                style.textContent = '.sdc-sidebar{transition:width .3s ease,min-width .3s ease,flex-basis .3s ease!important;overflow:hidden!important}.sdc-sidebar.sdc-collapsed{width:0!important;min-width:0!important;flex-basis:0!important;padding:0!important}';
                 document.head.appendChild(style);
             }
 
-            const chevronLeft = '<svg viewBox="0 0 24 24" fill="none"><path d="M15.3 5.3a1 1 0 0 1 0 1.4L10.42 12l4.89 5.3a1 1 0 0 1-1.42 1.4l-5.5-6a1 1 0 0 1 0-1.4l5.5-6a1 1 0 0 1 1.42 0Z" fill="currentColor"/></svg>';
-            const chevronRight = '<svg viewBox="0 0 24 24" fill="none"><path d="M8.7 5.3a1 1 0 0 0 0 1.4l4.88 5.3-4.89 5.3a1 1 0 1 0 1.42 1.4l5.5-6a1 1 0 0 0 0-1.4l-5.5-6a1 1 0 0 0-1.42 0Z" fill="currentColor"/></svg>';
-
-            function tryInject() {
-                if (!location.pathname.startsWith('/channels/')) return false;
-                if (document.querySelector('.sdc-btn')) return true;
-                const toolbar = document.querySelector('.toolbar__9293f, [class*="toolbar_"]');
-                if (!toolbar) return false;
-                const sidebar = document.querySelector('[data-collapsed]') || document.querySelector('nav[class*="sidebar_"]');
-                if (!sidebar) return false;
+            let elements = document.querySelectorAll('.sdc-sidebar');
+            if (elements.length === 0) {
+                const sidebar = document.querySelector('nav[class*="sidebar_"], aside[class*="sidebar_"], div[class*="sidebar_"]');
+                if (!sidebar) return 'no-sidebar';
 
                 const wrapper = sidebar.querySelector('[class*="wrapper_"]');
                 const sidebarList = sidebar.querySelector('[class*="sidebarList_"]');
                 const panels = sidebar.querySelector('[class*="panels_"]');
                 const sep = document.querySelector('div[role="separator"][aria-orientation="vertical"][aria-label="Resize Sidebar"]');
-                const elements = [wrapper, sidebarList, panels, sep].filter(Boolean);
+                elements = [wrapper, sidebarList, panels, sep].filter(Boolean);
                 elements.forEach(el => el.classList.add('sdc-sidebar'));
-
-                const strip = document.createElement('div');
-                strip.className = 'sdc-hover-zone';
-                document.body.appendChild(strip);
-
-                let isCollapsed = false;
-                let hovered = false, hoverTimer = null;
-                strip.addEventListener('mouseenter', () => {
-                    if (!isCollapsed) return;
-                    clearTimeout(hoverTimer);
-                    hoverTimer = setTimeout(() => { elements.forEach(el => el.classList.remove('sdc-collapsed')); hovered = true; }, 250);
-                });
-                strip.addEventListener('mouseleave', () => { clearTimeout(hoverTimer); });
-                sidebar.addEventListener('mouseleave', () => {
-                    if (isCollapsed && hovered) { elements.forEach(el => el.classList.add('sdc-collapsed')); hovered = false; }
-                });
-
-                function updateAllBtns() {
-                    document.querySelectorAll('.sdc-btn').forEach(b => {
-                        b.innerHTML = isCollapsed ? chevronRight : chevronLeft;
-                        b.title = isCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên';
-                    });
-                }
-
-                const newBtn = document.createElement('button');
-                newBtn.className = 'sdc-btn';
-                newBtn.innerHTML = chevronLeft;
-                newBtn.title = 'Thu gọn thanh bên';
-                newBtn.addEventListener('click', () => {
-                    isCollapsed = !isCollapsed;
-                    elements.forEach(el => el.classList.toggle('sdc-collapsed', isCollapsed));
-                    strip.classList.toggle('sdc-visible', isCollapsed);
-                    if (!isCollapsed) hovered = false;
-                    updateAllBtns();
-                });
-                toolbar.insertBefore(newBtn, toolbar.firstChild);
-                return true;
             }
 
-            if (tryInject()) return 'ok';
-
-            new MutationObserver(() => {
-                tryInject();
-            }).observe(document.body, { childList: true, subtree: true });
-
-            return 'watching';
+            const collapsed = elements[0].classList.contains('sdc-collapsed');
+            elements.forEach(el => el.classList.toggle('sdc-collapsed', !collapsed));
+            return collapsed ? 'expanded' : 'collapsed';
         })()`);
         this.log(`[Sidebar] ${result}`);
+        if (result === 'collapsed' || result === 'expanded') {
+            this.state.sidebarCollapsed = result === 'collapsed';
+        }
     }
 
     // ── Core action loops ───────────────────────────────────────────────
@@ -929,6 +883,23 @@ class BotInstance {
         this.runBot();
     }
 
+    startSidebarCheck() {
+        if (this._sidebarCheck) return;
+        this._sidebarCheck = setInterval(async () => {
+            try {
+                this.state.sidebarReady = !!(await this.exec(`(() => {
+                    if (document.querySelector('.sdc-sidebar')) return true;
+                    return !!(document.querySelector('nav[class*="sidebar_"], aside[class*="sidebar_"], div[class*="sidebar_"]'));
+                })()`));
+            } catch {}
+        }, 5000);
+    }
+
+    stopSidebarCheck() {
+        clearInterval(this._sidebarCheck);
+        this._sidebarCheck = null;
+    }
+
     break() {
         if (this.state.inBreak) return;
         const breakMs = rand(CONFIG.SESSION_BREAK_DURATION_MIN, CONFIG.SESSION_BREAK_DURATION_MAX);
@@ -980,6 +951,7 @@ class BotInstance {
     }
 
     stop() {
+        this.stopSidebarCheck();
         this.state.autoSpawn = false;
         this.state.autoFish = false;
         this.state.breakCancelled = true;
@@ -1033,6 +1005,8 @@ class BotInstance {
             spawns: this.stats.spawnCount,
             fish: this.stats.fishCount,
             caught: this.stats.catchCount,
+            sidebarReady: this.state.sidebarReady || false,
+            sidebarCollapsed: this.state.sidebarCollapsed || false,
         };
     }
 }
