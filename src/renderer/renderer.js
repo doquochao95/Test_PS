@@ -56,60 +56,70 @@ function buildProfileCards() {
         card.id = `card-${i}`;
         card.innerHTML = `
             <div class="p-top">
-                <span class="status-dot idle" id="dot-${i}"></span>
                 <span class="p-name">${p.name}</span>
-                <span class="p-info" id="stats-${i}">OFF</span>
+                <span class="p-status" id="pstatus-${i}"></span>
+                <span style="margin-left:auto;display:flex;align-items:center;gap:2px;flex:none">
+                    <span class="p-info" id="stats-${i}">OFF</span>
+                    <button id="sidebar-${i}" onclick="injectSidebar(${i})" title="Thu gọn/mở sidebar Discord" disabled style="flex:none;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 4px;white-space:nowrap">⋮ Sidebar</button>
+                    <button onclick="editProfile(${i})" title="Sửa" style="flex:none;background:none;border:none;color:#4a8;cursor:pointer;font-size:13px;padding:1px 2px">✏️</button>
+                    <button onclick="deleteProfile(${i})" title="Xoá" style="flex:none;background:none;border:none;color:#e45;cursor:pointer;font-size:11px;padding:1px 2px">✕</button>
+                </span>
             </div>
             <div class="p-btns">
                 <div class="p-btns-row">
-                    <button id="start-${i}" onclick="startProfile(${i})" title="Mở cửa sổ Discord">▶ Start</button>
-                    <button id="stop-${i}" onclick="stopBot(${i})" title="Dừng bot" disabled>⏹ Stop</button>
+                    <button id="startstop-${i}" onclick="toggleStartStop(${i})" title="Start/Stop">▶ Start</button>
                     <button id="restart-${i}" onclick="restartBot(${i})" title="Khởi động lại" disabled>🔄 Restart</button>
-                    <button id="resume-${i}" onclick="resumeBreak(${i})" title="Thoát break sớm" disabled>☕ Resume</button>
-                </div>
-                <div class="p-btns-row">
                     <button id="spawn-${i}" onclick="toggleSpawn(${i})" title="Bật/tắt tự động Spawn" disabled>🌿 Spawn</button>
                     <button id="fish-${i}" onclick="toggleFish(${i})" title="Bật/tắt tự động Fish" disabled>🎣 Fish</button>
+                    <button id="resume-${i}" onclick="wakeBreak(${i})" title="Thoát break sớm" disabled>☕ Wake</button>
                 </div>
                 <div class="p-btns-row">
-                    <button id="quest-${i}" onclick="sendQuest(${i})" title="Gửi lệnh ;quest" disabled>📋 Quest</button>
                     <button id="shop-${i}" onclick="sendShop(${i})" title="Gửi lệnh ;shop" disabled>🛒 Shop</button>
-                    <button id="checklist-${i}" onclick="sendChecklist(${i})" title="Gửi lệnh ;checklist" disabled>✅ Checklist</button>
+                    <button id="checklist-${i}" onclick="sendChecklist(${i})" title="Gửi lệnh ;checklist" disabled>✅ Check</button>
                     <button id="bag-${i}" onclick="sendBag(${i})" title="Gửi lệnh ;bag" disabled>🎒 Bag</button>
-                    <button id="swap-${i}" onclick="sendSwap(${i})" title="Gửi lệnh ;swap" disabled>🔄 Swap</button>
+                    <button id="swap-${i}" onclick="sendSwap(${i})" title="Gửi lệnh ;swap" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/swap.svg" style="width:12px;height:12px">Swap</button>
                     <button id="box-${i}" onclick="sendBox(${i})" title="Gửi lệnh ;box" disabled>📦 Box</button>
                 </div>
                 <div class="p-btns-row">
                     <button id="daily-${i}" onclick="sendDaily(${i})" title="Gửi lệnh ;daily" disabled>📅 Daily</button>
-                    <button id="hunt-${i}" onclick="sendHunt(${i})" title="Gửi lệnh ;hunt" disabled>🔫 Hunt</button>
+                    <button id="grazzall-${i}" onclick="sendGrazzAll(${i})" title="Gửi lệnh ;grazz all" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/grazz.png" style="width:12px;height:12px">Grazz</button>
+                    <button id="repelall-${i}" onclick="sendRepelAll(${i})" title="Gửi lệnh ;repel all" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/repel.png" style="width:12px;height:12px">Repel</button>
                     <button id="egghold-${i}" onclick="sendEggHold(${i})" title="Gửi lệnh ;egg hold" disabled>🥚 Hold</button>
                     <button id="egghatch-${i}" onclick="sendEggHatch(${i})" title="Gửi lệnh ;egg hatch" disabled>🐣 Hatch</button>
-                    <button id="grazzall-${i}" onclick="sendGrazzAll(${i})" title="Gửi lệnh ;grazz all" disabled>🍇 Grazz</button>
-                    <button id="repelall-${i}" onclick="sendRepelAll(${i})" title="Gửi lệnh ;repel all" disabled>🧴 Repel</button>
+                </div>
+                <div class="p-btns-row">
+                    <button id="hunt-${i}" onclick="sendHunt(${i})" title="Gửi lệnh ;hunt" disabled>🔫 Hunt</button>
+                    <button id="quest-${i}" onclick="sendQuest(${i})" title="Gửi lệnh ;quest" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/quest.png" style="width:12px;height:12px">Quest</button>
+                    <button id="questreset1-${i}" onclick="sendQuest1(${i})" title=";quest reset 1" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/quest.png" style="width:12px;height:12px">Q1</button>
+                    <button id="questreset2-${i}" onclick="sendQuest2(${i})" title=";quest reset 2" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/quest.png" style="width:12px;height:12px">Q2</button>
+                    <button id="questreset3-${i}" onclick="sendQuest3(${i})" title=";quest reset 3" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/quest.png" style="width:12px;height:12px">Q3</button>
+                </div>
+                <div class="p-btns-row">
+                    <button id="lootboxall-${i}" onclick="sendLootboxAll(${i})" title=";lootbox all" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/lootbox.png" style="width:12px;height:12px"></button>
+                    <button id="openrball-${i}" onclick="sendOpenRB(${i})" title=";open rb all" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/rb.png" style="width:12px;height:12px"></button>
+                    <button id="opensrball-${i}" onclick="sendOpenSRB(${i})" title=";open srb all" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/srb.png" style="width:12px;height:12px"></button>
+                    <button id="openlball-${i}" onclick="sendOpenLB(${i})" title=";open lb all" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/lb.png" style="width:12px;height:12px"></button>
+                    <button id="opensball-${i}" onclick="sendOpenSB(${i})" title=";open sb all" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/sb.webp" style="width:12px;height:12px"></button>
                 </div>
                 <div class="p-btns-row" style="gap:2px">
                     <div style="display:flex;flex:1;gap:1px;align-items:stretch">
                         <input id="shopqty1-${i}" type="number" value="100" min="1" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
-                        <button id="shop1-${i}" onclick="sendShopBuy(${i},1)" title=";shop buy 1 sl" disabled style="flex:1;padding:2px 2px">Poké</button>
+                        <button id="shop1-${i}" onclick="sendShopBuy(${i},1)" title=";shop buy 1 sl" disabled style="flex:1;padding:2px 2px;display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/poke.png" style="width:12px;height:12px"></button>
                     </div>
                     <div style="display:flex;flex:1;gap:1px;align-items:stretch">
                         <input id="shopqty2-${i}" type="number" value="50" min="1" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
-                        <button id="shop2-${i}" onclick="sendShopBuy(${i},2)" title=";shop buy 2 sl" disabled style="flex:1;padding:2px 2px">Great</button>
+                        <button id="shop2-${i}" onclick="sendShopBuy(${i},2)" title=";shop buy 2 sl" disabled style="flex:1;padding:2px 2px;display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/great.png" style="width:12px;height:12px"></button>
                     </div>
                     <div style="display:flex;flex:1;gap:1px;align-items:stretch">
                         <input id="shopqty3-${i}" type="number" value="10" min="1" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
-                        <button id="shop3-${i}" onclick="sendShopBuy(${i},3)" title=";shop buy 3 sl" disabled style="flex:1;padding:2px 2px">Ultra</button>
+                        <button id="shop3-${i}" onclick="sendShopBuy(${i},3)" title=";shop buy 3 sl" disabled style="flex:1;padding:2px 2px;display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/ultra.png" style="width:12px;height:12px"></button>
                     </div>
                     <div style="display:flex;flex:1;gap:1px;align-items:stretch">
                         <input id="shopqty4-${i}" type="number" value="1" min="1" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
-                        <button id="shop4-${i}" onclick="sendShopBuy(${i},4)" title=";shop buy 4 sl" disabled style="flex:1;padding:2px 2px">Master</button>
+                        <button id="shop4-${i}" onclick="sendShopBuy(${i},4)" title=";shop buy 4 sl" disabled style="flex:1;padding:2px 2px;display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/master.png" style="width:12px;height:12px"></button>
                     </div>
                 </div>
-                <div class="p-btns-row">
-                    <button id="sidebar-${i}" onclick="injectSidebar(${i})" title="Thu gọn/mở sidebar Discord" disabled>⋮ Sidebar</button>
-                    <button onclick="editProfile(${i})" style="background:#1a5a2e;border-color:#2a7a3e" title="Sửa">✎</button>
-                    <button onclick="deleteProfile(${i})" style="background:#5a1a1a;border-color:#7a2a2a" title="Xoá">✕</button>
-                </div>
+
             </div>
         `;
         row.appendChild(card);
@@ -173,8 +183,8 @@ async function toggleFish(idx) {
     pollStatus();
 }
 
-async function resumeBreak(idx) {
-    await window.api.botResumeBreak(idx);
+async function wakeBreak(idx) {
+    await window.api.botWakeBreak(idx);
 }
 
 async function stopBot(idx) {
@@ -221,6 +231,15 @@ async function sendBag(idx) { toggleCmd(idx, ';bag'); }
 async function sendBox(idx) { toggleCmd(idx, ';box'); }
 async function sendGrazzAll(idx) { toggleCmd(idx, ';grazz all'); }
 async function sendRepelAll(idx) { toggleCmd(idx, ';repel all'); }
+async function sendQuestReset(idx, num) { toggleCmd(idx, `;quest reset ${num}`); }
+async function sendQuest1(idx) { sendQuestReset(idx, 1); }
+async function sendQuest2(idx) { sendQuestReset(idx, 2); }
+async function sendQuest3(idx) { sendQuestReset(idx, 3); }
+async function sendLootboxAll(idx) { toggleCmd(idx, ';lootbox all'); }
+async function sendOpenRB(idx) { toggleCmd(idx, ';open rb all'); }
+async function sendOpenSRB(idx) { toggleCmd(idx, ';open srb all'); }
+async function sendOpenLB(idx) { toggleCmd(idx, ';open lb all'); }
+async function sendOpenSB(idx) { toggleCmd(idx, ';open sb all'); }
 
 async function sendShopBuy(idx, ballId) {
     const input = document.getElementById(`shopqty${ballId}-${idx}`);
@@ -245,9 +264,7 @@ async function pollStatus() {
     let totalSpawn = 0, totalFish = 0, totalCaught = 0, running = 0, totalOn = 0;
     for (let i = 0; i < statuses.length; i++) {
         const s = statuses[i];
-        const dot = document.getElementById(`dot-${i}`);
-        const startBtn = document.getElementById(`start-${i}`);
-        const stopBtn = document.getElementById(`stop-${i}`);
+        const startstopBtn = document.getElementById(`startstop-${i}`);
         const spawnBtn = document.getElementById(`spawn-${i}`);
         const fishBtn = document.getElementById(`fish-${i}`);
         const resumeBtn = document.getElementById(`resume-${i}`);
@@ -268,17 +285,24 @@ async function pollStatus() {
         const egghatchBtn = document.getElementById(`egghatch-${i}`);
         const grazzallBtn = document.getElementById(`grazzall-${i}`);
         const repelallBtn = document.getElementById(`repelall-${i}`);
+        const questreset1Btn = document.getElementById(`questreset1-${i}`);
+        const questreset2Btn = document.getElementById(`questreset2-${i}`);
+        const questreset3Btn = document.getElementById(`questreset3-${i}`);
+        const lootboxallBtn = document.getElementById(`lootboxall-${i}`);
+        const openrbBtn = document.getElementById(`openrball-${i}`);
+        const opensrbBtn = document.getElementById(`opensrball-${i}`);
+        const openlbBtn = document.getElementById(`openlball-${i}`);
+        const opensbBtn = document.getElementById(`opensball-${i}`);
         const sidebarBtn = document.getElementById(`sidebar-${i}`);
         const statsEl = document.getElementById(`stats-${i}`);
-        if (!dot) continue;
+        const pstatusEl = document.getElementById(`pstatus-${i}`);
 
         if (!s.hasView) {
-            if (dot) dot.className = 'status-dot idle';
-            if (startBtn) startBtn.disabled = false;
+            if (pstatusEl) pstatusEl.textContent = '';
+            if (startstopBtn) { startstopBtn.textContent = '▶ Start'; startstopBtn.disabled = false; startstopBtn.title = 'Mở cửa sổ Discord'; }
             if (spawnBtn) { spawnBtn.disabled = true; spawnBtn.style.background = '#0f3460'; spawnBtn.style.borderColor = '#1a1a4e'; }
             if (fishBtn) { fishBtn.disabled = true; fishBtn.style.background = '#0f3460'; fishBtn.style.borderColor = '#1a1a4e'; }
             if (resumeBtn) resumeBtn.disabled = true;
-            if (stopBtn) stopBtn.disabled = true;
             if (restartBtn) restartBtn.disabled = true;
             if (questBtn) questBtn.disabled = true;
             if (shopBtn) shopBtn.disabled = true;
@@ -296,16 +320,23 @@ async function pollStatus() {
             if (egghatchBtn) egghatchBtn.disabled = true;
             if (grazzallBtn) grazzallBtn.disabled = true;
             if (repelallBtn) repelallBtn.disabled = true;
+            if (questreset1Btn) questreset1Btn.disabled = true;
+            if (questreset2Btn) questreset2Btn.disabled = true;
+            if (questreset3Btn) questreset3Btn.disabled = true;
+            if (lootboxallBtn) lootboxallBtn.disabled = true;
+            if (openrbBtn) openrbBtn.disabled = true;
+            if (opensrbBtn) opensrbBtn.disabled = true;
+            if (openlbBtn) openlbBtn.disabled = true;
+            if (opensbBtn) opensbBtn.disabled = true;
             if (sidebarBtn) sidebarBtn.disabled = true;
             if (statsEl) statsEl.textContent = 'OFF';
             continue;
         }
 
-        if (startBtn) startBtn.disabled = true;
+        if (startstopBtn) { startstopBtn.textContent = '⏹ Stop'; startstopBtn.disabled = false; startstopBtn.title = 'Dừng bot'; }
         if (spawnBtn) spawnBtn.disabled = false;
         if (fishBtn) fishBtn.disabled = false;
         if (resumeBtn) resumeBtn.disabled = !s.inBreak;
-        if (stopBtn) stopBtn.disabled = false;
         if (restartBtn) restartBtn.disabled = false;
         if (sidebarBtn) sidebarBtn.disabled = false;
 
@@ -329,11 +360,18 @@ async function pollStatus() {
         if (egghatchBtn) { egghatchBtn.disabled = false; egghatchBtn.style.background = isCmdActive(';egg hatch') ? '#1a5a2e' : '#0f3460'; egghatchBtn.style.borderColor = isCmdActive(';egg hatch') ? '#2a7a3e' : '#1a1a4e'; }
         if (grazzallBtn) { grazzallBtn.disabled = false; grazzallBtn.style.background = isCmdActive(';grazz all') ? '#1a5a2e' : '#0f3460'; grazzallBtn.style.borderColor = isCmdActive(';grazz all') ? '#2a7a3e' : '#1a1a4e'; }
         if (repelallBtn) { repelallBtn.disabled = false; repelallBtn.style.background = isCmdActive(';repel all') ? '#1a5a2e' : '#0f3460'; repelallBtn.style.borderColor = isCmdActive(';repel all') ? '#2a7a3e' : '#1a1a4e'; }
+        if (questreset1Btn) { questreset1Btn.disabled = false; questreset1Btn.style.background = isCmdActive(';quest reset 1') ? '#1a5a2e' : '#0f3460'; questreset1Btn.style.borderColor = isCmdActive(';quest reset 1') ? '#2a7a3e' : '#1a1a4e'; }
+        if (questreset2Btn) { questreset2Btn.disabled = false; questreset2Btn.style.background = isCmdActive(';quest reset 2') ? '#1a5a2e' : '#0f3460'; questreset2Btn.style.borderColor = isCmdActive(';quest reset 2') ? '#2a7a3e' : '#1a1a4e'; }
+        if (questreset3Btn) { questreset3Btn.disabled = false; questreset3Btn.style.background = isCmdActive(';quest reset 3') ? '#1a5a2e' : '#0f3460'; questreset3Btn.style.borderColor = isCmdActive(';quest reset 3') ? '#2a7a3e' : '#1a1a4e'; }
+        if (lootboxallBtn) { lootboxallBtn.disabled = false; lootboxallBtn.style.background = isCmdActive(';lootbox all') ? '#1a5a2e' : '#0f3460'; lootboxallBtn.style.borderColor = isCmdActive(';lootbox all') ? '#2a7a3e' : '#1a1a4e'; }
+        if (openrbBtn) { openrbBtn.disabled = false; openrbBtn.style.background = isCmdActive(';open rb all') ? '#1a5a2e' : '#0f3460'; openrbBtn.style.borderColor = isCmdActive(';open rb all') ? '#2a7a3e' : '#1a1a4e'; }
+        if (opensrbBtn) { opensrbBtn.disabled = false; opensrbBtn.style.background = isCmdActive(';open srb all') ? '#1a5a2e' : '#0f3460'; opensrbBtn.style.borderColor = isCmdActive(';open srb all') ? '#2a7a3e' : '#1a1a4e'; }
+        if (openlbBtn) { openlbBtn.disabled = false; openlbBtn.style.background = isCmdActive(';open lb all') ? '#1a5a2e' : '#0f3460'; openlbBtn.style.borderColor = isCmdActive(';open lb all') ? '#2a7a3e' : '#1a1a4e'; }
+        if (opensbBtn) { opensbBtn.disabled = false; opensbBtn.style.background = isCmdActive(';open sb all') ? '#1a5a2e' : '#0f3460'; opensbBtn.style.borderColor = isCmdActive(';open sb all') ? '#2a7a3e' : '#1a1a4e'; }
 
-        if (s.autoSpawn && s.autoFish) dot.className = 'status-dot both';
-        else if (s.autoSpawn) dot.className = 'status-dot spawn';
-        else if (s.autoFish) dot.className = 'status-dot fish';
-        else dot.className = 'status-dot idle';
+        if (s.currentAction === 'spawn') { if (pstatusEl) pstatusEl.textContent = '🌿 Spawning'; }
+        else if (s.currentAction === 'fish') { if (pstatusEl) pstatusEl.textContent = '🎣 Fishing'; }
+        else { if (pstatusEl) pstatusEl.textContent = s.inBreak ? '☕ Break' : '💤 Idle'; }
 
         if (spawnBtn) {
             spawnBtn.style.background = s.autoSpawn ? '#1a5a2e' : '#0f3460';
@@ -354,6 +392,47 @@ async function pollStatus() {
         totalCaught += s.caught;
         if (s.running) running++;
         if (s.autoSpawn || s.autoFish) totalOn++;
+    }
+
+    const allStarted = statuses.length > 0 && statuses.every(s => s.hasView);
+    const anyStarted = statuses.some(s => s.hasView);
+    const startBtn = document.getElementById('btn-all-start');
+    const stopBtn = document.getElementById('btn-all-stop');
+    if (startBtn) startBtn.style.display = allStarted ? 'none' : '';
+    if (stopBtn) stopBtn.style.display = anyStarted ? '' : 'none';
+
+    const allSpawnOn = statuses.length > 0 && statuses.every(s => s.autoSpawn);
+    const anySpawnOn = statuses.some(s => s.autoSpawn);
+    const spawnOnBtn = document.getElementById('btn-all-spawn-on');
+    const spawnOffBtn = document.getElementById('btn-all-spawn-off');
+    if (spawnOnBtn) spawnOnBtn.style.display = allSpawnOn ? 'none' : '';
+    if (spawnOffBtn) spawnOffBtn.style.display = anySpawnOn ? '' : 'none';
+
+    const allFishOn = statuses.length > 0 && statuses.every(s => s.autoFish);
+    const anyFishOn = statuses.some(s => s.autoFish);
+    const fishOnBtn = document.getElementById('btn-all-fish-on');
+    const fishOffBtn = document.getElementById('btn-all-fish-off');
+    if (fishOnBtn) fishOnBtn.style.display = allFishOn ? 'none' : '';
+    if (fishOffBtn) fishOffBtn.style.display = anyFishOn ? '' : 'none';
+
+    const anyInBreak = statuses.some(s => s.inBreak);
+    const wakeBtn = document.getElementById('btn-all-wake');
+    if (wakeBtn) wakeBtn.disabled = !anyInBreak;
+
+    const anyPaused = statuses.some(s => s.paused);
+    const pauseBtn = document.getElementById('btn-all-pause');
+    if (pauseBtn) {
+        if (anyPaused) {
+            pauseBtn.textContent = '▶ Resume';
+            pauseBtn.style.background = '#1a5a2e';
+            pauseBtn.style.borderColor = '#2a7a3e';
+            pauseBtn.title = 'Tiếp tục tất cả';
+        } else {
+            pauseBtn.textContent = '⏸ Pause';
+            pauseBtn.style.background = '#b8860b';
+            pauseBtn.style.borderColor = '#daa520';
+            pauseBtn.title = 'Tạm dừng tất cả';
+        }
     }
 
     const summary = document.getElementById('bb-summary');
@@ -418,7 +497,7 @@ async function toggleLockScreen() {
 function updateLockScreenBtn() {
     const btn = document.getElementById('btn-lock-screen');
     if (!btn) return;
-    btn.textContent = lockScreenEnabled ? '🔒 Lock Screen: ON' : '🔓 Lock Screen: OFF';
+    btn.textContent = lockScreenEnabled ? '🔒 Pause on lock: ON' : '🔓 Pause on lock: OFF';
     btn.style.background = lockScreenEnabled ? '#1a5a2e' : '#5a1a1a';
     btn.style.borderColor = lockScreenEnabled ? '#2a7a3e' : '#7a2a2a';
 }
@@ -453,8 +532,29 @@ async function allStop() {
     setTimeout(pollStatus, 100);
 }
 
-async function allResume() {
-    profiles.forEach((_, i) => window.api.botResumeBreak(i));
+async function allWake() {
+    profiles.forEach((_, i) => window.api.botWakeBreak(i));
+}
+
+async function allTogglePause() {
+    const statuses = await window.api.botStatus();
+    if (!statuses) return;
+    const anyPaused = statuses.some(s => s.paused);
+    if (anyPaused) {
+        await window.api.botResumeAll();
+    } else {
+        await window.api.botPauseAll();
+    }
+    pollStatus();
+}
+
+async function toggleStartStop(idx) {
+    const wv = document.getElementById(`wv-${idx}`);
+    if (wv) {
+        await stopBot(idx);
+    } else {
+        await startProfile(idx);
+    }
 }
 
 async function allRestart() {

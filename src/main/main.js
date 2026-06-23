@@ -139,17 +139,7 @@ ipcMain.handle('register-webview', (e, idx, wcId) => {
     };
     globalLogBuffer.push(`[${bot.ts()}] [${profile.name}] Registered webview`);
 
-    let sidebarInjected = false;
-    const tryInject = () => {
-        if (sidebarInjected) return;
-        const url = wc.getURL();
-        if (url.includes('discord.com') || url.includes('discordapp.com')) {
-            sidebarInjected = true;
-            setTimeout(() => bot.injectSidebarCollapse(), 5000);
-        }
-    };
-    wc.on('did-stop-loading', tryInject);
-    setTimeout(tryInject, 10000);
+    setTimeout(() => bot.injectSidebarCollapse(), 3000);
 
     botMap[idx] = { bot };
 });
@@ -189,6 +179,18 @@ ipcMain.handle('bot-stop', (e, idx) => {
     if (entry) entry.bot.stop();
 });
 
+ipcMain.handle('bot-pause-all', () => {
+    for (const key of Object.keys(botMap)) {
+        botMap[key].bot.handlePause();
+    }
+});
+
+ipcMain.handle('bot-resume-all', () => {
+    for (const key of Object.keys(botMap)) {
+        if (botMap[key]) botMap[key].bot.handleResume();
+    }
+});
+
 ipcMain.handle('bot-status', () => {
     return profiles.map((p, i) => {
         const entry = botMap[i];
@@ -209,9 +211,9 @@ ipcMain.handle('bot-resume', (e, idx) => {
     }
 });
 
-ipcMain.handle('bot-resume-break', (e, idx) => {
+ipcMain.handle('bot-wake-break', (e, idx) => {
     const entry = botMap[idx];
-    if (entry) entry.bot.resumeFromBreak();
+    if (entry) entry.bot.wakeFromBreak();
 });
 
 ipcMain.handle('inject-sidebar', (e, idx) => {
@@ -476,7 +478,7 @@ $p=$false; while(1){$c=[LockCheck]::IsLocked(); if($c-ne$p){if($c){'LOCK'}else{'
                 screenLocked = true;
                 console.log('[LOCK] 🚨 Màn hình bị khóa, tắt auto modes...');
                 for (const key of Object.keys(botMap)) {
-                    botMap[key].bot.handleScreenLock();
+                    botMap[key].bot.handlePause();
                 }
             } else if (t === 'UNLOCK' && screenLocked && Date.now() - lastUnlockTime > 5000) {
                 screenLocked = false;
@@ -486,7 +488,7 @@ $p=$false; while(1){$c=[LockCheck]::IsLocked(); if($c-ne$p){if($c){'LOCK'}else{'
                 exec(`
                     Add-Type -AssemblyName System.Windows.Forms;
                     [System.Windows.Forms.MessageBox]::Show(
-                        "Man hinh da mo khoa! Click OK de restore auto modes.",
+                        "Man hinh da mo khoa! Click OK de resume auto modes.",
                         "🔓 Unlocked",
                         [System.Windows.Forms.MessageBoxButtons]::OK,
                         [System.Windows.Forms.MessageBoxIcon]::Information,
@@ -495,7 +497,7 @@ $p=$false; while(1){$c=[LockCheck]::IsLocked(); if($c-ne$p){if($c){'LOCK'}else{'
                     );
                 `, { shell: 'powershell' }, () => {
                     for (const key of Object.keys(botMap)) {
-                        if (botMap[key]) botMap[key].bot.handleScreenUnlock();
+                        if (botMap[key]) botMap[key].bot.handleResume();
                     }
                 });
             }

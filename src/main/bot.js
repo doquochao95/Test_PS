@@ -14,13 +14,13 @@ class BotInstance {
             autoSpawn: false, autoFish: false, isRunning: false,
             lastSpawn: 0, lastFish: 0, banServedAt: 0,
             cooldownMultiplier: 1, sessionStart: Date.now(),
-            breakCancelled: false, inBreak: false, browserClosed: false,
+            breakCancelled: false, inBreak: false, browserClosed: false, currentAction: '',
         };
         this.stats = new Stats(profile.name);
         this.loopRunning = false;
         this.messageChanged = false;
         this.savedState = null;
-        this.savedLockState = null;
+        this.savedPauseState = null;
         this.onCaptcha = null;
         this.lastCaptchaImageUrl = null;
         this.commandQueue = [];
@@ -502,31 +502,25 @@ class BotInstance {
         const result = await this.exec(`(() => {
             const existing = document.querySelector('.sdc-btn');
             if (existing) { existing.click(); return 'toggled'; }
-            const maxWait = 30, poll = 500;
-            let waited = 0;
-            function waitForEl(sel) {
-                return new Promise(res => {
-                    const el = document.querySelector(sel);
-                    if (el) return res(el);
-                    const ob = new MutationObserver(() => {
-                        const e = document.querySelector(sel);
-                        if (e) { ob.disconnect(); res(e); }
-                    });
-                    ob.observe(document.body, { childList: true, subtree: true });
-                    setTimeout(() => { ob.disconnect(); res(null); }, maxWait * 1000);
-                });
-            }
-            async function init() {
-                const toolbar = await waitForEl('.toolbar__9293f, [class*="toolbar_"]');
-                if (!toolbar || toolbar.querySelector('.sdc-btn')) return 'notool';
-                const sidebar = document.querySelector('[data-collapsed]');
-                if (!sidebar) return 'noside';
 
+            if (!document.querySelector('.sdc-style')) {
                 const style = document.createElement('style');
+                style.className = 'sdc-style';
                 style.textContent = '.sdc-btn{width:32px!important;height:24px!important;border:none!important;border-radius:4px!important;background:transparent!important;color:#949ba4!important;cursor:pointer!important;display:flex!important;align-items:center!important;justify-content:center!important;flex-shrink:0!important;padding:0!important;transition:color .15s,background .15s!important;line-height:0!important}.sdc-btn:hover{background:#1e1f22!important;color:#dbdee1!important}.sdc-btn svg{width:20px;height:20px}.sdc-sidebar{transition:width .3s ease,min-width .3s ease,flex-basis .3s ease!important;overflow:hidden!important}.sdc-sidebar.sdc-collapsed{width:0!important;min-width:0!important;flex-basis:0!important;padding:0!important}.sdc-hover-zone{position:fixed!important;left:0!important;top:48px!important;bottom:0!important;width:5px!important;z-index:999!important;cursor:default!important;display:none!important}.sdc-hover-zone.sdc-visible{display:block!important}';
                 document.head.appendChild(style);
+            }
 
-                let isCollapsed = false;
+            const chevronLeft = '<svg viewBox="0 0 24 24" fill="none"><path d="M15.3 5.3a1 1 0 0 1 0 1.4L10.42 12l4.89 5.3a1 1 0 0 1-1.42 1.4l-5.5-6a1 1 0 0 1 0-1.4l5.5-6a1 1 0 0 1 1.42 0Z" fill="currentColor"/></svg>';
+            const chevronRight = '<svg viewBox="0 0 24 24" fill="none"><path d="M8.7 5.3a1 1 0 0 0 0 1.4l4.88 5.3-4.89 5.3a1 1 0 1 0 1.42 1.4l5.5-6a1 1 0 0 0 0-1.4l-5.5-6a1 1 0 0 0-1.42 0Z" fill="currentColor"/></svg>';
+
+            function tryInject() {
+                if (!location.pathname.startsWith('/channels/')) return false;
+                if (document.querySelector('.sdc-btn')) return true;
+                const toolbar = document.querySelector('.toolbar__9293f, [class*="toolbar_"]');
+                if (!toolbar) return false;
+                const sidebar = document.querySelector('[data-collapsed]') || document.querySelector('nav[class*="sidebar_"]');
+                if (!sidebar) return false;
+
                 const wrapper = sidebar.querySelector('[class*="wrapper_"]');
                 const sidebarList = sidebar.querySelector('[class*="sidebarList_"]');
                 const panels = sidebar.querySelector('[class*="panels_"]');
@@ -537,6 +531,8 @@ class BotInstance {
                 const strip = document.createElement('div');
                 strip.className = 'sdc-hover-zone';
                 document.body.appendChild(strip);
+
+                let isCollapsed = false;
                 let hovered = false, hoverTimer = null;
                 strip.addEventListener('mouseenter', () => {
                     if (!isCollapsed) return;
@@ -548,16 +544,15 @@ class BotInstance {
                     if (isCollapsed && hovered) { elements.forEach(el => el.classList.add('sdc-collapsed')); hovered = false; }
                 });
 
-                const newBtn = document.createElement('button');
-                newBtn.className = 'sdc-btn';
-                const chevronLeft = '<svg viewBox="0 0 24 24" fill="none"><path d="M15.3 5.3a1 1 0 0 1 0 1.4L10.42 12l4.89 5.3a1 1 0 0 1-1.42 1.4l-5.5-6a1 1 0 0 1 0-1.4l5.5-6a1 1 0 0 1 1.42 0Z" fill="currentColor"/></svg>';
-                const chevronRight = '<svg viewBox="0 0 24 24" fill="none"><path d="M8.7 5.3a1 1 0 0 0 0 1.4l4.88 5.3-4.89 5.3a1 1 0 1 0 1.42 1.4l5.5-6a1 1 0 0 0 0-1.4l-5.5-6a1 1 0 0 0-1.42 0Z" fill="currentColor"/></svg>';
                 function updateAllBtns() {
                     document.querySelectorAll('.sdc-btn').forEach(b => {
                         b.innerHTML = isCollapsed ? chevronRight : chevronLeft;
                         b.title = isCollapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên';
                     });
                 }
+
+                const newBtn = document.createElement('button');
+                newBtn.className = 'sdc-btn';
                 newBtn.innerHTML = chevronLeft;
                 newBtn.title = 'Thu gọn thanh bên';
                 newBtn.addEventListener('click', () => {
@@ -568,31 +563,16 @@ class BotInstance {
                     updateAllBtns();
                 });
                 toolbar.insertBefore(newBtn, toolbar.firstChild);
-
-                new MutationObserver(() => {
-                    if (document.querySelector('textarea, input[type="text"], [role="textbox"], [contenteditable="true"]')) {
-                        if (!document.querySelector('.sdc-btn')) {
-                            const tb = document.querySelector('.toolbar__9293f, [class*="toolbar_"]');
-                            const sb = document.querySelector('[data-collapsed]');
-                            if (tb && sb) {
-                                const nbtn = document.createElement('button');
-                                nbtn.className = 'sdc-btn';
-                                nbtn.innerHTML = chevronLeft;
-                                nbtn.title = 'Thu gọn thanh bên';
-                                nbtn.addEventListener('click', () => newBtn.click());
-                                tb.insertBefore(nbtn, tb.firstChild);
-                                updateAllBtns();
-                            }
-                        }
-                    } else {
-                        const obtn = document.querySelector('.sdc-btn');
-                        if (obtn) obtn.remove();
-                    }
-                }).observe(document.body, { childList: true, subtree: true });
-
-                return 'ok';
+                return true;
             }
-            return init();
+
+            if (tryInject()) return 'ok';
+
+            new MutationObserver(() => {
+                tryInject();
+            }).observe(document.body, { childList: true, subtree: true });
+
+            return 'watching';
         })()`);
         this.log(`[Sidebar] ${result}`);
     }
@@ -836,7 +816,7 @@ class BotInstance {
                 const sessionElapsed = now - this.state.sessionStart;
                 if (sessionElapsed > rand(CONFIG.SESSION_BREAK_MIN, CONFIG.SESSION_BREAK_MAX)) {
                     const breakMs = rand(CONFIG.SESSION_BREAK_DURATION_MIN, CONFIG.SESSION_BREAK_DURATION_MAX);
-                    this.log(`[BREAK] 😴 Nghỉ giải lao ${(breakMs / 1000).toFixed(0)}s (gõ c để thoát sớm)...`);
+                    this.log(`[BREAK] 😴 Nghỉ giải lao ${(breakMs / 1000).toFixed(0)}s...`);
                     this.state.breakCancelled = false;
                     this.state.inBreak = true;
                     for (let elapsed = 0; elapsed < breakMs; elapsed += 1000) {
@@ -868,11 +848,12 @@ class BotInstance {
                             continue;
                         }
                         this.state.isRunning = true;
+                        this.state.currentAction = 'spawn';
                         try {
                             await this.naturalPause();
                             await this.execSpawn();
                             this.state.lastSpawn = Date.now();
-                        } finally { this.state.isRunning = false; }
+                        } finally { this.state.isRunning = false; this.state.currentAction = ''; }
                         await this.naturalPause();
                         continue;
                     }
@@ -886,11 +867,12 @@ class BotInstance {
                             continue;
                         }
                         this.state.isRunning = true;
+                        this.state.currentAction = 'fish';
                         try {
                             await this.naturalPause();
                             await this.execFish();
                             this.state.lastFish = Date.now();
-                        } finally { this.state.isRunning = false; }
+                        } finally { this.state.isRunning = false; this.state.currentAction = ''; }
                         await this.naturalPause();
                         continue;
                     }
@@ -912,7 +894,7 @@ class BotInstance {
         this.runBot();
     }
 
-    resumeFromBreak() {
+    wakeFromBreak() {
         this.state.breakCancelled = true;
         this.state.inBreak = false;
         this.state.sessionStart = Date.now();
@@ -955,7 +937,6 @@ class BotInstance {
     stop() {
         this.state.autoSpawn = false;
         this.state.autoFish = false;
-        this.state.inBreak = true;
         this.state.breakCancelled = true;
     }
 
@@ -973,21 +954,23 @@ class BotInstance {
         if (!this.state.autoSpawn && !this.state.autoFish && this.loopRunning) this.stop();
     }
 
-    handleScreenLock() {
-        this.savedLockState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish };
+    handlePause() {
+        if (!this.savedPauseState) {
+            this.savedPauseState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish };
+        }
         this.state.autoSpawn = false;
         this.state.autoFish = false;
-        if (this.loopRunning) this.stop();
+        this.log(`⏸ Paused: Spawn OFF | Fish OFF`);
     }
 
-    handleScreenUnlock() {
-        if (this.savedLockState) {
-            this.state.autoSpawn = this.savedLockState.autoSpawn;
-            this.state.autoFish = this.savedLockState.autoFish;
-            this.log(`🔓 Đã restore: Spawn ${this.state.autoSpawn ? 'ON' : 'OFF'} | Fish ${this.state.autoFish ? 'ON' : 'OFF'}`);
+    handleResume() {
+        if (this.savedPauseState) {
+            this.state.autoSpawn = this.savedPauseState.autoSpawn;
+            this.state.autoFish = this.savedPauseState.autoFish;
+            this.log(`▶ Resumed: Spawn ${this.state.autoSpawn ? 'ON' : 'OFF'} | Fish ${this.state.autoFish ? 'ON' : 'OFF'}`);
             if ((this.state.autoSpawn || this.state.autoFish) && !this.loopRunning) this.startBot();
         }
-        this.savedLockState = null;
+        this.savedPauseState = null;
     }
 
     getStatus() {
@@ -997,9 +980,11 @@ class BotInstance {
             autoFish: this.state.autoFish,
             running: this.loopRunning,
             inBreak: this.state.inBreak || false,
+            currentAction: this.state.currentAction,
             commandQueue: this.commandQueue.slice(),
             pendingCommand: this.state.pendingCommand || null,
             elapsed: Math.floor((Date.now() - this.state.sessionStart) / 1000),
+            paused: this.savedPauseState !== null,
             spawns: this.stats.spawnCount,
             fish: this.stats.fishCount,
             caught: this.stats.catchCount,

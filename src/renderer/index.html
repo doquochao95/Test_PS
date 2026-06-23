@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self';">
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body {
@@ -92,6 +92,7 @@ body {
   font-size: 11px; font-weight: 600; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis;
 }
+.profile-card .p-status { font-size: 9px; white-space: nowrap; margin-left: 4px; }
 .profile-card .p-btns { display: flex; flex-direction: column; gap: 2px; margin-top: 2px; }
 .profile-card .p-btns-row { display: flex; gap: 3px; }
 .profile-card button {
@@ -103,7 +104,7 @@ body {
 .profile-card button:hover { background: #1a4a80; }
 .profile-card button:disabled { opacity: 0.35; cursor: default; }
 .profile-card button:disabled:hover { background: #0f3460; }
-.profile-card .p-info { font-size: 9px; color: #666; white-space: nowrap; margin-left: auto; }
+.profile-card .p-info { font-size: 9px; color: #666; white-space: nowrap; }
 
 /* Section 2: Global buttons row */
 #section-global { flex-shrink: 0; }
@@ -115,6 +116,8 @@ body {
   padding: 2px 8px; border-radius: 3px; cursor: pointer; font-size: 11px;
 }
 #section-global button:hover { background: #1a4a80; }
+#section-global button:disabled { opacity: 0.35; cursor: default; }
+#section-global button:disabled:hover { background: #0f3460; }
 #section-global .bb-all-on { background: #1a5a2e; border-color: #2a7a3e; }
 #section-global .bb-all-off { background: #5a1a1a; border-color: #7a2a2a; }
 #section-global .bb-summary { font-size: 12px; color: #888; }
@@ -192,11 +195,6 @@ body {
 .modal-actions .btn-danger { background: #5a1a1a; color: #fff; }
 .modal-actions .btn-danger:hover { background: #7a2a2a; }
 
-.status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.status-dot.idle { background: #555; }
-.status-dot.spawn { background: #4ecca3; }
-.status-dot.fish { background: #ffc857; }
-.status-dot.both { background: #e94560; }
 
 @keyframes captcha-pulse {
   0%, 100% { box-shadow: 0 0 0 0 red, inset 0 0 0 0 red; }
@@ -223,16 +221,17 @@ body {
     <div id="section-global" class="section">
       <div class="section-header">Global</div>
       <div class="section-body">
-        <button onclick="allStart()" title="Start tất cả profiles">▶ Start All</button>
-        <button class="bb-all-on" onclick="allSpawnOn()">🌿 Spawn All ON</button>
-        <button class="bb-all-off" onclick="allSpawnOff()">🌿 Spawn All OFF</button>
-        <button class="bb-all-on" onclick="allFishOn()">🎣 Fish All ON</button>
-        <button class="bb-all-off" onclick="allFishOff()">🎣 Fish All OFF</button>
-        <button onclick="allResume()" title="Thoát break sớm tất cả">☕ Resume All</button>
-        <button class="bb-all-off" onclick="allStop()">⏹ Stop All</button>
-        <button onclick="allRestart()" title="Khởi động lại tất cả">🔄 Restart All</button>
-        <button onclick="allToggleSidebar()" title="Thu gọn/mở sidebar tất cả">⋮ Sidebar All</button>
-        <button onclick="showProfileModal()" style="background:#1a5a2e;border-color:#2a7a3e">+ Add Profile</button>
+        <button id="btn-all-start" onclick="allStart()" title="Start tất cả profiles">▶ Start</button>
+        <button id="btn-all-stop" onclick="allStop()" title="Stop tất cả" class="bb-all-off">⏹ Stop</button>
+        <button onclick="allRestart()" title="Khởi động lại tất cả">🔄 Restart</button>
+        <button id="btn-all-spawn-on" class="bb-all-on" onclick="allSpawnOn()">🌿 Spawn ON</button>
+        <button id="btn-all-spawn-off" class="bb-all-off" onclick="allSpawnOff()">🌿 Spawn OFF</button>
+        <button id="btn-all-fish-on" class="bb-all-on" onclick="allFishOn()">🎣 Fish ON</button>
+        <button id="btn-all-fish-off" class="bb-all-off" onclick="allFishOff()">🎣 Fish OFF</button>
+        <button id="btn-all-pause" onclick="allTogglePause()" title="Tạm dừng/Tiếp tục tất cả" style="background:#b8860b;border-color:#daa520">⏸ Pause</button>
+        <button id="btn-all-wake" onclick="allWake()" title="Thoát break sớm tất cả">☕ Wake</button>
+        <button onclick="allToggleSidebar()" title="Thu gọn/mở sidebar tất cả">⋮ Sidebar</button>
+        <button onclick="showProfileModal()" style="background:#1a5a2e;border-color:#2a7a3e">+ Profile</button>
         <button onclick="showSettingsModal()" style="background:#2a2a5a;border-color:#4a4a7a">⚙ Settings</button>
         <span class="bb-summary" id="bb-summary"></span>
       </div>
@@ -306,7 +305,7 @@ body {
         </div>
       </div>
       <div class="settings-group">
-        <button id="btn-lock-screen" onclick="toggleLockScreen()" style="width:100%;padding:8px;border-radius:4px;font-size:13px;cursor:pointer;font-weight:600;color:#fff;border:none" title="Tắt auto mode khi màn hình bị khóa, tự động bật lại khi mở khóa"></button>
+        <button id="btn-lock-screen" onclick="toggleLockScreen()" style="width:100%;padding:8px;border-radius:4px;font-size:13px;cursor:pointer;font-weight:600;color:#fff;border:none" title="Tự động tắt Spawn/Fish khi khóa màn hình, resume khi mở khóa"></button>
       </div>
     </div>
     <div id="stab-advanced-content" style="flex:1;overflow-y:auto;padding-right:4px;display:none">
