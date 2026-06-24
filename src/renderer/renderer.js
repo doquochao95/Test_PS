@@ -118,7 +118,7 @@ function buildProfileCards() {
                 <div class="p-btns-row">
                     <input id="marketname-${i}" type="text" placeholder="Tên/ID" style="flex:1;min-width:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;outline:none;padding:2px 3px">
                     <button id="marketview-${i}" onclick="sendMarketView(${i})" title=";market view" disabled style="flex:1;display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap">🛒 Market</button>
-                    <button id="releasedup-${i}" onclick="sendReleaseDup(${i})" title=";release duplicate" disabled style="display:flex;align-items:center;justify-content:center;gap:2px">🗑 Release</button>
+                    <button id="releaseduplicate-${i}" onclick="sendReleaseDup(${i})" title=";release duplicate" disabled style="display:flex;align-items:center;justify-content:center;gap:2px">🗑 Release</button>
                 </div>
                 <div class="p-btns-row" style="gap:2px">
                     <div style="display:flex;flex:1;gap:1px;align-items:stretch">
@@ -296,14 +296,17 @@ async function sendShopBuy(idx, ballId) {
 }
 
 async function sendReleaseDup(idx) {
-    toggleCmd(idx, ';release duplicate');
+    await toggleCmd(idx, ';release duplicate');
 }
 
-function sendMarketView(idx) {
+async function sendMarketView(idx) {
     const input = document.getElementById(`marketname-${idx}`);
     const pokemon = input ? input.value.trim() : '';
     if (!pokemon) return;
-    toggleCmd(idx, `;market view ${pokemon}`);
+    const result = await window.api.botCommand(idx, `;market view ${pokemon}`);
+    const btn = document.getElementById(`marketview-${idx}`);
+    if (result === 'added' && btn) { btn.style.background = '#1a5a2e'; btn.style.borderColor = '#2a7a3e'; }
+    else if (result === 'removed' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
 }
 
 async function injectSidebar(idx) {
@@ -354,7 +357,7 @@ async function pollStatus() {
         const openlbBtn = document.getElementById(`openlball-${i}`);
         const opensbBtn = document.getElementById(`opensball-${i}`);
         const sidebarBtn = document.getElementById(`sidebar-${i}`);
-        const releasedupBtn = document.getElementById(`releasedup-${i}`);
+        const releasedupBtn = document.getElementById(`releaseduplicate-${i}`);
         const marketviewBtn = document.getElementById(`marketview-${i}`);
         const pstatusEl = document.getElementById(`pstatus-${i}`);
 
