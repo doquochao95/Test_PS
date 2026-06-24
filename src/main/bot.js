@@ -408,17 +408,31 @@ class BotInstance {
         if (!text.toLowerCase().includes('your egg is ready to hatch')) return;
 
         const hatch = ';egg hatch';
-        const hold = ';egg hold';
 
         if (this.commandQueue.includes(hatch) || this.state.pendingCommand === hatch) return;
-        if (this.commandQueue.includes(hold) || this.state.pendingCommand === hold) return;
 
-        this.commandQueue = this.commandQueue.filter(c => c !== hatch && c !== hold);
-        this.commandQueue.unshift(hold);
+        this.commandQueue = this.commandQueue.filter(c => c !== hatch && c !== ';egg hold');
         this.commandQueue.unshift(hatch);
 
-        this.log('[EGG] 🥚 Trứng sẵn sàng! Tự động xếp lệnh hatch → hold');
+        this.log('[EGG] 🥚 Trứng sẵn sàng! Tự động xếp lệnh hatch');
         if (!this.loopRunning) this.startBot();
+    }
+
+    async checkEggHatchResult() {
+        const text = await this.getLastMessageText();
+        if (!text) return;
+        const match = text.match(/You have (\d+) eggs? left/i);
+        if (!match) return;
+        const eggsLeft = parseInt(match[1], 10);
+        if (eggsLeft > 0) {
+            const hold = ';egg hold';
+            if (!this.commandQueue.includes(hold) && this.state.pendingCommand !== hold) {
+                this.commandQueue.unshift(hold);
+                this.log(`[EGG] 🥚 Còn ${eggsLeft} trứng, tự động xếp lệnh hold`);
+            }
+        } else {
+            this.log('[EGG] ✅ Đã hết trứng!');
+        }
     }
 
     // ── Input ───────────────────────────────────────────────────────────
@@ -816,6 +830,9 @@ class BotInstance {
         this.log(`[CMD] Đang gửi lệnh: ${cmd}`);
         await this.clearAndType(cmd);
         await delay(rand(3000, 6000));
+        if (cmd === ';egg hatch') {
+            await this.checkEggHatchResult();
+        }
         this.state.pendingCommand = null;
     }
 
