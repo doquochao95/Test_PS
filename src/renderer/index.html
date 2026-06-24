@@ -379,10 +379,22 @@ body {
         </div>
       </div>
       <div class="settings-group">
-        <button id="btn-lock-screen" onclick="toggleLockScreen()" style="width:100%;padding:8px;border-radius:4px;font-size:13px;cursor:pointer;font-weight:600;color:#fff;border:none" title="Tự động tắt Spawn/Fish khi khóa màn hình, resume khi mở khóa"></button>
-      </div>
-      <div class="settings-group">
-        <button id="btn-auto-break" onclick="toggleAutoBreak()" style="width:100%;padding:8px;border-radius:4px;font-size:13px;cursor:pointer;font-weight:600;color:#fff;border:none" title="Bật/tắt tự động nghỉ giải lao"></button>
+        <div class="settings-grid">
+          <div class="settings-field">
+            <label class="toggle-label" for="set-lock-screen">
+              <span>Pause on Lock</span>
+              <input id="set-lock-screen" type="checkbox">
+            </label>
+            <span class="field-desc">Tự động tắt Spawn/Fish khi khóa màn hình</span>
+          </div>
+          <div class="settings-field">
+            <label class="toggle-label" for="set-auto-break">
+              <span>Auto Break</span>
+              <input id="set-auto-break" type="checkbox">
+            </label>
+            <span class="field-desc">Tự động nghỉ giải lao sau thời gian chạy</span>
+          </div>
+        </div>
       </div>
     </div>
     <div id="stab-advanced-content" style="flex:1;overflow-y:auto;padding-right:4px;display:none">

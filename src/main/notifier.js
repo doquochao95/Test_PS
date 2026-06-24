@@ -314,7 +314,7 @@ async function pollLoop() {
             }
         }
     } catch (e) { console.error('[TELEGRAM] Polling error:', e.message); }
-    captchaPollTimeout = setTimeout(pollLoop, 2000);
+    finally { captchaPollTimeout = setTimeout(pollLoop, 2000); }
 }
 
 function startCaptchaPolling(captchaHandler, messageHandler) {

@@ -48,6 +48,14 @@ async function init() {
                 btn.title = val ? 'Khôi phục' : 'Phóng to';
             }
         });
+
+        document.getElementById('set-lock-screen')?.addEventListener('change', async (e) => {
+            lockScreenEnabled = await window.api.setLockScreen(e.target.checked);
+            e.target.checked = lockScreenEnabled;
+        });
+        document.getElementById('set-auto-break')?.addEventListener('change', (e) => {
+            autoBreak = e.target.checked;
+        });
     } catch (err) {
         console.error('[RENDERER] init ERROR:', err);
     }
@@ -627,33 +635,6 @@ let autoBreak = true;
 let discordNotify = true;
 let telegramNotify = true;
 
-
-async function toggleLockScreen() {
-    lockScreenEnabled = await window.api.setLockScreen(!lockScreenEnabled);
-    updateLockScreenBtn();
-}
-
-function updateLockScreenBtn() {
-    const btn = document.getElementById('btn-lock-screen');
-    if (!btn) return;
-    btn.textContent = lockScreenEnabled ? '🔒 Pause on lock: ON' : '🔓 Pause on lock: OFF';
-    btn.style.background = lockScreenEnabled ? '#1a5a2e' : '#5a1a1a';
-    btn.style.borderColor = lockScreenEnabled ? '#2a7a3e' : '#7a2a2a';
-}
-
-function toggleAutoBreak() {
-    autoBreak = !autoBreak;
-    updateAutoBreakBtn();
-}
-
-function updateAutoBreakBtn() {
-    const btn = document.getElementById('btn-auto-break');
-    if (!btn) return;
-    btn.textContent = autoBreak ? '⏸ Auto Break: ON' : '▶ Auto Break: OFF';
-    btn.style.background = autoBreak ? '#1a5a2e' : '#5a1a1a';
-    btn.style.borderColor = autoBreak ? '#2a7a3e' : '#7a2a2a';
-}
-
 async function allStart() {
     profiles.forEach((_, i) => startProfile(i));
 }
@@ -837,8 +818,10 @@ async function showSettingsModal() {
     autoBreak = s.autoBreak !== undefined ? !!s.autoBreak : true;
     discordNotify = !!s.discordNotify;
     telegramNotify = !!s.telegramNotify;
-    updateLockScreenBtn();
-    updateAutoBreakBtn();
+    const cbLock = document.getElementById('set-lock-screen');
+    if (cbLock) cbLock.checked = lockScreenEnabled;
+    const cbBreak = document.getElementById('set-auto-break');
+    if (cbBreak) cbBreak.checked = autoBreak;
     updateNotifyBtns();
     const sel = document.getElementById('test-captcha-profile');
     if (sel) {
