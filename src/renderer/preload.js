@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('api', {
     unregisterWebview: (idx) => ipcRenderer.invoke('unregister-webview', idx),
     botToggleSpawn: (idx, val) => ipcRenderer.invoke('bot-toggle-spawn', idx, val),
     botToggleFish: (idx, val) => ipcRenderer.invoke('bot-toggle-fish', idx, val),
+    botToggleBattle: (idx, val) => ipcRenderer.invoke('bot-toggle-battle', idx, val),
+    setBattleConfig: (idx, type, target) => ipcRenderer.invoke('set-battle-config', idx, type, target),
     botCommand: (idx, cmd) => ipcRenderer.invoke('bot-command', idx, cmd),
     botToggleShopBuy: (idx, ballId, qty) => ipcRenderer.invoke('bot-toggle-shop-buy', idx, ballId, qty),
     botStop: (idx) => ipcRenderer.invoke('bot-stop', idx),

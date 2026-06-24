@@ -10,11 +10,12 @@ class BotInstance {
         this.wc = wc;
         this.profile = profile;
         this.state = {
-            autoSpawn: false, autoFish: false, isRunning: false,
-            lastSpawn: 0, lastFish: 0, banServedAt: 0,
+            autoSpawn: false, autoFish: false, autoBattle: false, isRunning: false,
+            lastSpawn: 0, lastFish: 0, lastBattle: 0, banServedAt: 0,
             cooldownMultiplier: 1, sessionStart: Date.now(),
             breakCancelled: false, inBreak: false, breakUntil: 0, browserClosed: false, currentAction: '',
             sidebarReady: false, sidebarCollapsed: false,
+            battleInProgress: false,
         };
         this.stats = new Stats(profile.name);
         this.loopRunning = false;
@@ -435,6 +436,322 @@ class BotInstance {
         }
     }
 
+    // ── Battle ──────────────────────────────────────────────────────────
+
+    async isBattleActive() {
+        return this.exec(`(() => {
+            const msgs = document.querySelectorAll('[role="article"]');
+            const msg = msgs[msgs.length - 1];
+            if (!msg) return false;
+            const txt = (msg.textContent || '').toLowerCase();
+            if (txt.includes('captcha')) return 'captcha';
+            const embed = msg.querySelector('article[class*="embedFull"]');
+            if (!embed) {
+                if (txt.includes('won the battle') || txt.includes('lost the battle')) return 'ended';
+                return false;
+            }
+            const author = embed.querySelector('[class*="embedAuthorName"]');
+            const title = embed.querySelector('[class*="embedTitle"]');
+            const footer = embed.querySelector('[class*="embedFooterText"]');
+            const text = (embed.textContent || '').toLowerCase();
+            if (author && author.textContent.toLowerCase().includes('battle')) return true;
+            if (text.includes('wild') && text.includes('battle')) return true;
+            if (title && title.textContent.includes('\u2694\uFE0F')) {
+                if (text.includes('won the battle') || text.includes('lost the battle')) return 'ended';
+                return true;
+            }
+            if (footer && (footer.textContent.includes('Moves taken') || footer.textContent.includes('Enemy ID'))) return true;
+            if (text.includes('click your move selection')) return true;
+            return false;
+        })()`);
+    }
+
+    async getBattleButtons() {
+        return this.exec(`(() => {
+            const msgs = document.querySelectorAll('[role="article"]');
+            const msg = msgs[msgs.length - 1];
+            if (!msg) return null;
+            const buttons = msg.querySelectorAll('button:not([disabled])');
+            return Array.from(buttons).map(b => ({
+                text: b.textContent.trim(),
+                html: b.outerHTML,
+                isPokemon: !!b.querySelector('[class*="statusDot"]')
+            }));
+        })()`);
+    }
+
+    async getBattleHP() {
+        return this.exec(`(() => {
+            const msgs = document.querySelectorAll('[role="article"]');
+            const msg = msgs[msgs.length - 1];
+            if (!msg) return null;
+            const embed = msg.querySelector('article[class*="embedFull"]');
+            if (!embed) return null;
+            const fields = embed.querySelectorAll('.embedField__623de');
+            if (!fields || fields.length === 0) return null;
+            return Array.from(fields).map(f => {
+                const name = (f.querySelector('.embedFieldName__623de')?.textContent || '').trim();
+                const value = f.querySelector('.embedFieldValue__623de');
+                if (!value) return { team: name, pokemon: [] };
+                const lines = value.textContent.split('\\n').filter(l => l.trim());
+                const pokemon = lines.map(l => {
+                    const m = l.match(/^(?:.+?\\s+)?(.+?)\\s+HP\\s+(\\d+)\\/(\\d+)/i);
+                    if (!m) return null;
+                    return {
+                        name: m[1].trim(),
+                        hp: parseInt(m[2], 10),
+                        maxHp: parseInt(m[3], 10),
+                        fainted: l.includes(':fnt:') || parseInt(m[2], 10) === 0
+                    };
+                }).filter(Boolean);
+                return { team: name, pokemon };
+            });
+        })()`);
+    }
+
+    formatBattleHP(data) {
+        if (!data || data.length === 0) return '';
+        return data.map(t => {
+            const pokes = t.pokemon.map(p => {
+                const hpBar = p.fainted ? '\u2620' : this._hpBar(p.hp, p.maxHp);
+                return p.name + ' ' + hpBar + ' ' + p.hp + '/' + p.maxHp;
+            }).join(' | ');
+            return t.team + ': ' + pokes;
+        }).join('\n');
+    }
+
+    _hpBar(hp, max) {
+        const pct = max > 0 ? hp / max : 0;
+        if (pct > 0.5) return '\uD83D\uDFE2';
+        if (pct > 0.25) return '\uD83D\uDFE0';
+        return '\uD83D\uDD34';
+    }
+
+    async clickBattleButton(matcher) {
+        // Check captcha trước khi click
+        const captchaText = await this.getLastMessageText();
+        if (captchaText && captchaText.toLowerCase().includes('captcha')) {
+            await this.handleCaptcha();
+            return false;
+        }
+        return this.exec(`(() => {
+            const msgs = document.querySelectorAll('[role="article"]');
+            const msg = msgs[msgs.length - 1];
+            if (!msg) return false;
+            const buttons = msg.querySelectorAll('button:not([disabled])');
+            for (const btn of buttons) {
+                const txt = btn.textContent.trim().toLowerCase();
+                if (txt.includes(${JSON.stringify(matcher.toLowerCase())})) {
+                    btn.click();
+                    return txt;
+                }
+            }
+            return false;
+        })()`);
+    }
+
+    async waitBattleEnd() {
+        for (let i = 0; i < 120; i++) {
+            await delay(rand(800, 1200));
+            const text = await this.getLastMessageText();
+            if (!text) continue;
+            const lower = text.toLowerCase();
+            if (lower.includes('won the battle') || lower.includes('you won') || lower.includes('victory')) {
+                return 'won';
+            }
+            if (lower.includes('lost the battle') || lower.includes('you lost') || lower.includes('you were defeated')) {
+                return 'lost';
+            }
+            if (lower.includes('captcha')) { await this.handleCaptcha(); return 'captcha'; }
+        }
+        return 'timeout';
+    }
+
+    async execBattle() {
+        this.log('[B] ⚔️ Đang battle...');
+        this.stats.recordBattle();
+
+        this.state.battleInProgress = true;
+        this._lastHpLog = '';
+
+        for (let cycle = 0; cycle < 60; cycle++) {
+            await delay(rand(800, 1200));
+
+            const battleStatus = await this.isBattleActive();
+            if (battleStatus === 'captcha') { this.state.battleInProgress = false; return; }
+            if (battleStatus === 'ended') {
+                this.log(`[B] ✅ Battle kết thúc!`);
+                this.state.battleInProgress = false;
+                return;
+            }
+
+            const text = await this.getLastMessageText();
+            if (!text) continue;
+            const lower = text.toLowerCase();
+
+            if (lower.includes('captcha')) { await this.handleCaptcha(); this.state.battleInProgress = false; return; }
+
+            if (lower.includes('no npc found') || lower.includes('no user found')) {
+                this.log(`[B] ⚠️ ${text}`);
+                this.state.battleInProgress = false;
+                return;
+            }
+
+            if (lower.includes('won the battle') || lower.includes('you won') || lower.includes('victory')) {
+                this.log(`[B] ✅ Chiến thắng!`);
+                this.stats.recordBattleResult(true);
+                this.state.battleInProgress = false;
+                return;
+            }
+
+            if (lower.includes('lost the battle') || lower.includes('you lost') || lower.includes('you were defeated')) {
+                this.log(`[B] ❌ Thua cuộc!`);
+                this.stats.recordBattleResult(false);
+                this.state.battleInProgress = false;
+                return;
+            }
+
+            const buttons = await this.getBattleButtons();
+            if (!buttons || buttons.length === 0) continue;
+
+            const btnTexts = buttons.map(b => b.text.toLowerCase());
+
+            const hasFight = btnTexts.some(t => t === 'fight');
+            const hasNumberedMoves = btnTexts.some(t => /^[1-4]$/.test(t));
+            const hasBack = btnTexts.some(t => t === 'back');
+            const hasRun = btnTexts.some(t => t === 'run');
+            const hasForfeit = btnTexts.some(t => t === 'forfeit');
+
+            const namedMoveButtons = buttons.filter(b => {
+                const t = b.text.toLowerCase();
+                return !['fight', 'pokemon', 'run', 'back', 'forfeit', 'catch'].includes(t) && !b.isPokemon;
+            });
+
+            const hasFaintedText = lower.includes('fainted') || lower.includes('cannot battle');
+            const hasFaintedPokemon = hasFaintedText && await this.exec(`(() => {
+                const msgs = document.querySelectorAll('[role="article"]');
+                const msg = msgs[msgs.length - 1];
+                if (!msg) return false;
+                return Array.from(msg.querySelectorAll('button[disabled]'))
+                    .some(b => b.querySelector('[class*="statusDot"]'));
+            })()`);
+            const needsSwitch = hasFaintedPokemon;
+
+            // Log HP status when data changes
+            let hpData = null;
+            if (!hasFight && !hasRun) {
+                hpData = await this.getBattleHP();
+                if (hpData) {
+                    const hpStr = this.formatBattleHP(hpData);
+                    if (hpStr !== this._lastHpLog) {
+                        this._lastHpLog = hpStr;
+                        this.log(`[B] 📊 HP:\n${hpStr}`);
+                    }
+                }
+            }
+
+            if (hasFight) {
+                await delay(rand(500, 1000));
+                const clicked = await this.clickBattleButton('Fight');
+                if (clicked) this.log(`[B] 👊 Chọn Fight`);
+                continue;
+            }
+
+            if (hasNumberedMoves) {
+                const strategy = CONFIG.BATTLE_MOVE_SELECTION;
+                const moveBtns = buttons.filter(b => /^[1-4]$/.test(b.text.trim()));
+                let moveIdx;
+                if (strategy === 'first') moveIdx = 0;
+                else if (strategy === 'last') moveIdx = moveBtns.length - 1;
+                else moveIdx = rand(0, moveBtns.length - 1);
+
+                if (moveBtns[moveIdx]) {
+                    await delay(rand(500, 1000));
+                    const clicked = await this.clickBattleButton(moveBtns[moveIdx].text.trim());
+                    if (clicked) this.log(`[B] ⚡ Dùng move ${moveBtns[moveIdx].text.trim()}`);
+                    await delay(rand(2000, 4000));
+                }
+                continue;
+            }
+
+            if (needsSwitch) {
+                const switchable = buttons.filter(b => b.isPokemon);
+                if (switchable.length > 0) {
+                    await delay(rand(500, 1000));
+                    const clicked = await this.clickBattleButton(switchable[0].text.trim());
+                    if (clicked) this.log(`[B] 🔄 Đã switch Pokémon`);
+                }
+                continue;
+            }
+
+            if (hasBack) {
+                await delay(rand(300, 800));
+                await this.clickBattleButton('Back');
+                continue;
+            }
+
+            if (namedMoveButtons.length > 0) {
+                let moveIdx;
+                const needsHeal = CONFIG.BATTLE_AUTO_HEAL && hpData && hpData[0] && hpData[0].pokemon.some(p => p.hp / p.maxHp < 0.5);
+                if (needsHeal) {
+                    const healIdx = namedMoveButtons.findIndex(b => b.text.toLowerCase() === 'recover');
+                    if (healIdx !== -1) {
+                        moveIdx = healIdx;
+                        this.log(`[B] 💚 HP thấp, chọn Recover`);
+                    }
+                }
+                if (moveIdx === undefined) {
+                    const strategy = CONFIG.BATTLE_MOVE_SELECTION;
+                    if (strategy === 'first') moveIdx = 0;
+                    else if (strategy === 'last') moveIdx = namedMoveButtons.length - 1;
+                    else moveIdx = rand(0, namedMoveButtons.length - 1);
+                }
+
+                await delay(rand(500, 1000));
+                const clicked = await this.clickBattleButton(namedMoveButtons[moveIdx].text.trim());
+                if (clicked) this.log(`[B] ⚡ Dùng move ${namedMoveButtons[moveIdx].text.trim()}`);
+                await delay(rand(2000, 4000));
+                continue;
+            }
+
+            if (hasRun || hasForfeit) {
+                continue;
+            }
+        }
+
+        const result = await this.waitBattleEnd();
+        if (result === 'won') {
+            this.log(`[B] ✅ Chiến thắng!`);
+            this.stats.recordBattleResult(true);
+        } else if (result === 'lost') {
+            this.log(`[B] ❌ Thua cuộc!`);
+            this.stats.recordBattleResult(false);
+        } else if (result === 'timeout') {
+            this.log('[B] ⚠️ Battle timeout');
+        }
+        this.state.battleInProgress = false;
+    }
+
+    getBattleFullCommand() {
+        const target = (this.profile.battleTarget || '').trim();
+        if (!target) return '';
+        return `;battle ${this.profile.battleType || 'user'} ${target}`;
+    }
+
+    async checkBattleReady() {
+        if (this.state.battleInProgress) return;
+        if (!this.state.autoBattle) return;
+        const now = Date.now();
+        if (now - this.state.lastBattle < this.getDynamicCooldown(CONFIG.COOLDOWN.battle)) return;
+        const cmd = this.getBattleFullCommand();
+        if (!cmd) { this.log('[B] ⚠️ Chưa cấu hình battle target (Settings > Battle)'); return; }
+        if (this.commandQueue.includes(cmd) || this.state.pendingCommand === cmd) return;
+        this.commandQueue = this.commandQueue.filter(c => c !== cmd);
+        this.commandQueue.unshift(cmd);
+        this.log(`[B] ⚔️ Xếp lệnh: ${cmd}`);
+        if (!this.loopRunning) this.startBot();
+    }
+
     // ── Input ───────────────────────────────────────────────────────────
 
     async clearTextbox() {
@@ -537,9 +854,10 @@ class BotInstance {
 
     async handleCaptcha() {
         if (this.savedState) return;
-        this.savedState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish };
+        this.savedState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish, autoBattle: this.state.autoBattle };
         this.state.autoSpawn = false;
         this.state.autoFish = false;
+        this.state.autoBattle = false;
         this.captchaStartedAt = Date.now();
         this.log('🚨 CAPTCHA DETECTED! All auto modes OFF.');
         this.log('⏳ Đợi captcha được giải, sẽ tự động resume...');
@@ -628,8 +946,9 @@ class BotInstance {
         if (saved && hasThank) {
             this.state.autoSpawn = this.savedState.autoSpawn;
             this.state.autoFish = this.savedState.autoFish;
+            this.state.autoBattle = this.savedState.autoBattle;
             this.log('✅ CAPTCHA SOLVED! Restored previous state.');
-            this.log(`[STATUS] Auto Spawn: ${this.state.autoSpawn} | Auto Fish: ${this.state.autoFish}`);
+            this.log(`[STATUS] Auto Spawn: ${this.state.autoSpawn} | Auto Fish: ${this.state.autoFish} | Auto Battle: ${this.state.autoBattle}`);
             if (CONFIG.WEBHOOK_URL) await sendWebhook('✅ Captcha solved, bot resumed!', this.profile.discordUserId);
             await sendTelegram('✅ Captcha solved! Bot tiếp tục tự động.', this.profile.name);
             closeCaptchaAlert(this.profile.name);
@@ -644,6 +963,7 @@ class BotInstance {
             await delay(CONFIG.CAPTCHA_BAN_WAIT_MS);
             this.state.autoSpawn = this.savedState.autoSpawn;
             this.state.autoFish = this.savedState.autoFish;
+            this.state.autoBattle = this.savedState.autoBattle;
             this.log('✅ Đã hết ban, restored previous state.');
             this.state.banServedAt = Date.now();
             this.savedState = null;
@@ -664,6 +984,7 @@ class BotInstance {
                 this.log('[CAPTCHA] ⏰ Hết thời gian chờ captcha, tự động resume...');
                 this.state.autoSpawn = this.savedState.autoSpawn;
                 this.state.autoFish = this.savedState.autoFish;
+                this.state.autoBattle = this.savedState.autoBattle;
                 closeCaptchaAlert(this.profile.name);
                 this.savedState = null;
             }
@@ -734,6 +1055,7 @@ class BotInstance {
         }
         if (!found) this.log('[S] ⚠️ Bot không phản hồi kịp thời.');
         await this.checkEggReady();
+        await this.checkBattleReady();
     }
 
     async execFish() {
@@ -819,6 +1141,7 @@ class BotInstance {
         }
         if (!found) this.log('[F] ⚠️ Bot không phản hồi kịp thời.');
         await this.checkEggReady();
+        await this.checkBattleReady();
     }
 
     // ── Main loop ───────────────────────────────────────────────────────
@@ -828,10 +1151,30 @@ class BotInstance {
         const cmd = this.commandQueue.shift();
         this.state.pendingCommand = cmd;
         this.log(`[CMD] Đang gửi lệnh: ${cmd}`);
-        await this.clearAndType(cmd);
-        await delay(rand(3000, 6000));
-        if (cmd === ';egg hatch') {
-            await this.checkEggHatchResult();
+
+        if (cmd.startsWith(';battle ')) {
+            this.state.lastBattle = Date.now();
+            this.state.isRunning = true;
+            this.state.currentAction = 'battle';
+            try {
+                const captchaText = await this.getLastMessageText();
+                if (captchaText && captchaText.toLowerCase().includes('captcha')) {
+                    await this.handleCaptcha();
+                }
+                await this.clearAndType(cmd);
+                await delay(rand(2000, 4000));
+                await this.execBattle();
+            } finally {
+                this.state.isRunning = false;
+                this.state.currentAction = '';
+                this.state.lastBattle = Date.now();
+            }
+        } else {
+            await this.clearAndType(cmd);
+            await delay(rand(3000, 6000));
+            if (cmd === ';egg hatch') {
+                await this.checkEggHatchResult();
+            }
         }
         this.state.pendingCommand = null;
     }
@@ -872,8 +1215,15 @@ class BotInstance {
                     continue;
                 }
 
-                if (!this.state.autoSpawn && !this.state.autoFish) {
+                if (!this.state.autoSpawn && !this.state.autoFish && !this.state.autoBattle) {
                     await this.idleHandler();
+                    await this.safeDelay(rand(800, 1500));
+                    continue;
+                }
+                if (!this.state.autoSpawn && !this.state.autoFish && this.state.autoBattle) {
+                    if (!this.commandQueue.length && !this.state.isRunning) {
+                        await this.checkBattleReady();
+                    }
                     await this.safeDelay(rand(800, 1500));
                     continue;
                 }
@@ -1003,38 +1353,48 @@ class BotInstance {
         this.stopSidebarCheck();
         this.state.autoSpawn = false;
         this.state.autoFish = false;
+        this.state.autoBattle = false;
         this.state.breakCancelled = true;
+    }
+
+    toggleBattle(val) {
+        this.state.autoBattle = val ?? !this.state.autoBattle;
+        this.state.inBreak = false;
+        if (this.state.autoBattle && !this.loopRunning) this.startBot();
+        if (!this.state.autoBattle && !this.state.autoSpawn && !this.state.autoFish && this.loopRunning) this.stop();
     }
 
     toggleSpawn(val) {
         this.state.autoSpawn = val ?? !this.state.autoSpawn;
         this.state.inBreak = false;
         if (this.state.autoSpawn && !this.loopRunning) this.startBot();
-        if (!this.state.autoSpawn && !this.state.autoFish && this.loopRunning) this.stop();
+        if (!this.state.autoSpawn && !this.state.autoFish && !this.state.autoBattle && this.loopRunning) this.stop();
     }
 
     toggleFish(val) {
         this.state.autoFish = val ?? !this.state.autoFish;
         this.state.inBreak = false;
         if (this.state.autoFish && !this.loopRunning) this.startBot();
-        if (!this.state.autoSpawn && !this.state.autoFish && this.loopRunning) this.stop();
+        if (!this.state.autoSpawn && !this.state.autoFish && !this.state.autoBattle && this.loopRunning) this.stop();
     }
 
     handlePause() {
         if (!this.savedPauseState) {
-            this.savedPauseState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish };
+            this.savedPauseState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish, autoBattle: this.state.autoBattle };
         }
         this.state.autoSpawn = false;
         this.state.autoFish = false;
-        this.log(`⏸ Paused: Spawn OFF | Fish OFF`);
+        this.state.autoBattle = false;
+        this.log(`⏸ Paused: Spawn OFF | Fish OFF | Battle OFF`);
     }
 
     handleResume() {
         if (this.savedPauseState) {
             this.state.autoSpawn = this.savedPauseState.autoSpawn;
             this.state.autoFish = this.savedPauseState.autoFish;
-            this.log(`▶ Resumed: Spawn ${this.state.autoSpawn ? 'ON' : 'OFF'} | Fish ${this.state.autoFish ? 'ON' : 'OFF'}`);
-            if ((this.state.autoSpawn || this.state.autoFish) && !this.loopRunning) this.startBot();
+            this.state.autoBattle = this.savedPauseState.autoBattle;
+            this.log(`▶ Resumed: Spawn ${this.state.autoSpawn ? 'ON' : 'OFF'} | Fish ${this.state.autoFish ? 'ON' : 'OFF'} | Battle ${this.state.autoBattle ? 'ON' : 'OFF'}`);
+            if ((this.state.autoSpawn || this.state.autoFish || this.state.autoBattle) && !this.loopRunning) this.startBot();
         }
         this.savedPauseState = null;
     }
@@ -1044,6 +1404,7 @@ class BotInstance {
             name: this.profile.name,
             autoSpawn: this.state.autoSpawn,
             autoFish: this.state.autoFish,
+            autoBattle: this.state.autoBattle,
             running: this.loopRunning,
             inBreak: this.state.inBreak || false,
             currentAction: this.state.currentAction,
@@ -1054,6 +1415,8 @@ class BotInstance {
             spawns: this.stats.spawnCount,
             fish: this.stats.fishCount,
             caught: this.stats.catchCount,
+            battles: this.stats.battleCount,
+            battleWins: this.stats.battleWinCount,
             sidebarReady: this.state.sidebarReady || false,
             sidebarCollapsed: this.state.sidebarCollapsed || false,
         };

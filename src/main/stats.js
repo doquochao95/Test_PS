@@ -19,6 +19,9 @@ class Stats {
                 totalCatchAttempts: 0,
                 successCatch: 0,
                 failedCatch: 0,
+                totalBattles: 0,
+                wonBattles: 0,
+                lostBattles: 0,
                 byRarity: {},
                 legendaryCount: 0,
                 sessionCount: 0,
@@ -38,6 +41,8 @@ class Stats {
     get spawnCount() { return this.data.totalSpawn; }
     get fishCount() { return this.data.totalFish; }
     get catchCount() { return this.data.successCatch; }
+    get battleCount() { return this.data.totalBattles; }
+    get battleWinCount() { return this.data.wonBattles; }
 
     recordSpawn() {
         this.data.totalSpawn++;
@@ -45,6 +50,15 @@ class Stats {
 
     recordFish() {
         this.data.totalFish++;
+    }
+
+    recordBattle() {
+        this.data.totalBattles++;
+    }
+
+    recordBattleResult(won) {
+        if (won) this.data.wonBattles++;
+        else this.data.lostBattles++;
     }
 
     addCatch() {

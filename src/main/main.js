@@ -118,8 +118,16 @@ ipcMain.handle('delete-profile', (e, idx) => {
         }
         profiles.splice(idx, 1);
         saveProfiles();
+        rebuildGuidToIdx();
     }
     return profiles;
+});
+
+ipcMain.handle('set-battle-config', (e, idx, battleType, battleTarget) => {
+    if (profiles[idx]) {
+        profiles[idx].battleType = battleType;
+        profiles[idx].battleTarget = battleTarget;
+    }
 });
 
 ipcMain.handle('register-webview', (e, idx, wcId) => {
@@ -180,6 +188,11 @@ ipcMain.handle('bot-toggle-fish', (e, idx, val) => {
     if (entry) entry.bot.toggleFish(val);
 });
 
+ipcMain.handle('bot-toggle-battle', (e, idx, val) => {
+    const entry = botMap[idx];
+    if (entry) entry.bot.toggleBattle(val);
+});
+
 ipcMain.handle('bot-command', (e, idx, cmd) => {
     const entry = botMap[idx];
     if (entry && entry.bot) return entry.bot.enqueueCommand(cmd);
@@ -212,7 +225,7 @@ ipcMain.handle('bot-resume-all', () => {
 ipcMain.handle('bot-status', () => {
     return profiles.map((p, i) => {
         const entry = botMap[i];
-        const base = { hasView: !!entry, name: p.name };
+        const base = { hasView: !!entry, name: p.name, battleType: p.battleType || 'user', battleTarget: p.battleTarget || '' };
         if (entry) return { ...entry.bot.getStatus(), ...base };
         return { ...base, autoSpawn: false, autoFish: false, running: false, elapsed: 0, spawns: 0, fish: 0, caught: 0 };
     });
@@ -284,18 +297,20 @@ ipcMain.handle('devtools-view', (e, idx) => {
 // ── Settings ────────────────────────────────────────────────────────────
 
 const SETTING_KEYS = [
-    'webhookUrl', 'telegramBotToken', 'telegramChatId',
-        'discordNotify', 'telegramNotify',
-    'spawnCooldown', 'fishCooldown',
+    // String
+    'webhookUrl', 'telegramBotToken', 'telegramChatId', 'battleMoveSelection',
+    // Number
+    'spawnCooldown', 'fishCooldown', 'battleCooldown',
+    'humanTypeMean', 'humanTypeStd', 'humanTypeMin', 'humanTypeMax',
+    'humanMoveStepsMin', 'humanMoveStepsMax',
     'typoChance', 'skipCycleChance', 'naturalPauseChance',
     'naturalPauseMin', 'naturalPauseMax',
     'cooldownVarianceMin', 'cooldownVarianceMax',
-    'autoBreak',
     'sessionBreakMin', 'sessionBreakMax',
     'sessionBreakDurationMin', 'sessionBreakDurationMax',
-    'humanTypeMean', 'humanTypeStd', 'humanTypeMin', 'humanTypeMax',
-    'humanMoveStepsMin', 'humanMoveStepsMax',
     'captchaBanWaitMs', 'staleCaptchaSkipMs',
+    // Boolean
+    'lockScreenEnabled', 'discordNotify', 'telegramNotify', 'autoBreak', 'battleAutoHeal',
 ];
 
 let lockScreenEnabled = true;
@@ -311,34 +326,44 @@ function loadSettings() {
         }
     } catch (e) { console.error('[SETTINGS] Lỗi load:', e.message); }
     const defaults = {
-        // Discord / Telegram
+        // String
         webhookUrl: '', telegramBotToken: '', telegramChatId: '',
+        battleMoveSelection: 'first',
+        // Number
+        spawnCooldown: 10000,
+        fishCooldown: 25000,
+        battleCooldown: 30000,
+        humanTypeMean: 350,
+        humanTypeStd: 120,
+        humanTypeMin: 150,
+        humanTypeMax: 700,
+        humanMoveStepsMin: 10,
+        humanMoveStepsMax: 25,
+        typoChance: 0.04,
+        skipCycleChance: 0.12,
+        naturalPauseChance: 0.25,
+        naturalPauseMin: 2000,
+        naturalPauseMax: 10000,
+        cooldownVarianceMin: 0.5,
+        cooldownVarianceMax: 2.5,
+        sessionBreakMin: 600000,
+        sessionBreakMax: 1800000,
+        sessionBreakDurationMin: 120000,
+        sessionBreakDurationMax: 600000,
+        captchaBanWaitMs: 900000,
+        staleCaptchaSkipMs: 10000,
+        // Boolean
+        lockScreenEnabled: true,
         discordNotify: true, telegramNotify: true,
         autoBreak: true,
-        lockScreenEnabled: true,
-        spawnCooldown: 10000,   // Thời gian chờ spawn (ms)
-        fishCooldown: 25000,    // Thời gian chờ fish (ms)
-        typoChance: 0.04,       // Xác suất gõ sai
-        skipCycleChance: 0.12,  // Xác suất bỏ qua 1 chu kỳ
-        naturalPauseChance: 0.25, // Xác suất tạm dừng tự nhiên
-        naturalPauseMin: 2000,  // Pause min (ms)
-        naturalPauseMax: 10000, // Pause max (ms)
-        cooldownVarianceMin: 0.5,  // Hệ số biến động cooldown min
-        cooldownVarianceMax: 2.5,  // Hệ số biến động cooldown max
-        sessionBreakMin: 600000,    // Thời gian chạy min trước khi nghỉ (ms)
-        sessionBreakMax: 1800000,   // Thời gian chạy max trước khi nghỉ (ms)
-        sessionBreakDurationMin: 120000, // Thời gian nghỉ min (ms)
-        sessionBreakDurationMax: 600000, // Thời gian nghỉ max (ms)
-        humanTypeMean: 350,     // Tốc độ gõ trung bình (ms)
-        humanTypeStd: 120,      // Độ lệch chuẩn tốc độ gõ (ms)
-        humanTypeMin: 150,      // Tốc độ gõ tối thiểu (ms)
-        humanTypeMax: 700,      // Tốc độ gõ tối đa (ms)
-        humanMoveStepsMin: 10,  // Số bước di chuột min khi click
-        humanMoveStepsMax: 25,  // Số bước di chuột max khi click
-        captchaBanWaitMs: 900000,  // Thời gian chờ khi bị ban captcha (ms)
-        staleCaptchaSkipMs: 10000, // Bỏ qua captcha cũ sau khi hết ban (ms)
+        battleAutoHeal: true,
     };
     settingsOverrides = { ...defaults, ...settingsOverrides };
+    // Xoá keys không còn trong SETTING_KEYS (tránh ghi lại file cũ)
+    for (const k of Object.keys(settingsOverrides)) {
+        if (k === 'lockScreenEnabled') continue;
+        if (!SETTING_KEYS.includes(k)) delete settingsOverrides[k];
+    }
     lockScreenEnabled = settingsOverrides.lockScreenEnabled;
     settingsOverrides.autoBreak = settingsOverrides.autoBreak !== undefined ? settingsOverrides.autoBreak : true;
 }
@@ -346,7 +371,11 @@ loadSettings();
 
 function saveSettingsFile() {
     try {
-        fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settingsOverrides, null, 4), 'utf8');
+        const toWrite = {};
+        for (const k of SETTING_KEYS) {
+            if (settingsOverrides[k] !== undefined) toWrite[k] = settingsOverrides[k];
+        }
+        fs.writeFileSync(SETTINGS_FILE, JSON.stringify(toWrite, null, 4), 'utf8');
         console.log('[SETTINGS] Đã lưu tại:', SETTINGS_FILE);
     } catch (e) { console.error('[SETTINGS] Lỗi save:', e.message); }
 }
@@ -357,6 +386,9 @@ function applySettings() {
         if (settingsOverrides[k] === undefined) continue;
         if (k === 'spawnCooldown') CONFIG.COOLDOWN.spawn = settingsOverrides[k];
         else if (k === 'fishCooldown') CONFIG.COOLDOWN.fish = settingsOverrides[k];
+        else if (k === 'battleCooldown') CONFIG.COOLDOWN.battle = settingsOverrides[k];
+        else if (k === 'battleMoveSelection') CONFIG.BATTLE_MOVE_SELECTION = settingsOverrides[k];
+        else if (k === 'battleAutoHeal') CONFIG.BATTLE_AUTO_HEAL = settingsOverrides[k];
         else CONFIG[k.replace(/[A-Z]/g, c => '_' + c).toUpperCase()] = settingsOverrides[k];
     }
 }
@@ -373,7 +405,7 @@ ipcMain.handle('get-settings', () => {
     return s;
 });
 
-const BOOL_KEYS = new Set(['discordNotify', 'telegramNotify', 'lockScreenEnabled', 'autoBreak']);
+const BOOL_KEYS = new Set(['discordNotify', 'telegramNotify', 'lockScreenEnabled', 'autoBreak', 'battleAutoHeal']);
 
 ipcMain.handle('save-settings', (e, s) => {
     for (const k of SETTING_KEYS) {

@@ -1,9 +1,13 @@
 const CONFIG = {
     SPAWN_COMMAND: ';pokemon',
     FISH_COMMAND: ';fish',
+    BATTLE_COMMAND: ';battle ',
+    BATTLE_MOVE_SELECTION: 'first',
+    BATTLE_AUTO_HEAL: true,
     COOLDOWN: {
-        spawn: 10000, // Thời gian chờ giữa các lần spawn (ms)
-        fish: 25000,  // Thời gian chờ giữa các lần câu (ms)
+        spawn: 10000,
+        fish: 25000,
+        battle: 30000,
     },
     CAPTCHA_BAN_WAIT_MS: 900000,  // Thời gian chờ khi bị ban captcha trước khi resume (ms)
     STALE_CAPTCHA_SKIP_MS: 10000, // Bỏ qua captcha cũ trong khoảng thời gian này sau khi hết ban (ms)

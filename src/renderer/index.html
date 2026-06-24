@@ -163,6 +163,56 @@ body {
 }
 .settings-field input:focus { border-color: #e94560; }
 .settings-field input { margin-bottom: 0; }
+.field-desc {
+  font-size: 10px;
+  color: #666;
+  display: block;
+  margin-top: 2px;
+}
+
+/* ── Toggle Switch ── */
+.toggle-label {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 11px !important;
+  color: #ccc !important;
+  padding: 4px 0;
+}
+.toggle-label input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 36px;
+  height: 20px;
+  background: #2a2a4a;
+  border: 1px solid #1a1a4e !important;
+  border-radius: 10px;
+  position: relative;
+  cursor: pointer;
+  flex: none !important;
+  padding: 0 !important;
+  transition: background 0.2s;
+}
+.toggle-label input[type="checkbox"]::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  background: #888;
+  border-radius: 50%;
+  transition: 0.2s;
+}
+.toggle-label input[type="checkbox"]:checked {
+  background: #1a5a2e;
+  border-color: #2a7a3e !important;
+}
+.toggle-label input[type="checkbox"]:checked::after {
+  left: 18px;
+  background: #4ecca3;
+}
 
 /* ── Modal ── */
 .modal-overlay {
@@ -225,6 +275,7 @@ body {
         <button onclick="allRestart()" title="Khởi động lại tất cả">🔄 Restart</button>
         <button id="btn-all-spawn" onclick="allToggleSpawn()" title="Bật/tắt Spawn tất cả">🌿 Spawn</button>
         <button id="btn-all-fish" onclick="allToggleFish()" title="Bật/tắt Fish tất cả">🎣 Fish</button>
+        <button id="btn-all-battle" onclick="allToggleBattle()" title="Bật/tắt Battle tất cả">⚔️ Battle</button>
         <button id="btn-all-pause" onclick="allTogglePause()" title="Tạm dừng/Tiếp tục tất cả" style="background:#b8860b;border-color:#daa520">⏸ Pause</button>
         <button id="btn-all-break" onclick="allToggleBreak()" title="Break / Wake tất cả">☕ Break</button>
         <button id="btn-all-sidebar" onclick="allToggleSidebar()" title="Thu gọn/mở sidebar tất cả">⋮ Sidebar</button>
@@ -300,6 +351,31 @@ body {
             <label for="set-fishCooldown" title="Thời gian chờ giữa các lần câu">Fish (ms)</label>
             <input id="set-fishCooldown" type="number" placeholder="25000">
           </div>
+          <div>
+            <label for="set-battleCooldown" title="Thời gian chờ giữa các trận battle">Battle (ms)</label>
+            <input id="set-battleCooldown" type="number" placeholder="30000">
+          </div>
+        </div>
+      </div>
+      <div class="settings-group">
+        <div class="settings-group-title">Battle</div>
+        <div class="settings-grid">
+          <div class="settings-field">
+            <label for="set-battleMoveSelection" title="Chiến thuật chọn move khi battle">Move Selection</label>
+            <select id="set-battleMoveSelection" style="width:100%;padding:6px 8px;background:#0a0a1a;border:1px solid #1a1a4e;border-radius:3px;color:#eee;font-size:12px;outline:none">
+              <option value="random">Random</option>
+              <option value="first">First</option>
+              <option value="last">Last</option>
+            </select>
+          </div>
+          <div class="settings-field">
+            <label class="toggle-label" for="set-battleAutoHeal">
+              <span>Auto Heal</span>
+              <input id="set-battleAutoHeal" type="checkbox">
+            </label>
+            <span class="field-desc">Recover khi HP &lt; 50%</span>
+          </div>
+
         </div>
       </div>
       <div class="settings-group">

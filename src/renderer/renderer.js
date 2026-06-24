@@ -130,6 +130,14 @@ function buildProfileCards() {
                         <button id="shop4-${i}" onclick="sendShopBuy(${i},4)" title=";shop buy 4 sl" disabled style="flex:1;padding:2px 2px;display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/master.png" style="width:12px;height:12px"></button>
                     </div>
                 </div>
+                <div class="p-btns-row">
+                    <button id="battle-${i}" onclick="toggleBattle(${i})" title="Bật/tắt auto Battle" disabled>⚔️ Battle</button>
+                    <select id="battleType-${i}" onchange="setBattleConfig(${i})" style="flex:1;min-width:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;outline:none;padding:1px 2px">
+                        <option value="user">User</option>
+                        <option value="npc">NPC</option>
+                    </select>
+                    <input id="battleTarget-${i}" type="text" placeholder="Target" oninput="setBattleConfig(${i})" style="flex:2;min-width:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;outline:none;padding:1px 3px">
+                </div>
             </div>
         `;
         row.appendChild(card);
@@ -191,6 +199,18 @@ async function toggleSpawn(idx) {
 async function toggleFish(idx) {
     await window.api.botToggleFish(idx);
     pollStatus();
+}
+
+async function toggleBattle(idx) {
+    await window.api.botToggleBattle(idx);
+    pollStatus();
+}
+
+async function setBattleConfig(idx) {
+    const typeEl = document.getElementById(`battleType-${idx}`);
+    const targetEl = document.getElementById(`battleTarget-${idx}`);
+    if (!typeEl || !targetEl) return;
+    await window.api.setBattleConfig(idx, typeEl.value, targetEl.value.trim());
 }
 
 async function toggleBreak(idx) {
@@ -292,12 +312,13 @@ async function allToggleSidebar() {
 async function pollStatus() {
     const statuses = await window.api.botStatus();
     if (!statuses) return;
-    let totalSpawn = 0, totalFish = 0, totalCaught = 0, running = 0, totalOn = 0;
+    let totalSpawn = 0, totalFish = 0, totalCaught = 0, totalBattles = 0, running = 0, totalOn = 0;
     for (let i = 0; i < statuses.length; i++) {
         const s = statuses[i];
         const startstopBtn = document.getElementById(`startstop-${i}`);
         const spawnBtn = document.getElementById(`spawn-${i}`);
         const fishBtn = document.getElementById(`fish-${i}`);
+        const battleBtn = document.getElementById(`battle-${i}`);
         const breakBtn = document.getElementById(`break-${i}`);
         const restartBtn = document.getElementById(`restart-${i}`);
         const questBtn = document.getElementById(`quest-${i}`);
@@ -334,6 +355,7 @@ async function pollStatus() {
             if (startstopBtn) { startstopBtn.textContent = '▶ Start'; startstopBtn.disabled = false; startstopBtn.title = 'Mở cửa sổ Discord'; }
             if (spawnBtn) { spawnBtn.disabled = true; spawnBtn.style.background = '#0f3460'; spawnBtn.style.borderColor = '#1a1a4e'; }
             if (fishBtn) { fishBtn.disabled = true; fishBtn.style.background = '#0f3460'; fishBtn.style.borderColor = '#1a1a4e'; }
+            if (battleBtn) { battleBtn.disabled = true; battleBtn.style.background = '#0f3460'; battleBtn.style.borderColor = '#1a1a4e'; }
             if (breakBtn) breakBtn.disabled = true;
             if (restartBtn) restartBtn.disabled = true;
             if (questBtn) questBtn.disabled = true;
@@ -369,6 +391,10 @@ async function pollStatus() {
         if (startstopBtn) { startstopBtn.textContent = '⏹ Stop'; startstopBtn.disabled = false; startstopBtn.title = 'Dừng bot'; }
         if (spawnBtn) spawnBtn.disabled = false;
         if (fishBtn) fishBtn.disabled = false;
+        if (battleBtn) {
+            const hasBattleTarget = !!(s.battleType && s.battleTarget && s.battleTarget.trim());
+            battleBtn.disabled = !hasBattleTarget;
+        }
         if (breakBtn) {
             breakBtn.disabled = false;
             if (s.inBreak) {
@@ -439,6 +465,7 @@ async function pollStatus() {
 
         if (s.currentAction === 'spawn') { if (pstatusEl) pstatusEl.textContent = '🌿 Spawning'; }
         else if (s.currentAction === 'fish') { if (pstatusEl) pstatusEl.textContent = '🎣 Fishing'; }
+        else if (s.currentAction === 'battle') { if (pstatusEl) pstatusEl.textContent = '⚔️ Battling'; }
         else { if (pstatusEl) pstatusEl.textContent = s.inBreak ? '☕ Break' : '💤 Idle'; }
 
         if (spawnBtn) {
@@ -449,12 +476,21 @@ async function pollStatus() {
             fishBtn.style.background = s.autoFish ? '#1a5a2e' : '#0f3460';
             fishBtn.style.borderColor = s.autoFish ? '#2a7a3e' : '#1a1a4e';
         }
+        if (battleBtn) {
+            battleBtn.style.background = s.autoBattle ? '#1a5a2e' : '#0f3460';
+            battleBtn.style.borderColor = s.autoBattle ? '#2a7a3e' : '#1a1a4e';
+        }
+        const battleTypeEl = document.getElementById(`battleType-${i}`);
+        const battleTargetEl = document.getElementById(`battleTarget-${i}`);
+        if (battleTypeEl && s.battleType && battleTypeEl.value !== s.battleType) battleTypeEl.value = s.battleType;
+        if (battleTargetEl && s.battleTarget !== undefined && battleTargetEl.value !== s.battleTarget) battleTargetEl.value = s.battleTarget;
 
         totalSpawn += s.spawns;
         totalFish += s.fish;
         totalCaught += s.caught;
+        totalBattles += s.battles || 0;
         if (s.running) running++;
-        if (s.autoSpawn || s.autoFish) totalOn++;
+        if (s.autoSpawn || s.autoFish || s.autoBattle) totalOn++;
     }
 
     const allStarted = statuses.length > 0 && statuses.every(s => s.hasView);
@@ -478,6 +514,14 @@ async function pollStatus() {
     if (fishBtn) {
         fishBtn.style.background = allFishOn ? '#1a5a2e' : (anyFishOn ? '#b8860b' : '#0f3460');
         fishBtn.style.borderColor = allFishOn ? '#2a7a3e' : (anyFishOn ? '#daa520' : '#1a1a4e');
+    }
+
+    const allBattleOn = statuses.length > 0 && statuses.every(s => s.autoBattle);
+    const anyBattleOn = statuses.some(s => s.autoBattle);
+    const battleBtn = document.getElementById('btn-all-battle');
+    if (battleBtn) {
+        battleBtn.style.background = allBattleOn ? '#1a5a2e' : (anyBattleOn ? '#b8860b' : '#0f3460');
+        battleBtn.style.borderColor = allBattleOn ? '#2a7a3e' : (anyBattleOn ? '#daa520' : '#1a1a4e');
     }
 
     const anyInBreak = statuses.some(s => s.inBreak);
@@ -531,7 +575,7 @@ async function pollStatus() {
 
     const summary = document.getElementById('bb-summary');
     if (summary) {
-        summary.textContent = `🌿${totalSpawn} 🎣${totalFish} ✅${totalCaught} | ${running}/${totalOn} running`;
+        summary.textContent = `🌿${totalSpawn} 🎣${totalFish} ⚔️${totalBattles} ✅${totalCaught} | ${running}/${totalOn} running`;
     }
 }
 
@@ -630,6 +674,16 @@ async function allToggleFish() {
     const anyFishOn = statuses.some(s => s.autoFish);
     for (let i = 0; i < profiles.length; i++) {
         await window.api.botToggleFish(i, !anyFishOn);
+    }
+    setTimeout(pollStatus, 100);
+}
+
+async function allToggleBattle() {
+    const statuses = await window.api.botStatus();
+    if (!statuses) return;
+    const anyBattleOn = statuses.some(s => s.autoBattle);
+    for (let i = 0; i < profiles.length; i++) {
+        await window.api.botToggleBattle(i, !anyBattleOn);
     }
     setTimeout(pollStatus, 100);
 }
@@ -743,6 +797,8 @@ const SETTINGS_KEYS = [
     'humanTypeMean', 'humanTypeStd', 'humanTypeMin', 'humanTypeMax',
     'humanMoveStepsMin', 'humanMoveStepsMax',
     'captchaBanWaitMs', 'staleCaptchaSkipMs',
+    'battleCooldown', 'battleMoveSelection',
+    'battleAutoHeal',
 ];
 
 let settingsTab = 'basic';
@@ -770,7 +826,12 @@ async function showSettingsModal() {
     const s = await window.api.getSettings();
     for (const k of SETTINGS_KEYS) {
         const el = document.getElementById(`set-${k}`);
-        if (el) el.value = s[k] !== null && s[k] !== undefined ? s[k] : '';
+        if (!el) continue;
+        if (el.type === 'checkbox') {
+            el.checked = !!s[k];
+        } else {
+            el.value = s[k] !== null && s[k] !== undefined ? s[k] : '';
+        }
     }
     lockScreenEnabled = !!s.lockScreenEnabled;
     autoBreak = s.autoBreak !== undefined ? !!s.autoBreak : true;
@@ -879,8 +940,15 @@ async function saveSettings() {
     for (const k of SETTINGS_KEYS) {
         const el = document.getElementById(`set-${k}`);
         if (!el) continue;
-        const val = el.value;
-        data[k] = el.type === 'number' ? (parseFloat(val) || 0) : val.trim();
+        if (el.type === 'checkbox') {
+            data[k] = el.checked;
+        } else if (el.type === 'number') {
+            data[k] = parseFloat(el.value) || 0;
+        } else if (el.tagName === 'SELECT') {
+            data[k] = el.value;
+        } else {
+            data[k] = el.value.trim();
+        }
     }
     data.discordNotify = discordNotify;
     data.telegramNotify = telegramNotify;
