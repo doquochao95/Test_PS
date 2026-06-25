@@ -375,7 +375,7 @@ class BotInstance {
                 const ball = getMaxBallByBorderColor(borderLeftColor);
                 const shouldNotify = isFishing
                     ? (() => { const d = pokeName.lastIndexOf('-'); return (d !== -1 && pokeName.length - d - 1 > 3) || pokeName.startsWith('Shiny') || pokeName.startsWith('Golden'); })()
-                    : ball === 'masterball' || ball === 'ultraball';
+                    : ball === 'masterball';
                 if (shouldNotify) {
                     await sendCatchWebhook(pokeName, rarity, true, this.profile.discordUserId, data.imageUrl);
                     await sendTelegramCatch(pokeName, rarity, true, this.profile.name, data.imageUrl);
@@ -390,7 +390,7 @@ class BotInstance {
                 const ball = getMaxBallByBorderColor(borderLeftColor);
                 const shouldNotify = isFishing
                     ? (() => { const d = pokeName.lastIndexOf('-'); return (d !== -1 && pokeName.length - d - 1 > 3) || pokeName.startsWith('Shiny') || pokeName.startsWith('Golden'); })()
-                    : ball === 'masterball' || ball === 'ultraball';
+                    : ball === 'masterball';
                 if (shouldNotify) {
                     await sendCatchWebhook(pokeName, rarity, false, this.profile.discordUserId, data.imageUrl);
                     await sendTelegramCatch(pokeName, rarity, false, this.profile.name, data.imageUrl);
