@@ -282,7 +282,7 @@ let onCaptchaReply = null;
 let onTelegramMessage = null;
 let pollGen = 0;
 
-async function sendCaptchaToTelegram(screenshotBuffer, profileName, guid) {
+async function sendCaptchaToTelegram(screenshotBuffer, profileName, discordUserId) {
     if (CONFIG.TELEGRAM_NOTIFY === false) return;
     const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
     const chatId = CONFIG.TELEGRAM_CHAT_ID;
@@ -291,8 +291,8 @@ async function sendCaptchaToTelegram(screenshotBuffer, profileName, guid) {
         const formData = new FormData();
         formData.append('chat_id', chatId);
         const blob = new Blob([screenshotBuffer], { type: 'image/png' });
-        formData.append('photo', blob, `captcha_${guid}_${Date.now()}.png`);
-        formData.append('caption', `🔴 CAPTCHA\n👤 ${profileName}\n${CAPTCHA_MARKER} ${guid}\nReply tin nhắn này với mã captcha để tự động nhập.`);
+        formData.append('photo', blob, `captcha_${discordUserId}_${Date.now()}.png`);
+        formData.append('caption', `🔴 CAPTCHA\n👤 ${profileName}\n${CAPTCHA_MARKER} ${discordUserId}\nReply tin nhắn này với mã captcha để tự động nhập.`);
         const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
             method: 'POST', body: formData,
         });
@@ -308,11 +308,11 @@ function parseCaptchaReply(msg) {
     const caption = msg.reply_to_message.caption || '';
     const i = caption.indexOf(CAPTCHA_MARKER);
     if (i === -1) return null;
-    const guid = caption.substring(i + CAPTCHA_MARKER.length).trim().split(/\s+/)[0];
-    if (!guid) return null;
+    const discordUserId = caption.substring(i + CAPTCHA_MARKER.length).trim().split(/\s+/)[0];
+    if (!discordUserId) return null;
     const nameMatch = caption.match(/^👤\s*(.+)/m);
     const profileName = nameMatch ? nameMatch[1].trim() : null;
-    return { guid, profileName };
+    return { discordUserId, profileName };
 }
 
 async function pollLoop(gen) {
@@ -338,12 +338,12 @@ async function pollLoop(gen) {
 
                 const entry = parseCaptchaReply(msg);
                 if (entry) {
-                    console.log('[TELEGRAM] Captcha reply from', entry.profileName, 'guid:', entry.guid, 'text:', text);
+                    console.log('[TELEGRAM] Captcha reply from', entry.profileName, 'uid:', entry.discordUserId, 'text:', text);
                     if (onCaptchaReply) {
-                        const p = onCaptchaReply(entry.guid, text);
+                        const p = onCaptchaReply(entry.discordUserId, text);
                         if (p && typeof p.then === 'function') await p;
                     }
-                    if (onTelegramMessage) onTelegramMessage(text, entry.guid, entry.profileName);
+                    if (onTelegramMessage) onTelegramMessage(text, entry.discordUserId, entry.profileName);
                 } else {
                     console.log('[TELEGRAM] Non-captcha reply:', text.slice(0, 50));
                     if (onTelegramMessage) onTelegramMessage(text, null, null);
@@ -382,7 +382,7 @@ async function testTelegramCaptcha(opts) {
     const botToken = opts?.botToken || CONFIG.TELEGRAM_BOT_TOKEN;
     const chatId = opts?.chatId || CONFIG.TELEGRAM_CHAT_ID;
     const profileName = opts?.profileName || 'TestProfile';
-    const guid = opts?.guid || 'test';
+    const discordUserId = opts?.discordUserId || 'test';
     if (!botToken || !chatId) {
         return { success: false, error: 'Telegram Bot Token hoặc Chat ID chưa được cấu hình' };
     }
@@ -393,7 +393,7 @@ async function testTelegramCaptcha(opts) {
         formData.append('chat_id', chatId);
         const blob = new Blob([buf], { type: 'image/png' });
         formData.append('photo', blob, `test_captcha_${Date.now()}.png`);
-        formData.append('caption', `🔴 CAPTCHA\n👤 ${profileName}\n${CAPTCHA_MARKER} ${guid}\nReply tin nhắn này với mã captcha để tự động nhập.`);
+        formData.append('caption', `🔴 CAPTCHA\n👤 ${profileName}\n${CAPTCHA_MARKER} ${discordUserId}\nReply tin nhắn này với mã captcha để tự động nhập.`);
         const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
             method: 'POST', body: formData,
         });

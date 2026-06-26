@@ -35,6 +35,10 @@ async function init() {
             });
         }
 
+        window.api.onProfilesUpdated((ps) => {
+            profiles = ps;
+            buildProfileCards();
+        });
         window.api.onCaptchaAlert((idx) => {
             const wv = document.getElementById(`wv-${idx}`);
             if (!wv) return;
@@ -71,7 +75,7 @@ function buildProfileCards() {
         card.id = `card-${i}`;
         card.innerHTML = `
             <div class="p-top">
-                <span class="p-name">${p.name} <span style="font-size:9px;color:#555">${p.guid || ''}</span></span>
+                <span class="p-name">${p.name}</span>
                 <span class="p-status" id="pstatus-${i}"></span>
                 <span style="margin-left:auto;display:flex;align-items:center;gap:2px;flex:none">
                     <button id="sidebar-${i}" onclick="injectSidebar(${i})" title="Thu gọn/mở sidebar Discord" disabled style="flex:none;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 4px;white-space:nowrap">⋮ Sidebar</button>
@@ -155,7 +159,7 @@ function buildProfileCards() {
 function createWebview(idx) {
     const wv = document.createElement('webview');
     wv.id = `wv-${idx}`;
-    wv.setAttribute('partition', `persist:${profiles[idx].name}`);
+    wv.setAttribute('partition', `persist:${profiles[idx].discordUserId}`);
     wv.setAttribute('src', 'https://discord.com/app');
     let registered = false;
     wv.addEventListener('dom-ready', () => {
@@ -735,7 +739,6 @@ let editingIdx = -1;
 function showProfileModal(idx) {
     editingIdx = idx >= 0 ? idx : -1;
     document.getElementById('modal-title').textContent = editingIdx >= 0 ? 'Sửa Profile' : 'Thêm Profile';
-    document.getElementById('modal-name').value = editingIdx >= 0 ? profiles[editingIdx].name : '';
     document.getElementById('modal-uid').value = editingIdx >= 0 ? profiles[editingIdx].discordUserId : '';
     document.getElementById('profile-modal').classList.add('show');
     document.getElementById('modal-save').onclick = saveProfile;
@@ -746,13 +749,12 @@ function closeProfileModal() {
 }
 
 async function saveProfile() {
-    const name = document.getElementById('modal-name').value.trim();
     const discordUserId = document.getElementById('modal-uid').value.trim();
-    if (!name || !discordUserId) return;
+    if (!discordUserId) return;
     if (editingIdx >= 0) {
-        profiles = await window.api.updateProfile(editingIdx, { name, discordUserId });
+        profiles = await window.api.updateProfile(editingIdx, { discordUserId });
     } else {
-        profiles = await window.api.addProfile({ name, discordUserId });
+        profiles = await window.api.addProfile({ discordUserId });
     }
     closeProfileModal();
     buildProfileCards();
@@ -895,7 +897,7 @@ async function testTelegramCaptcha() {
     }
     const botToken = document.getElementById('set-telegramBotToken')?.value.trim();
     const chatId = document.getElementById('set-telegramChatId')?.value.trim();
-    const result = await window.api.testTelegramCaptcha({ botToken, chatId, profileName: profile.name, guid: profile.guid });
+    const result = await window.api.testTelegramCaptcha({ botToken, chatId, profileName: profile.name, discordUserId: profile.discordUserId });
     btn.textContent = '🧪 Test Captcha';
     btn.disabled = false;
     if (result.success) {

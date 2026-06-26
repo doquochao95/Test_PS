@@ -17,7 +17,8 @@ class BotInstance {
             sidebarReady: false, sidebarCollapsed: false,
             battleInProgress: false,
         };
-        this.stats = new Stats(profile.name);
+        const tag = profile.discordUserId;
+        this.stats = new Stats(tag);
         this.loopRunning = false;
         this.messageChanged = false;
         this.savedState = null;
@@ -28,7 +29,7 @@ class BotInstance {
 
         const logDir = path.dirname(CONFIG.LOG_FILE);
         fs.mkdirSync(logDir, { recursive: true });
-        const logFile = path.resolve(logDir, `pokemeow_${profile.name}.log`);
+        const logFile = path.resolve(logDir, `pokemeow_${tag}.log`);
         this._logStream = fs.createWriteStream(logFile, { flags: 'a' });
     }
 
@@ -899,7 +900,7 @@ class BotInstance {
             }
             if (!buf) buf = await this.captureScreenshot();
             if (buf) {
-                await sendCaptchaToTelegram(buf, this.profile.name, this.profile.guid);
+                await sendCaptchaToTelegram(buf, this.profile.name, this.profile.discordUserId);
             } else {
                 this.log('[CAPTCHA] ⚠️ Không có ảnh captcha (cả URL và screenshot đều fail), gửi text fallback');
                 await sendTelegram('🚨 CAPTCHA DETECTED! Reply mã captcha vào đây!', this.profile.name);
@@ -1027,7 +1028,7 @@ class BotInstance {
                 this.log('[CAPTCHA] Lỗi tải ảnh URL mới, fallback screenshot:', e.message);
             }
             if (!buf) buf = await this.captureScreenshot();
-            if (buf) await sendCaptchaToTelegram(buf, this.profile.name, this.profile.guid);
+            if (buf) await sendCaptchaToTelegram(buf, this.profile.name, this.profile.discordUserId);
         }
     }
 

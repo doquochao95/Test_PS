@@ -1,7 +1,6 @@
 const { app, BrowserWindow, ipcMain, screen: electronScreen, webContents } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const crypto = require('crypto');
 const { getIcon } = require('./icon');
 const { validateToken, isDev } = require('./token');
 
@@ -12,24 +11,41 @@ if (isDev()) {
 } else {
     PROFILES_PATH = path.join(process.resourcesPath, 'app.asar.unpacked', 'profiles.json');
 }
-let profiles = JSON.parse(fs.readFileSync(PROFILES_PATH, 'utf8'));
-for (const p of profiles) {
-    p.guid = genId();
+
+async function extractUsernameFromWebview(wc) {
+    try {
+        const result = await wc.executeJavaScript(`
+            (() => {
+                const el = document.querySelector('[class*="nameTag"] [class*="panelTitleContainer"]');
+                if (el) {
+                    const text = el.textContent.trim();
+                    return { status: 1, body: text };
+                }
+                return { status: 0, body: '' };
+            })()
+        `);
+        if (result.status === 1 && result.body) return result.body.trim();
+        return null;
+    } catch {
+        return null;
+    }
 }
 
-const guidToIdx = new Map();
-function rebuildGuidToIdx() {
-    guidToIdx.clear();
-    profiles.forEach((p, i) => guidToIdx.set(p.guid, i));
-}
-rebuildGuidToIdx();
+let profiles = JSON.parse(fs.readFileSync(PROFILES_PATH, 'utf8')).map(p => ({
+    discordUserId: p.discordUserId,
+    name: p.discordUserId,
+}));
+let profilesFetchPromise = Promise.resolve();
 
-function genId() {
-    return crypto.randomBytes(4).toString('hex');
+const userIdToIdx = new Map();
+function rebuildUserIdToIdx() {
+    userIdToIdx.clear();
+    profiles.forEach((p, i) => userIdToIdx.set(p.discordUserId, i));
 }
+rebuildUserIdToIdx();
 
 function saveProfiles() {
-    const clean = profiles.map(p => ({ id: p.id, name: p.name, discordUserId: p.discordUserId }));
+    const clean = profiles.map(p => ({ discordUserId: p.discordUserId }));
     fs.writeFileSync(PROFILES_PATH, JSON.stringify(clean, null, 4), 'utf8');
 }
 
@@ -87,24 +103,25 @@ function showLoginWindow() {
 
 // ── IPC handlers ────────────────────────────────────────────────────────
 
-ipcMain.handle('get-profiles', () => profiles);
+ipcMain.handle('get-profiles', async () => {
+    await profilesFetchPromise;
+    return profiles;
+});
 
 ipcMain.handle('add-profile', (e, profile) => {
-    const maxId = profiles.reduce((m, p) => Math.max(m, p.id || 0), 0);
-    const newProfile = { guid: genId(), id: maxId + 1, name: profile.name, discordUserId: profile.discordUserId };
+    const newProfile = { name: profile.discordUserId, discordUserId: profile.discordUserId };
     profiles.push(newProfile);
     saveProfiles();
-    rebuildGuidToIdx();
+    rebuildUserIdToIdx();
     return profiles;
 });
 
 ipcMain.handle('update-profile', (e, idx, profile) => {
     if (profiles[idx]) {
-        profiles[idx].name = profile.name;
         profiles[idx].discordUserId = profile.discordUserId;
-        if (!profiles[idx].guid) profiles[idx].guid = genId();
+        profiles[idx].name = profile.discordUserId;
         saveProfiles();
-        rebuildGuidToIdx();
+        rebuildUserIdToIdx();
     }
     return profiles;
 });
@@ -118,7 +135,7 @@ ipcMain.handle('delete-profile', (e, idx) => {
         }
         profiles.splice(idx, 1);
         saveProfiles();
-        rebuildGuidToIdx();
+        rebuildUserIdToIdx();
     }
     return profiles;
 });
@@ -165,6 +182,29 @@ ipcMain.handle('register-webview', (e, idx, wcId) => {
         try { bot._logStream.write(clean + '\n'); } catch {}
     };
     globalLogBuffer.push(`[${bot.ts()}] [${profile.name}] Registered webview`);
+
+    let foundName = false;
+    let nameAttempts = 0;
+    const tryExtractName = async () => {
+        if (foundName) return true;
+        const name = await extractUsernameFromWebview(wc);
+        if (name && name !== profile.name) {
+            profile.name = name;
+            if (mainWin) mainWin.webContents.send('profiles-updated', profiles);
+            foundName = true;
+            return true;
+        }
+        return false;
+    };
+    let pollTimer = null;
+    const pollName = () => {
+        if (foundName || nameAttempts >= 15) return;
+        nameAttempts++;
+        tryExtractName().then(done => { if (!done) pollTimer = setTimeout(pollName, 3000); });
+    };
+    pollName();
+    wc.on('did-navigate', () => { if (!foundName) { nameAttempts = 0; pollName(); } });
+    wc.on('did-navigate-in-page', () => { if (!foundName && nameAttempts > 3) { nameAttempts = 0; pollName(); } });
 
     bot.startSidebarCheck();
     botMap[idx] = { bot };
@@ -430,7 +470,7 @@ ipcMain.handle('test-telegram', async (e, opts) => {
 });
 
 ipcMain.handle('test-telegram-captcha', async (e, opts) => {
-    return await testTelegramCaptcha({ botToken: opts.botToken, chatId: opts.chatId, profileName: opts.profileName, guid: opts.guid });
+    return await testTelegramCaptcha({ botToken: opts.botToken, chatId: opts.chatId, profileName: opts.profileName, discordUserId: opts.discordUserId });
 });
 
 ipcMain.handle('test-popup', async (e, opts) => {
@@ -442,20 +482,19 @@ function initTelegramPolling() {
     const hasTelegram = settingsOverrides.telegramBotToken && settingsOverrides.telegramChatId;
     if (!hasTelegram) return;
     startCaptchaPolling(
-        (guid, code) => {
-            const idx = guidToIdx.get(guid);
-            if (idx === undefined) { console.log('[CAPTCHA] GUID not in guidToIdx:', guid); return; }
+        (discordUserId, code) => {
+            const idx = userIdToIdx.get(discordUserId);
+            if (idx === undefined) { console.log('[CAPTCHA] discordUserId not in userIdToIdx:', discordUserId); return; }
             const entry = botMap[idx];
-            if (!entry || !entry.bot) { console.log('[CAPTCHA] Bot not found for idx:', idx, 'guid:', guid); return; }
-            if (typeof entry.bot.typeCode !== 'function') { console.log('[CAPTCHA] Bot has no typeCode for guid:', guid); return; }
+            if (!entry || !entry.bot) { console.log('[CAPTCHA] Bot not found for idx:', idx, 'uid:', discordUserId); return; }
+            if (typeof entry.bot.typeCode !== 'function') { console.log('[CAPTCHA] Bot has no typeCode for uid:', discordUserId); return; }
             console.log('[CAPTCHA] Typing code for', entry.bot.profile?.name || idx, ':', code);
             entry.bot.typeCode(code);
         },
-        (text, guid, profileName) => {
+        (text, discordUserId, profileName) => {
             const ts = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            const tag = profileName ? `[${profileName}]` : (guid ? `[?]` : '[Global]');
-            const guidTag = guid ? ` [${guid}]` : '';
-            const msg = `[${ts}] [Telegram] ${tag}${guidTag} ${text}`;
+            const tag = profileName ? `[${profileName}]` : (discordUserId ? `[${discordUserId}]` : '[Global]');
+            const msg = `[${ts}] [Telegram] ${tag} ${text}`;
             console.log(msg);
             globalLogBuffer.push(msg);
             if (globalLogBuffer.length > 500) globalLogBuffer.splice(0, globalLogBuffer.length - 500);
