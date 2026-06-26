@@ -264,13 +264,22 @@ class BotInstance {
             const msgs = document.querySelectorAll('[role="article"]');
             const recent = Array.from(msgs).slice(-5);
             for (const msg of recent.reverse()) {
-                const embed = msg.querySelector('article[class*="embedFull"]');
+                if (!msg.textContent.toLowerCase().includes('captcha')) continue;
+                const embed = msg.querySelector('article[class*="embedFull"], [class*="embedWrapper"], [class*="embed_"]');
                 if (!embed) continue;
-                if (!embed.textContent.toLowerCase().includes('captcha')) continue;
-                const link = embed.querySelector('a[class*="originalLink"]');
+                const link = embed.querySelector('a[class*="originalLink"], a[href*="cdn.discordapp"][href$=".png"], a[href*="cdn.discordapp"][href$=".jpg"], a[href*="cdn.discordapp"][href$=".webp"]');
                 if (link && link.href) return link.href;
-                const img = embed.querySelector('[class*="imageContent"] img, [class*="embedMedia"] img');
+                const img = embed.querySelector('img[src*="cdn.discordapp"], [class*="imageContent"] img, [class*="embedMedia"] img, [class*="embedImage"] img');
                 if (img && img.src) return img.src;
+                const bg = embed.querySelector('[style*="background-image"]');
+                if (bg) {
+                    const m = bg.style.backgroundImage.match(/url\\(["']?([^"')]+)["']?\\)/);
+                    if (m && m[1]) return m[1];
+                }
+            }
+            const allImgs = document.querySelectorAll('img[src*="cdn.discordapp"][alt*="captcha" i], img[src*="cdn.discordapp"][alt*="verify" i]');
+            for (const img of allImgs) {
+                if (img.src && img.closest('[role="article"]')) return img.src;
             }
             return null;
         })()`);
@@ -878,6 +887,7 @@ class BotInstance {
         if (CONFIG.TELEGRAM_NOTIFY && CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID) {
             let buf = null;
             this.lastCaptchaImageUrl = await this.getCaptchaImageUrl();
+            if (!this.lastCaptchaImageUrl) this.log('[CAPTCHA] Không tìm thấy URL ảnh captcha từ Discord embed, fallback screenshot...');
             if (this.lastCaptchaImageUrl) {
                 try {
                     const res = await fetch(this.lastCaptchaImageUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
@@ -891,9 +901,11 @@ class BotInstance {
             if (buf) {
                 await sendCaptchaToTelegram(buf, this.profile.name, this.profile.guid);
             } else {
+                this.log('[CAPTCHA] ⚠️ Không có ảnh captcha (cả URL và screenshot đều fail), gửi text fallback');
                 await sendTelegram('🚨 CAPTCHA DETECTED! Reply mã captcha vào đây!', this.profile.name);
             }
         } else {
+            this.log('[CAPTCHA] ⚠️ Telegram notify disabled hoặc thiếu token/chatId, gửi text fallback...');
             await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!', this.profile.name);
         }
         showCaptchaAlert(null, this.profile.name);

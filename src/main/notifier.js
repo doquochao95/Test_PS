@@ -13,6 +13,7 @@ async function showCaptchaAlert(page, profile = '', userDataDir = '') {
     } catch { }
 
     const escapedDir = dir.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    const electronPid = process.pid;
     const script = `
         Add-Type -AssemblyName System.Windows.Forms;
         Add-Type -MemberDefinition @'
@@ -41,7 +42,8 @@ async function showCaptchaAlert(page, profile = '', userDataDir = '') {
         $wshell.SendKeys("%");
         Start-Sleep -Milliseconds 200;
         $ok = $false;
-        if (${hintPid} -ne 0) { try { $ok = Activate((Get-Process -Id ${hintPid}).MainWindowHandle) } catch {} }
+        try { $ok = Activate((Get-Process -Id ${electronPid}).MainWindowHandle) } catch {}
+        if (-not $ok) { try { $ok = Activate((Get-Process -Id ${hintPid}).MainWindowHandle) } catch {} }
         if (-not $ok) {
             Get-CimInstance Win32_Process -Filter "name='chrome.exe'" | Where-Object { $_.CommandLine -match [regex]::Escape('${escapedDir}') } | Select-Object -First 1 | ForEach-Object {
                 $ok = Activate((Get-Process -Id $_.ProcessId).MainWindowHandle)
@@ -50,7 +52,8 @@ async function showCaptchaAlert(page, profile = '', userDataDir = '') {
         if (-not $ok) { $wshell.AppActivate("Discord") }
         if (-not $ok) { $wshell.AppActivate("Chrome") }
     `;
-    const child = exec(script, { shell: 'powershell' }, (e) => {
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
+    const child = exec(`powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded}`, (e) => {
         if (e) log('[ALERT] Không thể hiện popup:', e.message);
         if (profile) captchaAlertProcesses.delete(profile);
     });
@@ -72,7 +75,8 @@ async function closeCaptchaAlert(profileName) {
             $wshell.SendKeys("{ENTER}");
         } catch { }
     `;
-    exec(script, { shell: 'powershell' });
+    const encoded = Buffer.from(script, 'utf16le').toString('base64');
+    exec(`powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded}`);
 }
 
 const POKEMON_GIF_BASE = 'https://play.pokemonshowdown.com/sprites/ani';
@@ -260,6 +264,7 @@ let captchaPollTimeout = null;
 let lastUpdateId = 0;
 let onCaptchaReply = null;
 let onTelegramMessage = null;
+let pollGen = 0;
 
 async function sendCaptchaToTelegram(screenshotBuffer, profileName, guid) {
     if (CONFIG.TELEGRAM_NOTIFY === false) return;
@@ -272,9 +277,13 @@ async function sendCaptchaToTelegram(screenshotBuffer, profileName, guid) {
         const blob = new Blob([screenshotBuffer], { type: 'image/png' });
         formData.append('photo', blob, `captcha_${guid}_${Date.now()}.png`);
         formData.append('caption', `🔴 CAPTCHA\n👤 ${profileName}\n${CAPTCHA_MARKER} ${guid}\nReply tin nhắn này với mã captcha để tự động nhập.`);
-        await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+        const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
             method: 'POST', body: formData,
         });
+        if (!res.ok) {
+            const errText = await res.text().catch(() => '');
+            console.error(`[TELEGRAM] sendCaptchaToTelegram thất bại HTTP ${res.status}: ${errText.slice(0, 200)}`);
+        }
     } catch (e) { console.error('[TELEGRAM] Lỗi sendCaptchaToTelegram:', e.message); }
 }
 
@@ -290,45 +299,63 @@ function parseCaptchaReply(msg) {
     return { guid, profileName };
 }
 
-async function pollLoop() {
+async function pollLoop(gen) {
+    if (gen !== pollGen) return;
     try {
         const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
-        if (!botToken) return;
+        if (!botToken) { console.log('[TELEGRAM] Poll skip: no botToken'); return; }
         const url = `https://api.telegram.org/bot${botToken}/getUpdates?offset=${lastUpdateId}&timeout=5`;
         const res = await fetch(url);
         const data = await res.json();
-        if (!data.ok || !data.result) return;
+        if (!data.ok || !data.result) { console.log('[TELEGRAM] Poll no data:', data?.description); return; }
+        if (data.result.length > 0) console.log('[TELEGRAM] Poll got', data.result.length, 'updates, offset:', lastUpdateId);
+        let maxOffset = lastUpdateId;
         for (const update of data.result) {
-            lastUpdateId = Math.max(lastUpdateId, update.update_id + 1);
-            const msg = update.message || update.channel_post;
-            if (!msg || !msg.text) continue;
-            const text = msg.text.trim();
-            if (!text) continue;
+            try {
+                const nextOffset = update.update_id + 1;
+                if (nextOffset > maxOffset) maxOffset = nextOffset;
+                const msg = update.message || update.channel_post;
+                if (!msg) continue;
+                if (!msg.text) continue;
+                const text = msg.text.trim();
+                if (!text) continue;
 
-            const entry = parseCaptchaReply(msg);
-            if (entry) {
-                if (onCaptchaReply) onCaptchaReply(entry.guid, text);
-                if (onTelegramMessage) onTelegramMessage(text, entry.guid, entry.profileName);
-            } else {
-                if (onTelegramMessage) onTelegramMessage(text, null, null);
+                const entry = parseCaptchaReply(msg);
+                if (entry) {
+                    console.log('[TELEGRAM] Captcha reply from', entry.profileName, 'guid:', entry.guid, 'text:', text);
+                    if (onCaptchaReply) {
+                        const p = onCaptchaReply(entry.guid, text);
+                        if (p && typeof p.then === 'function') await p;
+                    }
+                    if (onTelegramMessage) onTelegramMessage(text, entry.guid, entry.profileName);
+                } else {
+                    console.log('[TELEGRAM] Non-captcha reply:', text.slice(0, 50));
+                    if (onTelegramMessage) onTelegramMessage(text, null, null);
+                }
+            } catch (e) {
+                console.error('[TELEGRAM] Lỗi xử lý update:', update.update_id, e.message);
             }
         }
+        lastUpdateId = maxOffset;
     } catch (e) { console.error('[TELEGRAM] Polling error:', e.message); }
-    finally { captchaPollTimeout = setTimeout(pollLoop, 2000); }
+    finally { if (gen === pollGen) captchaPollTimeout = setTimeout(() => pollLoop(gen), 2000); }
 }
 
 function startCaptchaPolling(captchaHandler, messageHandler) {
     onCaptchaReply = captchaHandler;
     onTelegramMessage = messageHandler;
     if (captchaPollInterval) return;
+    pollGen++;
     lastUpdateId = 0;
     captchaPollInterval = true;
     if (captchaPollTimeout) clearTimeout(captchaPollTimeout);
-    captchaPollTimeout = setTimeout(pollLoop, 0);
+    const gen = pollGen;
+    captchaPollTimeout = setTimeout(() => pollLoop(gen), 0);
 }
 
 function stopCaptchaPolling() {
     captchaPollInterval = null;
+    pollGen++;
     if (captchaPollTimeout) {
         clearTimeout(captchaPollTimeout);
         captchaPollTimeout = null;

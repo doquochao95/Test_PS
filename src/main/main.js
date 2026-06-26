@@ -439,10 +439,12 @@ function initTelegramPolling() {
     startCaptchaPolling(
         (guid, code) => {
             const idx = guidToIdx.get(guid);
-            const entry = idx != null ? botMap[idx] : null;
-            if (entry && entry.bot && typeof entry.bot.typeCode === 'function') {
-                entry.bot.typeCode(code);
-            }
+            if (idx === undefined) { console.log('[CAPTCHA] GUID not in guidToIdx:', guid); return; }
+            const entry = botMap[idx];
+            if (!entry || !entry.bot) { console.log('[CAPTCHA] Bot not found for idx:', idx, 'guid:', guid); return; }
+            if (typeof entry.bot.typeCode !== 'function') { console.log('[CAPTCHA] Bot has no typeCode for guid:', guid); return; }
+            console.log('[CAPTCHA] Typing code for', entry.bot.profile?.name || idx, ':', code);
+            entry.bot.typeCode(code);
         },
         (text, guid, profileName) => {
             const ts = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
