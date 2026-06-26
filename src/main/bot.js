@@ -281,6 +281,19 @@ class BotInstance {
         return data.footer.split('\n')[0].trim();
     }
 
+    // ── Rate limit ──────────────────────────────────────────────────────
+
+    async handleRateLimit(label, command) {
+        const lastText = await this.getLastMessageText();
+        if (!lastText || !/please wait/i.test(lastText)) return false;
+        const m = lastText.match(/please wait.*?(\d+)\s*seconds?/i);
+        const sec = m ? parseInt(m[1], 10) : 4;
+        this.log(`${label} ⏳ Rate limit, chờ ${sec}s rồi gửi lại...`);
+        await delay((sec + 0.5) * 1000);
+        await this.clearAndType(command);
+        return true;
+    }
+
     // ── Catching ────────────────────────────────────────────────────────
 
     async getBtnRect(ball) {
@@ -1030,7 +1043,12 @@ class BotInstance {
             await delay(rand(400, 700));
 
             const data = await this.getLastEmbed();
-            if (!data) continue;
+            if (!data) {
+                if (await this.handleRateLimit('[S]', CONFIG.SPAWN_COMMAND)) {
+                    await this.randomScroll();
+                }
+                continue;
+            }
 
             if (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha')) {
                 await this.handleCaptcha(); found = true; break;
@@ -1071,7 +1089,12 @@ class BotInstance {
             await delay(rand(400, 700));
 
             const data = await this.getLastEmbed();
-            if (!data) continue;
+            if (!data) {
+                if (await this.handleRateLimit('[F]', CONFIG.FISH_COMMAND)) {
+                    await this.randomScroll();
+                }
+                continue;
+            }
 
             if (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha')) {
                 await this.handleCaptcha(); found = true; break;
@@ -1162,6 +1185,11 @@ class BotInstance {
                     await this.handleCaptcha();
                 }
                 await this.clearAndType(cmd);
+                for (let r = 0; r < 6; r++) {
+                    await delay(500);
+                    if (await this.handleRateLimit('[CMD]', cmd)) break;
+                    if (await this.getLastEmbed()) break;
+                }
                 await delay(rand(2000, 4000));
                 await this.execBattle();
             } finally {
@@ -1171,6 +1199,11 @@ class BotInstance {
             }
         } else {
             await this.clearAndType(cmd);
+            for (let r = 0; r < 6; r++) {
+                await delay(500);
+                if (await this.handleRateLimit('[CMD]', cmd)) break;
+                if (await this.getLastEmbed()) break;
+            }
             await delay(rand(3000, 6000));
             if (cmd === ';egg hatch') {
                 await this.checkEggHatchResult();
