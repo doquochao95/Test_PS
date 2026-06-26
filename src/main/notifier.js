@@ -63,6 +63,15 @@ async function showCaptchaAlert(page, profile = '', userDataDir = '') {
     const child = exec(`powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded}`, (e) => {
         if (e) log('[ALERT] Không thể hiện popup:', e.message);
         if (profile) captchaAlertProcesses.delete(profile);
+        try {
+            const wins = BrowserWindow.getAllWindows();
+            if (wins.length > 0) {
+                const w = wins[0];
+                w.show();
+                w.focus();
+                if (w.webContents) w.webContents.focus();
+            }
+        } catch {}
     });
     if (profile) captchaAlertProcesses.set(profile, child);
 }
