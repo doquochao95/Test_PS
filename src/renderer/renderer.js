@@ -905,6 +905,19 @@ async function testTelegramCaptcha() {
     }
 }
 
+async function testPopup() {
+    const btn = document.getElementById('btn-test-popup');
+    btn.textContent = '⏳...';
+    btn.disabled = true;
+    const sel = document.getElementById('test-captcha-profile');
+    const idx = parseInt(sel?.value);
+    const profile = profiles[idx];
+    const profileName = profile ? profile.name : 'Test';
+    await window.api.testPopup({ profileName });
+    btn.textContent = '🪟 Test Popup';
+    btn.disabled = false;
+}
+
 async function testTelegram() {
     const btn = document.getElementById('btn-test-telegram');
     btn.textContent = '⏳...';

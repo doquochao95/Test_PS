@@ -1,4 +1,5 @@
 const { exec } = require('child_process');
+const { BrowserWindow } = require('electron');
 const { CONFIG } = require('./config');
 const { log } = require('./human-behavior');
 
@@ -13,7 +14,14 @@ async function showCaptchaAlert(page, profile = '', userDataDir = '') {
     } catch { }
 
     const escapedDir = dir.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    const electronPid = process.pid;
+    let electronHwnd = 0;
+    try {
+        const wins = BrowserWindow.getAllWindows();
+        if (wins.length > 0) {
+            const buf = wins[0].getNativeWindowHandle();
+            if (buf && buf.length > 0) electronHwnd = buf.readUInt32LE(0);
+        }
+    } catch {}
     const script = `
         Add-Type -AssemblyName System.Windows.Forms;
         Add-Type -MemberDefinition @'
@@ -23,10 +31,9 @@ async function showCaptchaAlert(page, profile = '', userDataDir = '') {
 '@ -Name "W" -Namespace W -PassThru | Out-Null;
         function Activate($h) {
             if ($h -eq [IntPtr]::Zero) { return $false }
-            [W.W]::ShowWindowAsync($h, 9) | Out-Null;
+            [W.W]::ShowWindowAsync($h, 5) | Out-Null;
             [W.W]::SwitchToThisWindow($h, $true) | Out-Null;
             [W.W]::SetForegroundWindow($h) | Out-Null;
-            [W.W]::ShowWindowAsync($h, 3) | Out-Null;
             return $true
         }
         [System.Console]::Beep(800, 300);
@@ -42,7 +49,7 @@ async function showCaptchaAlert(page, profile = '', userDataDir = '') {
         $wshell.SendKeys("%");
         Start-Sleep -Milliseconds 200;
         $ok = $false;
-        try { $ok = Activate((Get-Process -Id ${electronPid}).MainWindowHandle) } catch {}
+        try { $ok = Activate([IntPtr]${electronHwnd}) } catch {}
         if (-not $ok) { try { $ok = Activate((Get-Process -Id ${hintPid}).MainWindowHandle) } catch {} }
         if (-not $ok) {
             Get-CimInstance Win32_Process -Filter "name='chrome.exe'" | Where-Object { $_.CommandLine -match [regex]::Escape('${escapedDir}') } | Select-Object -First 1 | ForEach-Object {

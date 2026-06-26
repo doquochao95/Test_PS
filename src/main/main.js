@@ -419,7 +419,7 @@ ipcMain.handle('save-settings', (e, s) => {
     return true;
 });
 
-const { testDiscord, testTelegram, testTelegramCaptcha, startCaptchaPolling, stopCaptchaPolling, sendCaptchaToTelegram } = require('./notifier');
+const { showCaptchaAlert, testDiscord, testTelegram, testTelegramCaptcha, startCaptchaPolling, stopCaptchaPolling, sendCaptchaToTelegram } = require('./notifier');
 
 ipcMain.handle('test-discord', async (e, opts) => {
     return await testDiscord(opts);
@@ -431,6 +431,11 @@ ipcMain.handle('test-telegram', async (e, opts) => {
 
 ipcMain.handle('test-telegram-captcha', async (e, opts) => {
     return await testTelegramCaptcha({ botToken: opts.botToken, chatId: opts.chatId, profileName: opts.profileName, guid: opts.guid });
+});
+
+ipcMain.handle('test-popup', async (e, opts) => {
+    showCaptchaAlert(null, opts?.profileName || 'Test');
+    return { success: true };
 });
 
 function initTelegramPolling() {
