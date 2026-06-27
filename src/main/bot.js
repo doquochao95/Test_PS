@@ -881,6 +881,7 @@ class BotInstance {
         this.state.autoFish = false;
         this.state.autoBattle = false;
         this.captchaStartedAt = Date.now();
+        this._lastCaptchaNotify = 0;
         this.log('🚨 CAPTCHA DETECTED! All auto modes OFF.');
         this.log('⏳ Đợi captcha được giải, sẽ tự động resume...');
         await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!', this.profile.discordUserId);
@@ -1015,16 +1016,23 @@ class BotInstance {
             }
             return;
         }
-        if (newUrl !== this.lastCaptchaImageUrl) {
-            this.lastCaptchaImageUrl = newUrl;
-            this.log('[CAPTCHA] Captcha mới xuất hiện, gửi lại ảnh lên Telegram...');
-            await sendTelegram('❌ Captcha sai! Nhập mã captcha mới bên dưới:', this.profile.name);
+        const urlChanged = newUrl !== this.lastCaptchaImageUrl;
+        const shouldNotify = urlChanged || !this._lastCaptchaNotify || Date.now() - this._lastCaptchaNotify > 10000;
+        if (shouldNotify) {
+            this._lastCaptchaNotify = Date.now();
+            if (urlChanged) {
+                this.lastCaptchaImageUrl = newUrl;
+                this.log('[CAPTCHA] Captcha mới xuất hiện, gửi lại ảnh lên Telegram...');
+                await sendTelegram('❌ Captcha sai! Nhập mã captcha mới bên dưới:', this.profile.name);
+            } else {
+                await sendTelegram(`⏳ Captcha chưa được giải cho ${this.profile.name}, hãy nhập mã captcha!`, this.profile.name);
+            }
             let buf = null;
             try {
                 const res = await fetch(newUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
                 buf = Buffer.from(await res.arrayBuffer());
             } catch (e) {
-                this.log('[CAPTCHA] Lỗi tải ảnh URL mới, fallback screenshot:', e.message);
+                this.log('[CAPTCHA] Lỗi tải ảnh URL, fallback screenshot:', e.message);
             }
             if (!buf) buf = await this.captureScreenshot();
             if (buf) await sendCaptchaToTelegram(buf, this.profile.name, this.profile.discordUserId);
