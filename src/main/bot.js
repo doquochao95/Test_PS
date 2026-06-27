@@ -260,6 +260,15 @@ class BotInstance {
         return wait > 0 ? wait : 0;
     }
 
+    async checkCaptcha() {
+        if (this.savedState) return;
+        const url = await this.getCaptchaImageUrl();
+        if (url) {
+            this.lastCaptchaImageUrl = url;
+            await this.handleCaptcha();
+        }
+    }
+
     async getCaptchaImageUrl() {
         return this.exec(`(() => {
             const msgs = document.querySelectorAll('[role="article"]');
@@ -881,7 +890,7 @@ class BotInstance {
         this.state.autoFish = false;
         this.state.autoBattle = false;
         this.captchaStartedAt = Date.now();
-        this._lastCaptchaNotify = 0;
+        this._lastCaptchaNotify = Date.now();
         this.log('🚨 CAPTCHA DETECTED! All auto modes OFF.');
         this.log('⏳ Đợi captcha được giải, sẽ tự động resume...');
         await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!', this.profile.discordUserId);
@@ -996,14 +1005,7 @@ class BotInstance {
         }
 
         if (this.state.banServedAt && Date.now() - this.state.banServedAt < CONFIG.STALE_CAPTCHA_SKIP_MS) return;
-        if (!this.savedState) {
-            const url = await this.getCaptchaImageUrl();
-            if (url) {
-                this.lastCaptchaImageUrl = url;
-                await this.handleCaptcha();
-            }
-            return;
-        }
+        if (!this.savedState) { await this.checkCaptcha(); return; }
         const newUrl = await this.getCaptchaImageUrl();
         if (!newUrl) {
             if (Date.now() - this.captchaStartedAt > 5 * 60 * 1000) {
@@ -1017,15 +1019,13 @@ class BotInstance {
             return;
         }
         const urlChanged = newUrl !== this.lastCaptchaImageUrl;
-        const shouldNotify = urlChanged || !this._lastCaptchaNotify || Date.now() - this._lastCaptchaNotify > 10000;
+        const shouldNotify = urlChanged || !this._lastCaptchaNotify || Date.now() - this._lastCaptchaNotify > 12000;
         if (shouldNotify) {
             this._lastCaptchaNotify = Date.now();
             if (urlChanged) {
                 this.lastCaptchaImageUrl = newUrl;
                 this.log('[CAPTCHA] Captcha mới xuất hiện, gửi lại ảnh lên Telegram...');
                 await sendTelegram('❌ Captcha sai! Nhập mã captcha mới bên dưới:', this.profile.name);
-            } else {
-                await sendTelegram(`⏳ Captcha chưa được giải cho ${this.profile.name}, hãy nhập mã captcha!`, this.profile.name);
             }
             let buf = null;
             try {
@@ -1277,6 +1277,7 @@ class BotInstance {
                     if (!this.commandQueue.length && !this.state.isRunning) {
                         await this.checkBattleReady();
                     }
+                    await this.checkCaptcha();
                     await this.safeDelay(rand(800, 1500));
                     continue;
                 }
@@ -1319,6 +1320,7 @@ class BotInstance {
                     }
                 }
 
+                await this.checkCaptcha();
                 await this.safeDelay(rand(500, 1000));
             } catch (err) {
                 if (this.state.browserClosed) break;
