@@ -179,7 +179,7 @@ ipcMain.handle('register-webview', (e, idx, wcId) => {
         console.log(msg);
         globalLogBuffer.push(msg);
         if (globalLogBuffer.length > 500) globalLogBuffer.splice(0, globalLogBuffer.length - 500);
-        try { bot._logStream.write(clean + '\n'); } catch {}
+        try { bot._logStream.write(msg + '\n'); } catch {}
     };
     globalLogBuffer.push(`[${bot.ts()}] [${profile.name}] Registered webview`);
 
@@ -489,7 +489,7 @@ function initTelegramPolling() {
             if (!entry || !entry.bot) { console.log('[CAPTCHA] Bot not found for idx:', idx, 'uid:', discordUserId); return; }
             if (typeof entry.bot.typeCode !== 'function') { console.log('[CAPTCHA] Bot has no typeCode for uid:', discordUserId); return; }
             console.log('[CAPTCHA] Typing code for', entry.bot.profile?.name || idx, ':', code);
-            entry.bot.typeCode(code);
+            return entry.bot.typeCode(code);
         },
         (text, discordUserId, profileName) => {
             const ts = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });

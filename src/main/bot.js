@@ -849,6 +849,7 @@ class BotInstance {
         await delay(rand(200, 500));
         await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
         await delay(rand(200, 400));
+        await this.clearTextbox();
         for (const ch of code) {
             const upper = ch.toUpperCase();
             const isLetter = /[a-zA-Z]/.test(ch);

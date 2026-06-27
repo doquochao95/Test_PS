@@ -36,7 +36,7 @@ async function showCaptchaAlert(page, profile = '', userDataDir = '') {
             [W.W]::SetForegroundWindow($h) | Out-Null;
             return $true
         }
-        [System.Console]::Beep(800, 300);
+        try { [System.Media.SystemSounds]::Beep.Play() } catch {}
         [System.Windows.Forms.MessageBox]::Show(
             "🚨 CAPTCHA - ${profile} ! Giai captcha trong Discord!",
             "🚨 CAPTCHA: ${profile}",
@@ -281,6 +281,7 @@ let lastUpdateId = 0;
 let onCaptchaReply = null;
 let onTelegramMessage = null;
 let pollGen = 0;
+let pollAbortController = null;
 
 async function sendCaptchaToTelegram(screenshotBuffer, profileName, discordUserId) {
     if (CONFIG.TELEGRAM_NOTIFY === false) return;
@@ -317,11 +318,13 @@ function parseCaptchaReply(msg) {
 
 async function pollLoop(gen) {
     if (gen !== pollGen) return;
+    pollAbortController = new AbortController();
+    const signal = pollAbortController.signal;
     try {
         const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
         if (!botToken) { console.log('[TELEGRAM] Poll skip: no botToken'); return; }
         const url = `https://api.telegram.org/bot${botToken}/getUpdates?offset=${lastUpdateId}&timeout=5`;
-        const res = await fetch(url);
+        const res = await fetch(url, { signal });
         const data = await res.json();
         if (!data.ok || !data.result) { console.log('[TELEGRAM] Poll no data:', data?.description); return; }
         if (data.result.length > 0) console.log('[TELEGRAM] Poll got', data.result.length, 'updates, offset:', lastUpdateId);
@@ -375,6 +378,10 @@ function stopCaptchaPolling() {
     if (captchaPollTimeout) {
         clearTimeout(captchaPollTimeout);
         captchaPollTimeout = null;
+    }
+    if (pollAbortController) {
+        pollAbortController.abort();
+        pollAbortController = null;
     }
 }
 
