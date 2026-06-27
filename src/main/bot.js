@@ -801,7 +801,6 @@ class BotInstance {
             await delay(rand(200, 500));
             const got = await this.exec(`document.querySelector('[role="textbox"]')?.textContent?.trim() || ''`);
             if (got === text) break;
-            this.log(`[DEBUG] Lệnh sai (được: "${got}", mong muốn: "${text}"), gõ lại...`);
         }
         await this.exec(`(() => {
             const el = document.querySelector('[role="textbox"]');
@@ -821,7 +820,6 @@ class BotInstance {
             await delay(rand(200, 600));
             const got = await this.exec(`document.querySelector('[role="textbox"]')?.textContent?.trim() || ''`);
             if (got === text) break;
-            this.log(`[DEBUG] Lệnh sai (được: "${got}", mong muốn: "${text}"), gõ lại...`);
         }
         await this.exec(`(() => {
             const el = document.querySelector('[role="textbox"]');

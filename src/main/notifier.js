@@ -3,7 +3,17 @@ const { BrowserWindow } = require('electron');
 const { CONFIG } = require('./config');
 const { log } = require('./human-behavior');
 
-const captchaAlertProcesses = new Map();
+let sharedLogBuffer = null;
+function setLogBuffer(buf) { sharedLogBuffer = buf; }
+
+function logMsg(...args) {
+    const msg = `[${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}] ${args.join(' ')}`;
+    console.log(msg);
+    if (sharedLogBuffer) {
+        sharedLogBuffer.push(msg);
+        if (sharedLogBuffer.length > 500) sharedLogBuffer.splice(0, sharedLogBuffer.length - 500);
+    }
+}
 
 async function showCaptchaAlert(page, profile = '', userDataDir = '') {
     const dir = userDataDir;
@@ -316,60 +326,90 @@ function parseCaptchaReply(msg) {
     return { discordUserId, profileName };
 }
 
+let pollFailCount = 0;
+
+const POLL_GAP = 2000;
+const CONFLICT_BACKOFF_MS = 3000;
+const CONFLICT_BACKOFF_MAX = 15000;
+
 async function pollLoop(gen) {
     if (gen !== pollGen) return;
     pollAbortController = new AbortController();
     const signal = pollAbortController.signal;
     try {
         const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
-        if (!botToken) { console.log('[TELEGRAM] Poll skip: no botToken'); return; }
-        const url = `https://api.telegram.org/bot${botToken}/getUpdates?offset=${lastUpdateId}&timeout=5`;
-        const res = await fetch(url, { signal });
+        if (!botToken) { return; }
+        const url = `https://api.telegram.org/bot${botToken}/getUpdates?offset=${lastUpdateId}&timeout=0`;
+        const res = await fetch(url, { signal, headers: { 'Connection': 'close' } });
         const data = await res.json();
-        if (!data.ok || !data.result) { console.log('[TELEGRAM] Poll no data:', data?.description); return; }
-        if (data.result.length > 0) console.log('[TELEGRAM] Poll got', data.result.length, 'updates, offset:', lastUpdateId);
+        if (!data.ok || !data.result) {
+            const desc = data?.description || '';
+            if (desc.includes('Conflict')) {
+                pollFailCount++;
+            } else {
+                logMsg('[TELEGRAM] Poll fail (' + res.status + '): ' + desc);
+            }
+            return;
+        }
+        pollFailCount = 0;
+        if (!pollConnected) { pollConnected = true; logMsg('[TELEGRAM] Connected'); }
+        if (data.result.length === 0) return;
         let maxOffset = lastUpdateId;
         for (const update of data.result) {
             try {
                 const nextOffset = update.update_id + 1;
                 if (nextOffset > maxOffset) maxOffset = nextOffset;
                 const msg = update.message || update.channel_post;
-                if (!msg) continue;
-                if (!msg.text) continue;
+                if (!msg || !msg.text) continue;
                 const text = msg.text.trim();
                 if (!text) continue;
 
                 const entry = parseCaptchaReply(msg);
                 if (entry) {
-                    console.log('[TELEGRAM] Captcha reply from', entry.profileName, 'uid:', entry.discordUserId, 'text:', text);
                     if (onCaptchaReply) {
                         const p = onCaptchaReply(entry.discordUserId, text);
                         if (p && typeof p.then === 'function') await p;
                     }
                     if (onTelegramMessage) onTelegramMessage(text, entry.discordUserId, entry.profileName);
                 } else {
-                    console.log('[TELEGRAM] Non-captcha reply:', text.slice(0, 50));
                     if (onTelegramMessage) onTelegramMessage(text, null, null);
                 }
             } catch (e) {
-                console.error('[TELEGRAM] Lỗi xử lý update:', update.update_id, e.message);
+                logMsg('[TELEGRAM] Update error: ' + update.update_id + ' ' + e.message);
             }
         }
         lastUpdateId = maxOffset;
-    } catch (e) { console.error('[TELEGRAM] Polling error:', e.message); }
-    finally { if (gen === pollGen) captchaPollTimeout = setTimeout(() => pollLoop(gen), 2000); }
+    } catch (e) { /* network */ }
+    finally {
+        if (gen === pollGen) {
+            let delay = POLL_GAP;
+            if (pollFailCount > 0) {
+                delay = Math.min(CONFLICT_BACKOFF_MS * pollFailCount, CONFLICT_BACKOFF_MAX);
+            }
+            captchaPollTimeout = setTimeout(() => pollLoop(gen), delay);
+        }
+    }
 }
 
-function startCaptchaPolling(captchaHandler, messageHandler) {
+let pollConnected = false;
+
+const POLL_RESTART_DELAY = 2000;
+
+function startCaptchaPolling(captchaHandler, messageHandler, resetOffset = false) {
     onCaptchaReply = captchaHandler;
     onTelegramMessage = messageHandler;
     if (captchaPollInterval) return;
+    pollConnected = false;
     pollGen++;
-    lastUpdateId = 0;
+    if (resetOffset) lastUpdateId = 0;
     captchaPollInterval = true;
     if (captchaPollTimeout) clearTimeout(captchaPollTimeout);
     const gen = pollGen;
-    captchaPollTimeout = setTimeout(() => pollLoop(gen), 0);
+    const needsDelay = !resetOffset && lastUpdateId > 0;
+    const token = CONFIG.TELEGRAM_BOT_TOKEN;
+    const masked = token ? token.slice(0, 8) + '...' + token.slice(-4) : 'none';
+    logMsg(`[TELEGRAM] Polling starting (gen ${gen}) bot: ${masked} delay: ${needsDelay ? POLL_RESTART_DELAY + 'ms' : 'none'}`);
+    captchaPollTimeout = setTimeout(() => pollLoop(gen), needsDelay ? POLL_RESTART_DELAY : 0);
 }
 
 function stopCaptchaPolling() {
@@ -412,4 +452,4 @@ async function testTelegramCaptcha(opts) {
     }
 }
 
-module.exports = { showCaptchaAlert, closeCaptchaAlert, sendWebhook, sendCatchWebhook, sendTelegram, sendTelegramCatch, testDiscord, testTelegram, testTelegramCaptcha, sendCaptchaToTelegram, startCaptchaPolling, stopCaptchaPolling };
+module.exports = { showCaptchaAlert, closeCaptchaAlert, sendWebhook, sendCatchWebhook, sendTelegram, sendTelegramCatch, testDiscord, testTelegram, testTelegramCaptcha, sendCaptchaToTelegram, startCaptchaPolling, stopCaptchaPolling, setLogBuffer };

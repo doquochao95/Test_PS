@@ -448,18 +448,22 @@ ipcMain.handle('get-settings', () => {
 const BOOL_KEYS = new Set(['discordNotify', 'telegramNotify', 'lockScreenEnabled', 'autoBreak', 'battleAutoHeal']);
 
 ipcMain.handle('save-settings', (e, s) => {
+    const oldToken = settingsOverrides.telegramBotToken;
+    const oldChatId = settingsOverrides.telegramChatId;
     for (const k of SETTING_KEYS) {
         if (s[k] !== undefined) settingsOverrides[k] = BOOL_KEYS.has(k) ? !!s[k] : s[k];
     }
     settingsOverrides.lockScreenEnabled = !!s.lockScreenEnabled;
+    const tokenChanged = oldToken !== settingsOverrides.telegramBotToken || oldChatId !== settingsOverrides.telegramChatId;
     saveSettingsFile();
     applySettings();
     stopCaptchaPolling();
-    initTelegramPolling();
+    initTelegramPolling(tokenChanged);
     return true;
 });
 
-const { showCaptchaAlert, testDiscord, testTelegram, testTelegramCaptcha, startCaptchaPolling, stopCaptchaPolling, sendCaptchaToTelegram } = require('./notifier');
+const { showCaptchaAlert, testDiscord, testTelegram, testTelegramCaptcha, startCaptchaPolling, stopCaptchaPolling, sendCaptchaToTelegram, setLogBuffer } = require('./notifier');
+setLogBuffer(globalLogBuffer);
 
 ipcMain.handle('test-discord', async (e, opts) => {
     return await testDiscord(opts);
@@ -478,8 +482,17 @@ ipcMain.handle('test-popup', async (e, opts) => {
     return { success: true };
 });
 
-function initTelegramPolling() {
+function initTelegramPolling(resetOffset) {
+    const hasDiscord = !!settingsOverrides.webhookUrl;
     const hasTelegram = settingsOverrides.telegramBotToken && settingsOverrides.telegramChatId;
+    const canDiscordNotify = hasDiscord && settingsOverrides.discordNotify !== false;
+    const canTelegramNotify = hasTelegram && settingsOverrides.telegramNotify !== false;
+    const notifyDiscord = `[NOTIFY] Discord webhook: ${hasDiscord ? (canDiscordNotify ? '✅' : '⚠️ disabled') : '❌ not configured'}`;
+    const notifyTelegram = `[NOTIFY] Telegram captcha: ${hasTelegram ? (canTelegramNotify ? '✅' : '⚠️ disabled') : '❌ not configured'}`;
+    console.log(notifyDiscord);
+    console.log(notifyTelegram);
+    globalLogBuffer.push(notifyDiscord, notifyTelegram);
+    if (globalLogBuffer.length > 500) globalLogBuffer.splice(0, globalLogBuffer.length - 500);
     if (!hasTelegram) return;
     startCaptchaPolling(
         (discordUserId, code) => {
@@ -498,7 +511,8 @@ function initTelegramPolling() {
             console.log(msg);
             globalLogBuffer.push(msg);
             if (globalLogBuffer.length > 500) globalLogBuffer.splice(0, globalLogBuffer.length - 500);
-        }
+        },
+        resetOffset
     );
 }
 
