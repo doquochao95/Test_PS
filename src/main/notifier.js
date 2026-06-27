@@ -6,6 +6,8 @@ const { log } = require('./human-behavior');
 let sharedLogBuffer = null;
 function setLogBuffer(buf) { sharedLogBuffer = buf; }
 
+const captchaAlertProcesses = new Map();
+
 function logMsg(...args) {
     const msg = `[${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}] ${args.join(' ')}`;
     console.log(msg);

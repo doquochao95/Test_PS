@@ -462,7 +462,7 @@ ipcMain.handle('save-settings', (e, s) => {
     return true;
 });
 
-const { showCaptchaAlert, testDiscord, testTelegram, testTelegramCaptcha, startCaptchaPolling, stopCaptchaPolling, sendCaptchaToTelegram, setLogBuffer } = require('./notifier');
+const { showCaptchaAlert, testDiscord, testTelegram, testTelegramCaptcha, sendWebhook, sendTelegram, startCaptchaPolling, stopCaptchaPolling, sendCaptchaToTelegram, setLogBuffer } = require('./notifier');
 setLogBuffer(globalLogBuffer);
 
 ipcMain.handle('test-discord', async (e, opts) => {
@@ -504,13 +504,32 @@ function initTelegramPolling(resetOffset) {
             console.log('[CAPTCHA] Typing code for', entry.bot.profile?.name || idx, ':', code);
             return entry.bot.typeCode(code);
         },
-        (text, discordUserId, profileName) => {
+        async (text, discordUserId, profileName) => {
             const ts = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             const tag = profileName ? `[${profileName}]` : (discordUserId ? `[${discordUserId}]` : '[Global]');
             const msg = `[${ts}] [Telegram] ${tag} ${text}`;
             console.log(msg);
             globalLogBuffer.push(msg);
             if (globalLogBuffer.length > 500) globalLogBuffer.splice(0, globalLogBuffer.length - 500);
+
+            if (!discordUserId && !profileName && text.startsWith('/')) {
+                const cmd = text.toLowerCase().split(/\s+/)[0];
+                if (cmd === '/pause' || cmd === '/resume') {
+                    for (const key of Object.keys(botMap)) {
+                        if (cmd === '/pause') botMap[key].bot.handlePause();
+                        else if (botMap[key]) botMap[key].bot.handleResume();
+                    }
+                    const count = profiles.length;
+                    const discordMentions = profiles.map(p => `<@${p.discordUserId}>`).join(' ');
+                    const teleNames = profiles.map(p => p.name).join(', ');
+                    const action = cmd === '/pause' ? '⏸️ **Pause**' : '▶️ **Resume**';
+                    sendWebhook(`${action} · ${count} profile\n${discordMentions}`);
+                    sendTelegram(`${action.replace(/\*\*/g, '')} — ${count} profile\n👤 ${teleNames}`);
+                    console.log(`[${ts}] [Telegram] ${action}`);
+                    globalLogBuffer.push(`[${ts}] [Telegram] ${action}`);
+                }
+                if (globalLogBuffer.length > 500) globalLogBuffer.splice(0, globalLogBuffer.length - 500);
+            }
         },
         resetOffset
     );
