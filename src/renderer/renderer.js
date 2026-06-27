@@ -1,6 +1,7 @@
 let profiles = [];
 let allLogs = [];
 let logUserScrolled = false;
+const hiddenWebviews = new Set();
 
 function gridForCount(n) {
     if (n <= 0) return { cols: 1, rows: 1 };
@@ -11,7 +12,7 @@ function gridForCount(n) {
 
 function updateGrid() {
     const content = document.getElementById('content');
-    const n = content.querySelectorAll('webview').length;
+    const n = content.querySelectorAll('webview:not(.wv-hidden)').length;
     const { cols, rows } = gridForCount(n || 1);
     content.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
     content.style.gridTemplateRows = `repeat(${rows}, 1fr)`;
@@ -42,6 +43,12 @@ async function init() {
         window.api.onCaptchaAlert((idx) => {
             const wv = document.getElementById(`wv-${idx}`);
             if (!wv) return;
+            if (hiddenWebviews.has(idx)) {
+                hiddenWebviews.delete(idx);
+                wv.classList.remove('wv-hidden');
+                updateGrid();
+                pollStatus();
+            }
             wv.classList.add('captcha-alert');
             setTimeout(() => wv.classList.remove('captcha-alert'), 12000);
         });
@@ -79,6 +86,7 @@ function buildProfileCards() {
                 <span class="p-status" id="pstatus-${i}"></span>
                 <span style="margin-left:auto;display:flex;align-items:center;gap:2px;flex:none">
                     <button id="sidebar-${i}" onclick="injectSidebar(${i})" title="Thu gọn/mở sidebar Discord" disabled style="flex:none;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 4px;white-space:nowrap">⋮ Sidebar</button>
+                    <button id="hide-${i}" onclick="toggleHide(${i})" title="Ẩn/Hiện webview" disabled style="flex:none;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 4px;white-space:nowrap">👁 Hide</button>
                     <button onclick="editProfile(${i})" title="Sửa" style="flex:none;background:none;border:none;color:#4a8;cursor:pointer;font-size:13px;padding:1px 2px">✏️</button>
                     <button onclick="deleteProfile(${i})" title="Xoá" style="flex:none;background:none;border:none;color:#e45;cursor:pointer;font-size:11px;padding:1px 2px">✕</button>
                 </span>
@@ -194,6 +202,7 @@ function createWebview(idx) {
 function removeWebview(idx) {
     const wv = document.getElementById(`wv-${idx}`);
     if (wv) wv.remove();
+    hiddenWebviews.delete(idx);
     updateGrid();
 }
 
@@ -400,10 +409,25 @@ async function pollStatus() {
             if (sidebarBtn) sidebarBtn.disabled = true;
             if (releasedupBtn) releasedupBtn.disabled = true;
             if (marketviewBtn) marketviewBtn.disabled = true;
+            const hideBtn = document.getElementById(`hide-${i}`);
+            if (hideBtn) { hideBtn.disabled = true; hideBtn.textContent = '👁 Hide'; hideBtn.style.background = '#0f3460'; hideBtn.style.borderColor = '#1a1a4e'; }
             continue;
         }
 
         if (startstopBtn) { startstopBtn.textContent = '⏹ Stop'; startstopBtn.disabled = false; startstopBtn.title = 'Dừng bot'; }
+        const hideBtn = document.getElementById(`hide-${i}`);
+        if (hideBtn) {
+            hideBtn.disabled = false;
+            if (hiddenWebviews.has(i)) {
+                hideBtn.textContent = '👁 Show';
+                hideBtn.style.background = '#5a1a1a';
+                hideBtn.style.borderColor = '#7a2a2a';
+            } else {
+                hideBtn.textContent = '👁 Hide';
+                hideBtn.style.background = '#0f3460';
+                hideBtn.style.borderColor = '#1a1a4e';
+            }
+        }
         if (spawnBtn) spawnBtn.disabled = false;
         if (fishBtn) fishBtn.disabled = false;
         if (battleBtn) {
@@ -551,6 +575,21 @@ async function pollStatus() {
             breakBtn.textContent = '☕ Break';
             breakBtn.style.background = '#0f3460';
             breakBtn.style.borderColor = '#1a1a4e';
+        }
+    }
+
+    const allHidden = profiles.length > 0 && profiles.every((_, i) => !document.getElementById(`wv-${i}`) || hiddenWebviews.has(i));
+    const hideAllBtn = document.getElementById('btn-all-hide');
+    if (hideAllBtn) {
+        hideAllBtn.disabled = false;
+        if (allHidden) {
+            hideAllBtn.textContent = '👁 Show All';
+            hideAllBtn.style.background = '#5a1a1a';
+            hideAllBtn.style.borderColor = '#7a2a2a';
+        } else {
+            hideAllBtn.textContent = '👁 Hide';
+            hideAllBtn.style.background = '#0f3460';
+            hideAllBtn.style.borderColor = '#1a1a4e';
         }
     }
 
@@ -717,6 +756,37 @@ async function toggleStartStop(idx) {
     } else {
         await startProfile(idx);
     }
+}
+
+function toggleHide(idx) {
+    const wv = document.getElementById(`wv-${idx}`);
+    if (!wv) return;
+    if (hiddenWebviews.has(idx)) {
+        hiddenWebviews.delete(idx);
+        wv.classList.remove('wv-hidden');
+    } else {
+        hiddenWebviews.add(idx);
+        wv.classList.add('wv-hidden');
+    }
+    updateGrid();
+    pollStatus();
+}
+
+function allToggleHide() {
+    const allHidden = profiles.every((_, i) => hiddenWebviews.has(i) || !document.getElementById(`wv-${i}`));
+    for (let i = 0; i < profiles.length; i++) {
+        const wv = document.getElementById(`wv-${i}`);
+        if (!wv) continue;
+        if (allHidden) {
+            hiddenWebviews.delete(i);
+            wv.classList.remove('wv-hidden');
+        } else {
+            hiddenWebviews.add(i);
+            wv.classList.add('wv-hidden');
+        }
+    }
+    updateGrid();
+    pollStatus();
 }
 
 async function allRestart() {

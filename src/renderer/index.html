@@ -43,6 +43,7 @@ body {
   background: #0a0a1a;
 }
 #content webview { width: 100%; height: 100%; border: none; }
+#content webview.wv-hidden { display: none; }
 
 /* ── Bottom bar ── */
 #bottom-bar {
@@ -280,6 +281,7 @@ body {
         <button id="btn-all-break" onclick="allToggleBreak()" title="Break / Wake tất cả">☕ Break</button>
         <button id="btn-all-sidebar" onclick="allToggleSidebar()" title="Thu gọn/mở sidebar tất cả">⋮ Sidebar</button>
         <button onclick="showProfileModal()" style="background:#1a5a2e;border-color:#2a7a3e">+ Profile</button>
+        <button id="btn-all-hide" onclick="allToggleHide()" title="Ẩn/Hiện tất cả webview">👁 Hide</button>
         <button onclick="showSettingsModal()" style="background:#2a2a5a;border-color:#4a4a7a">⚙ Settings</button>
         <span class="bb-summary" id="bb-summary"></span>
       </div>
