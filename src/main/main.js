@@ -334,6 +334,10 @@ ipcMain.handle('devtools-view', (e, idx) => {
     if (entry) entry.bot.wc.openDevTools({ mode: 'detach' });
 });
 
+ipcMain.handle('devtools-main', () => {
+    if (mainWin) mainWin.webContents.openDevTools({ mode: 'detach' });
+});
+
 // ── Settings ────────────────────────────────────────────────────────────
 
 const SETTING_KEYS = [

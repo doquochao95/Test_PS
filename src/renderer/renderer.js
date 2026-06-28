@@ -87,6 +87,7 @@ function buildProfileCards() {
                 <span style="margin-left:auto;display:flex;align-items:center;gap:2px;flex:none">
                     <button id="sidebar-${i}" onclick="injectSidebar(${i})" title="Thu gọn/mở sidebar Discord" disabled style="flex:none;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 4px;white-space:nowrap">⋮ Sidebar</button>
                     <button id="hide-${i}" onclick="toggleHide(${i})" title="Ẩn/Hiện webview" disabled style="flex:none;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 4px;white-space:nowrap">👁 Hide</button>
+                    <button id="devtools-${i}" onclick="openDevtools(${i})" title="Mở DevTools của webview này" style="flex:none;background:none;border:none;color:#8af;cursor:pointer;font-size:13px;padding:1px 2px">🔍</button>
                     <button onclick="editProfile(${i})" title="Sửa" style="flex:none;background:none;border:none;color:#4a8;cursor:pointer;font-size:13px;padding:1px 2px">✏️</button>
                     <button onclick="deleteProfile(${i})" title="Xoá" style="flex:none;background:none;border:none;color:#e45;cursor:pointer;font-size:11px;padding:1px 2px">✕</button>
                 </span>
@@ -322,6 +323,14 @@ async function sendMarketView(idx) {
     else if (result === 'removed' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
 }
 
+async function openDevtools(idx) {
+    await window.api.devtoolsView(idx);
+}
+
+async function openDevtoolsMain() {
+    await window.api.devtoolsMain();
+}
+
 async function injectSidebar(idx) {
     await window.api.injectSidebar(idx);
     pollStatus();
@@ -411,6 +420,8 @@ async function pollStatus() {
             if (marketviewBtn) marketviewBtn.disabled = true;
             const hideBtn = document.getElementById(`hide-${i}`);
             if (hideBtn) { hideBtn.disabled = true; hideBtn.textContent = '👁 Hide'; hideBtn.style.background = '#0f3460'; hideBtn.style.borderColor = '#1a1a4e'; }
+            const devBtn = document.getElementById(`devtools-${i}`);
+            if (devBtn) devBtn.disabled = true;
             continue;
         }
 
@@ -447,6 +458,8 @@ async function pollStatus() {
             }
         }
         if (restartBtn) restartBtn.disabled = false;
+        const devBtn = document.getElementById(`devtools-${i}`);
+        if (devBtn) devBtn.disabled = false;
         if (sidebarBtn) {
             sidebarBtn.disabled = !s.sidebarReady;
             sidebarBtn.textContent = '⋮ Sidebar';

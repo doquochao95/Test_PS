@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('api', {
     logMessage: (profileName, message) => ipcRenderer.invoke('log-message', profileName, message),
     getLogs: () => ipcRenderer.invoke('get-logs'),
     devtoolsView: (idx) => ipcRenderer.invoke('devtools-view', idx),
+    devtoolsMain: () => ipcRenderer.invoke('devtools-main'),
     onProfilesUpdated: (cb) => ipcRenderer.on('profiles-updated', (e, ps) => cb(ps)),
     onCaptchaAlert: (cb) => ipcRenderer.on('captcha-alert', (e, idx) => cb(idx)),
     onMaximizeChange: (cb) => ipcRenderer.on('maximize-change', (e, val) => cb(val)),
