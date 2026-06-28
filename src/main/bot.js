@@ -394,7 +394,7 @@ class BotInstance {
     }
 
     async checkCatchResult(label, isFishing, borderLeftColor) {
-        for (let j = 0; j < 50; j++) {
+        for (let j = 0; j < 20; j++) {
             await delay(rand(400, 700));
             const data = await this.getLastEmbedSkipNonEmbed();
             if (!data) continue;
@@ -414,7 +414,7 @@ class BotInstance {
                 }
                 return true;
             }
-            if (full.includes('broke out') || full.includes('got away')) {
+            if (full.includes('broke out') || full.includes('got away') || full.includes('ran away')) {
                 const pokeName = data.pokeName || '';
                 const rarity = data.footer || '';
                 this.log(`${label} ❌ ${colorByRarity(pokeName, rarity)} đã thoát!`);
@@ -430,6 +430,20 @@ class BotInstance {
                 return false;
             }
             if (full.includes('captcha')) { await this.handleCaptcha(); return null; }
+            if (j > 3) {
+                const lastText = await this.getLastMessageText();
+                if (lastText.toLowerCase().includes('this interaction failed')) {
+                    this.log(`${label} ⚠️ This interaction failed, bỏ qua...`);
+                    return null;
+                }
+            }
+            if (j > 5) {
+                const hasEnabled = await this.exec(`document.querySelector('[role="article"]:last-child button:not([disabled])')`);
+                if (!hasEnabled) {
+                    this.log(`${label} ⚠️ Nút catch bị disabled, bỏ qua...`);
+                    return null;
+                }
+            }
         }
         this.log(`${label} ⚠️ Không xác định được kết quả bắt.`);
         return null;
