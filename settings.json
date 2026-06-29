@@ -28,6 +28,9 @@
     "lockScreenEnabled": true,
     "discordNotify": false,
     "telegramNotify": false,
+    "zaloBotToken": "",
+    "zaloChatId": "",
+    "zaloNotify": false,
     "autoBreak": true,
     "battleAutoHeal": true
 }

@@ -345,6 +345,25 @@ body {
         </div>
       </div>
       <div class="settings-group">
+        <div class="settings-group-title">Zalo</div>
+        <div class="settings-grid">
+          <div>
+            <label for="set-zaloBotToken" title="Zalo Bot Token">Bot Token</label>
+            <input id="set-zaloBotToken" type="text" placeholder="Token" oninput="updateZaloBtn()">
+          </div>
+          <div>
+            <label for="set-zaloChatId" title="Zalo Chat ID">Chat ID</label>
+            <input id="set-zaloChatId" type="text" placeholder="Gõ tay hoặc bấm Auto detect" oninput="updateZaloBtn()">
+          </div>
+          <div style="padding-top:22px;display:flex;flex-direction:column;gap:4px">
+            <button id="btn-zalo-autodetect" onclick="toggleZaloAutoDetect()" title="Tự động lấy Chat ID từ tin nhắn Zalo" style="width:100%;padding:4px;border-radius:4px;font-size:10px;cursor:pointer;font-weight:600;color:#fff;border:1px solid #1a1a4e;background:#2a2a5a">📡 Auto detect Chat ID</button>
+            <button id="btn-zalo-notify" onclick="toggleZaloNotify()" style="width:100%;padding:6px;border-radius:4px;font-size:12px;cursor:pointer;font-weight:600;color:#fff;border:none">Zalo</button>
+            <button id="btn-test-zalo" onclick="testZalo()" style="width:100%;padding:4px;border-radius:4px;font-size:10px;cursor:pointer;font-weight:600;color:#fff;border:none;background:#2a2a5a">🧪 Test</button>
+            <button id="btn-test-zalo-captcha" onclick="testZaloCaptcha()" style="width:100%;padding:4px;border-radius:4px;font-size:10px;cursor:pointer;font-weight:600;color:#fff;border:none;background:#5a1a1a">🧪 Test Captcha</button>
+          </div>
+        </div>
+      </div>
+      <div class="settings-group">
         <div class="settings-group-title">Cooldown</div>
         <div class="settings-grid">
           <div>

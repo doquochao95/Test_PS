@@ -693,6 +693,7 @@ let lockScreenEnabled = true;
 let autoBreak = true;
 let discordNotify = true;
 let telegramNotify = true;
+let zaloNotify = true;
 
 async function allStart() {
     profiles.forEach((_, i) => startProfile(i));
@@ -857,7 +858,7 @@ async function deleteProfile(idx) {
 // ── Settings Modal ──
 
 const SETTINGS_KEYS = [
-    'webhookUrl', 'telegramBotToken', 'telegramChatId',
+    'webhookUrl', 'telegramBotToken', 'telegramChatId', 'zaloBotToken', 'zaloChatId',
     'spawnCooldown', 'fishCooldown',
     'typoChance', 'skipCycleChance', 'naturalPauseChance',
     'naturalPauseMin', 'naturalPauseMax',
@@ -906,11 +907,14 @@ async function showSettingsModal() {
     autoBreak = s.autoBreak !== undefined ? !!s.autoBreak : true;
     discordNotify = !!s.discordNotify;
     telegramNotify = !!s.telegramNotify;
+    zaloNotify = !!s.zaloNotify;
     const cbLock = document.getElementById('set-lock-screen');
     if (cbLock) cbLock.checked = lockScreenEnabled;
     const cbBreak = document.getElementById('set-auto-break');
     if (cbBreak) cbBreak.checked = autoBreak;
     updateNotifyBtns();
+    updateZaloBtn();
+    updateZaloBtn();
     const sel = document.getElementById('test-captcha-profile');
     if (sel) {
         sel.innerHTML = profiles.map((p, i) => `<option value="${i}">${p.name}</option>`).join('');
@@ -1003,6 +1007,76 @@ async function testPopup() {
     btn.disabled = false;
 }
 
+function updateZaloBtn() {
+    const hasToken = document.getElementById('set-zaloBotToken')?.value.trim().length > 0;
+    const btn = document.getElementById('btn-zalo-notify');
+    if (!btn) return;
+    btn.disabled = !hasToken;
+    const icon = !hasToken ? '⚫' : (zaloNotify ? '🔵' : '⚫');
+    btn.textContent = `${icon} Zalo: ${hasToken ? (zaloNotify ? 'ON' : 'OFF') : '---'}`;
+    btn.style.background = !hasToken ? '#333' : zaloNotify ? '#1a5a2e' : '#5a1a1a';
+}
+
+function toggleZaloNotify() {
+    const btn = document.getElementById('btn-zalo-notify');
+    if (btn.disabled) return;
+    zaloNotify = !zaloNotify;
+    const icon = zaloNotify ? '🔵' : '⚫';
+    btn.textContent = `${icon} Zalo: ${zaloNotify ? 'ON' : 'OFF'}`;
+    btn.style.background = zaloNotify ? '#1a5a2e' : '#5a1a1a';
+}
+
+let zaloAutoDetectEnabled = false;
+
+function toggleZaloAutoDetect() {
+    zaloAutoDetectEnabled = !zaloAutoDetectEnabled;
+    const btn = document.getElementById('btn-zalo-autodetect');
+    if (!btn) return;
+    if (zaloAutoDetectEnabled) {
+        btn.textContent = '📡 Auto detect Chat ID ✓';
+        btn.style.background = '#1a5a2e';
+        btn.style.borderColor = '#2a7a3e';
+    } else {
+        btn.textContent = '📡 Auto detect Chat ID';
+        btn.style.background = '#2a2a5a';
+        btn.style.borderColor = '#1a1a4e';
+    }
+}
+
+function disableZaloAutoDetect() {
+    if (!zaloAutoDetectEnabled) return;
+    zaloAutoDetectEnabled = false;
+    const btn = document.getElementById('btn-zalo-autodetect');
+    if (!btn) return;
+    btn.textContent = '📡 Auto detect Chat ID';
+    btn.style.background = '#2a2a5a';
+    btn.style.borderColor = '#1a1a4e';
+}
+
+window.api.onZaloAutoDetect((chatId) => {
+    const input = document.getElementById('set-zaloChatId');
+    if (!input || !zaloAutoDetectEnabled) return;
+    input.value = chatId;
+    updateZaloBtn();
+    disableZaloAutoDetect();
+});
+
+async function testZalo() {
+    const btn = document.getElementById('btn-test-zalo');
+    btn.textContent = '⏳...';
+    btn.disabled = true;
+    const botToken = document.getElementById('set-zaloBotToken')?.value.trim();
+    const chatId = document.getElementById('set-zaloChatId')?.value.trim();
+    const result = await window.api.testZalo({ botToken, userId: chatId });
+    btn.textContent = '🧪 Test';
+    btn.disabled = false;
+    if (result.success) {
+        alert('✅ Test Zalo thành công!');
+    } else {
+        alert('❌ Zalo thất bại:\n' + (result.error || 'Lỗi không xác định'));
+    }
+}
+
 async function testTelegram() {
     const btn = document.getElementById('btn-test-telegram');
     btn.textContent = '⏳...';
@@ -1016,6 +1090,31 @@ async function testTelegram() {
         alert('✅ Test Telegram thành công!');
     } else {
         alert('❌ Telegram thất bại:\n' + (result.error || 'Lỗi không xác định'));
+    }
+}
+
+async function testZaloCaptcha() {
+    const btn = document.getElementById('btn-test-zalo-captcha');
+    btn.textContent = '⏳...';
+    btn.disabled = true;
+    const sel = document.getElementById('test-captcha-profile');
+    const idx = parseInt(sel?.value);
+    const profile = profiles[idx];
+    if (!profile) {
+        alert('❌ Vui lòng chọn profile');
+        btn.textContent = '🧪 Test Captcha';
+        btn.disabled = false;
+        return;
+    }
+    const botToken = document.getElementById('set-zaloBotToken')?.value.trim();
+    const chatId = document.getElementById('set-zaloChatId')?.value.trim();
+    const result = await window.api.testZaloCaptcha({ botToken, chatId, profileName: profile.name, discordUserId: profile.discordUserId });
+    btn.textContent = '🧪 Test Captcha';
+    btn.disabled = false;
+    if (result.success) {
+        alert('✅ Test Captcha Zalo thành công!');
+    } else {
+        alert('❌ Zalo captcha thất bại:\n' + (result.error || 'Lỗi không xác định'));
     }
 }
 
@@ -1036,6 +1135,7 @@ async function saveSettings() {
     }
     data.discordNotify = discordNotify;
     data.telegramNotify = telegramNotify;
+    data.zaloNotify = zaloNotify;
     data.lockScreenEnabled = lockScreenEnabled;
     data.autoBreak = autoBreak;
     await window.api.saveSettings(data);

@@ -3,7 +3,7 @@ const fs = require('fs');
 const { CONFIG, getMaxBall, getMaxBallByBorderColor, colorByRarity } = require('./config');
 const Stats = require('./stats');
 const { rand, delay } = require('./human-behavior');
-const { sendCatchWebhook, sendTelegramCatch, sendWebhook, sendTelegram, showCaptchaAlert, closeCaptchaAlert, sendCaptchaToTelegram } = require('./notifier');
+const { sendCatchWebhook, sendTelegramCatch, sendZaloCatch, sendWebhook, sendTelegram, sendZalo, showCaptchaAlert, closeCaptchaAlert, sendCaptchaToTelegram, sendCaptchaToZalo } = require('./notifier');
 
 class BotInstance {
     constructor(wc, profile) {
@@ -411,6 +411,7 @@ class BotInstance {
                 if (shouldNotify) {
                     await sendCatchWebhook(pokeName, rarity, true, this.profile.discordUserId, data.imageUrl);
                     await sendTelegramCatch(pokeName, rarity, true, this.profile.name, data.imageUrl);
+                    await sendZaloCatch(pokeName, rarity, true, this.profile.name, data.imageUrl);
                 }
                 return true;
             }
@@ -426,6 +427,7 @@ class BotInstance {
                 if (shouldNotify) {
                     await sendCatchWebhook(pokeName, rarity, false, this.profile.discordUserId, data.imageUrl);
                     await sendTelegramCatch(pokeName, rarity, false, this.profile.name, data.imageUrl);
+                    await sendZaloCatch(pokeName, rarity, false, this.profile.name, data.imageUrl);
                 }
                 return false;
             }
@@ -909,28 +911,20 @@ class BotInstance {
         this.log('⏳ Đợi captcha được giải, sẽ tự động resume...');
         await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!', this.profile.discordUserId);
         if (CONFIG.TELEGRAM_NOTIFY && CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID) {
-            let buf = null;
             this.lastCaptchaImageUrl = await this.getCaptchaImageUrl();
-            if (!this.lastCaptchaImageUrl) this.log('[CAPTCHA] Không tìm thấy URL ảnh captcha từ Discord embed, fallback screenshot...');
             if (this.lastCaptchaImageUrl) {
-                try {
-                    const res = await fetch(this.lastCaptchaImageUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-                    buf = Buffer.from(await res.arrayBuffer());
-                    this.log('[CAPTCHA] Đã tải ảnh từ URL:', this.lastCaptchaImageUrl.slice(0, 60) + '...');
-                } catch (e) {
-                    this.log('[CAPTCHA] Lỗi tải ảnh từ URL, fallback screenshot:', e.message);
-                }
-            }
-            if (!buf) buf = await this.captureScreenshot();
-            if (buf) {
-                await sendCaptchaToTelegram(buf, this.profile.name, this.profile.discordUserId);
+                this.log('[CAPTCHA] Gửi captcha từ URL:', this.lastCaptchaImageUrl.slice(0, 60) + '...');
+                await sendCaptchaToTelegram(this.lastCaptchaImageUrl, this.profile.name, this.profile.discordUserId);
+                await sendCaptchaToZalo(this.lastCaptchaImageUrl, this.profile.name, this.profile.discordUserId);
             } else {
-                this.log('[CAPTCHA] ⚠️ Không có ảnh captcha (cả URL và screenshot đều fail), gửi text fallback');
+                this.log('[CAPTCHA] ⚠️ Không tìm thấy URL ảnh captcha');
                 await sendTelegram('🚨 CAPTCHA DETECTED! Reply mã captcha vào đây!', this.profile.name);
+                await sendZalo('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!', this.profile.name);
             }
         } else {
             this.log('[CAPTCHA] ⚠️ Telegram notify disabled hoặc thiếu token/chatId, gửi text fallback...');
             await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!', this.profile.name);
+            await sendZalo('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!', this.profile.name);
         }
         showCaptchaAlert(null, this.profile.name);
         if (this.onCaptcha) this.onCaptcha();
@@ -1000,6 +994,7 @@ class BotInstance {
             this.log(`[STATUS] Auto Spawn: ${this.state.autoSpawn} | Auto Fish: ${this.state.autoFish} | Auto Battle: ${this.state.autoBattle}`);
             if (CONFIG.WEBHOOK_URL) await sendWebhook('✅ Captcha solved, bot resumed!', this.profile.discordUserId);
             await sendTelegram('✅ Captcha solved! Bot tiếp tục tự động.', this.profile.name);
+            await sendZalo('✅ Captcha solved! Bot tiếp tục tự động.', this.profile.name);
             closeCaptchaAlert(this.profile.name);
             this.savedState = null;
         }
@@ -1009,6 +1004,7 @@ class BotInstance {
             this.log('⏳ Chờ 900s để tự động resume...');
             if (CONFIG.WEBHOOK_URL) await sendWebhook('❌ Captcha failed, banned for 15min', this.profile.discordUserId);
             await sendTelegram('❌ Captcha sai! Bị ban 15 phút. Đang chờ tự động resume...', this.profile.name);
+            await sendZalo('❌ Captcha sai! Bị ban 15 phút. Đang chờ tự động resume...', this.profile.name);
             await delay(CONFIG.CAPTCHA_BAN_WAIT_MS);
             this.state.autoSpawn = this.savedState.autoSpawn;
             this.state.autoFish = this.savedState.autoFish;
@@ -1040,17 +1036,15 @@ class BotInstance {
                 this.lastCaptchaImageUrl = newUrl;
                 this.log('[CAPTCHA] Captcha mới xuất hiện, gửi lại ảnh lên Telegram...');
                 await sendTelegram('❌ Captcha sai! Nhập mã captcha mới bên dưới:', this.profile.name);
+                await sendZalo('❌ Captcha sai! Giải captcha mới trong Discord!', this.profile.name);
             }
-            let buf = null;
-            try {
-                const res = await fetch(newUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-                buf = Buffer.from(await res.arrayBuffer());
-            } catch (e) {
-                this.log('[CAPTCHA] Lỗi tải ảnh URL, fallback screenshot:', e.message);
+            if (newUrl) {
+                this.log('[CAPTCHA] Gửi ảnh captcha:', newUrl.slice(0, 60) + '...');
+                await sendCaptchaToTelegram(newUrl, this.profile.name, this.profile.discordUserId);
+                await sendCaptchaToZalo(newUrl, this.profile.name, this.profile.discordUserId);
             }
-            if (!buf) buf = await this.captureScreenshot();
-            if (buf) await sendCaptchaToTelegram(buf, this.profile.name, this.profile.discordUserId);
         }
+
     }
 
     async handleCatchResult(label, data, rarity) {

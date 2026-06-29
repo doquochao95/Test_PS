@@ -342,7 +342,7 @@ ipcMain.handle('devtools-main', () => {
 
 const SETTING_KEYS = [
     // String
-    'webhookUrl', 'telegramBotToken', 'telegramChatId', 'battleMoveSelection',
+    'webhookUrl', 'telegramBotToken', 'telegramChatId', 'zaloBotToken', 'zaloChatId', 'battleMoveSelection',
     // Number
     'spawnCooldown', 'fishCooldown', 'battleCooldown',
     'humanTypeMean', 'humanTypeStd', 'humanTypeMin', 'humanTypeMax',
@@ -354,7 +354,7 @@ const SETTING_KEYS = [
     'sessionBreakDurationMin', 'sessionBreakDurationMax',
     'captchaBanWaitMs', 'staleCaptchaSkipMs',
     // Boolean
-    'lockScreenEnabled', 'discordNotify', 'telegramNotify', 'autoBreak', 'battleAutoHeal',
+    'lockScreenEnabled', 'discordNotify', 'telegramNotify', 'zaloNotify', 'autoBreak', 'battleAutoHeal',
 ];
 
 let lockScreenEnabled = true;
@@ -371,7 +371,7 @@ function loadSettings() {
     } catch (e) { console.error('[SETTINGS] Lỗi load:', e.message); }
     const defaults = {
         // String
-        webhookUrl: '', telegramBotToken: '', telegramChatId: '',
+        webhookUrl: '', telegramBotToken: '', telegramChatId: '', zaloBotToken: '', zaloChatId: '',
         battleMoveSelection: 'first',
         // Number
         spawnCooldown: 10000,
@@ -398,7 +398,7 @@ function loadSettings() {
         staleCaptchaSkipMs: 10000,
         // Boolean
         lockScreenEnabled: true,
-        discordNotify: true, telegramNotify: true,
+        discordNotify: true, telegramNotify: true, zaloNotify: true,
         autoBreak: true,
         battleAutoHeal: true,
     };
@@ -446,10 +446,11 @@ ipcMain.handle('get-settings', () => {
     s.lockScreenEnabled = !!lockScreenEnabled;
     s.canDiscord = !!settingsOverrides.webhookUrl;
     s.canTelegram = !!settingsOverrides.telegramBotToken && !!settingsOverrides.telegramChatId;
+    s.canZalo = !!settingsOverrides.zaloBotToken && !!settingsOverrides.zaloChatId;
     return s;
 });
 
-const BOOL_KEYS = new Set(['discordNotify', 'telegramNotify', 'lockScreenEnabled', 'autoBreak', 'battleAutoHeal']);
+const BOOL_KEYS = new Set(['discordNotify', 'telegramNotify', 'zaloNotify', 'lockScreenEnabled', 'autoBreak', 'battleAutoHeal']);
 
 ipcMain.handle('save-settings', (e, s) => {
     const oldToken = settingsOverrides.telegramBotToken;
@@ -466,7 +467,7 @@ ipcMain.handle('save-settings', (e, s) => {
     return true;
 });
 
-const { showCaptchaAlert, testDiscord, testTelegram, testTelegramCaptcha, sendWebhook, sendTelegram, startCaptchaPolling, stopCaptchaPolling, sendCaptchaToTelegram, setLogBuffer } = require('./notifier');
+const { showCaptchaAlert, testDiscord, testTelegram, testTelegramCaptcha, testZalo, testZaloCaptcha, sendWebhook, sendTelegram, startCaptchaPolling, stopCaptchaPolling, startZaloPolling, stopZaloPolling, sendCaptchaToTelegram, setLogBuffer } = require('./notifier');
 setLogBuffer(globalLogBuffer);
 
 ipcMain.handle('test-discord', async (e, opts) => {
@@ -481,6 +482,14 @@ ipcMain.handle('test-telegram-captcha', async (e, opts) => {
     return await testTelegramCaptcha({ botToken: opts.botToken, chatId: opts.chatId, profileName: opts.profileName, discordUserId: opts.discordUserId });
 });
 
+ipcMain.handle('test-zalo', async (e, opts) => {
+    return await testZalo(opts);
+});
+
+ipcMain.handle('test-zalo-captcha', async (e, opts) => {
+    return await testZaloCaptcha({ botToken: opts.botToken, chatId: opts.chatId, profileName: opts.profileName, discordUserId: opts.discordUserId });
+});
+
 ipcMain.handle('test-popup', async (e, opts) => {
     showCaptchaAlert(null, opts?.profileName || 'Test');
     return { success: true };
@@ -489,15 +498,19 @@ ipcMain.handle('test-popup', async (e, opts) => {
 function initTelegramPolling(resetOffset) {
     const hasDiscord = !!settingsOverrides.webhookUrl;
     const hasTelegram = settingsOverrides.telegramBotToken && settingsOverrides.telegramChatId;
+    const hasZalo = settingsOverrides.zaloBotToken && settingsOverrides.zaloChatId;
     const canDiscordNotify = hasDiscord && settingsOverrides.discordNotify !== false;
     const canTelegramNotify = hasTelegram && settingsOverrides.telegramNotify !== false;
+    const canZaloNotify = hasZalo && settingsOverrides.zaloNotify !== false;
     const notifyDiscord = `[NOTIFY] Discord webhook: ${hasDiscord ? (canDiscordNotify ? '✅' : '⚠️ disabled') : '❌ not configured'}`;
     const notifyTelegram = `[NOTIFY] Telegram captcha: ${hasTelegram ? (canTelegramNotify ? '✅' : '⚠️ disabled') : '❌ not configured'}`;
+    const notifyZalo = `[NOTIFY] Zalo bot: ${hasZalo ? (canZaloNotify ? '✅' : '⚠️ disabled') : '❌ not configured'}`;
     console.log(notifyDiscord);
     console.log(notifyTelegram);
-    globalLogBuffer.push(notifyDiscord, notifyTelegram);
+    console.log(notifyZalo);
+    globalLogBuffer.push(notifyDiscord, notifyTelegram, notifyZalo);
     if (globalLogBuffer.length > 500) globalLogBuffer.splice(0, globalLogBuffer.length - 500);
-    if (!hasTelegram) return;
+    if (!hasTelegram) { initZaloPolling(); return; }
     startCaptchaPolling(
         (discordUserId, code) => {
             const idx = userIdToIdx.get(discordUserId);
@@ -537,6 +550,34 @@ function initTelegramPolling(resetOffset) {
         },
         resetOffset
     );
+
+    initZaloPolling();
+}
+
+function initZaloPolling() {
+    stopZaloPolling();
+    if (!settingsOverrides.zaloBotToken || settingsOverrides.zaloNotify === false) return;
+    startZaloPolling(({ chatId, text, fromName }) => {
+        const ts = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const tag = fromName || chatId;
+        const msg = `[${ts}] [Zalo] [${tag}] ${text}`;
+        console.log(msg);
+        globalLogBuffer.push(msg);
+        if (globalLogBuffer.length > 500) globalLogBuffer.splice(0, globalLogBuffer.length - 500);
+
+        // Tự động lưu chat_id nếu chưa có
+        if (!settingsOverrides.zaloChatId || settingsOverrides.zaloChatId !== chatId) {
+            settingsOverrides.zaloChatId = chatId;
+            saveSettingsFile();
+            const { CONFIG } = require('./config');
+            CONFIG.ZALO_CHAT_ID = chatId;
+            const saved = `[${ts}] [Zalo] ✅ Đã tự động lưu Chat ID: ${chatId}`;
+            console.log(saved);
+            globalLogBuffer.push(saved);
+            if (globalLogBuffer.length > 500) globalLogBuffer.splice(0, globalLogBuffer.length - 500);
+            if (mainWin) mainWin.webContents.send('zalo-chat-detected', chatId);
+        }
+    });
 }
 
 // ── Token IPC ───────────────────────────────────────────────────────────

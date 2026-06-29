@@ -18,6 +18,9 @@ const CONFIG = {
     TELEGRAM_CAPTCHA_AUTO: true,  // Tự động nhận mã captcha qua reply Telegram
     TELEGRAM_BOT_TOKEN: '',       // Token bot Telegram
     TELEGRAM_CHAT_ID: '',         // Chat ID Telegram để gửi/nhận captcha
+    ZALO_NOTIFY: true,            // Bật/tắt gửi thông báo lên Zalo
+    ZALO_BOT_TOKEN: '',           // Zalo bot token (AppID:SecretKey)
+    ZALO_CHAT_ID: '',             // Zalo chat ID để gửi tin nhắn
     TYPO_CHANCE: 0.04,            // Xác suất gõ sai (0-1) để giả lập hành vi người dùng
     SKIP_CYCLE_CHANCE: 0.12,      // Xác suất bỏ qua 1 chu kỳ spawn/fish (0-1)
     NATURAL_PAUSE_CHANCE: 0.25,   // Xác suất tạm dừng tự nhiên giữa các hành động (0-1)

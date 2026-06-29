@@ -295,19 +295,20 @@ let onTelegramMessage = null;
 let pollGen = 0;
 let pollAbortController = null;
 
-async function sendCaptchaToTelegram(screenshotBuffer, profileName, discordUserId) {
+async function sendCaptchaToTelegram(imageUrl, profileName, discordUserId) {
     if (CONFIG.TELEGRAM_NOTIFY === false) return;
     const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
     const chatId = CONFIG.TELEGRAM_CHAT_ID;
-    if (!botToken || !chatId) return;
+    if (!botToken || !chatId || !imageUrl) return;
     try {
-        const formData = new FormData();
-        formData.append('chat_id', chatId);
-        const blob = new Blob([screenshotBuffer], { type: 'image/png' });
-        formData.append('photo', blob, `captcha_${discordUserId}_${Date.now()}.png`);
-        formData.append('caption', `🔴 CAPTCHA\n👤 ${profileName}\n${CAPTCHA_MARKER} ${discordUserId}\nReply tin nhắn này với mã captcha để tự động nhập.`);
         const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
-            method: 'POST', body: formData,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                chat_id: chatId,
+                photo: imageUrl,
+                caption: `🔴 CAPTCHA\n👤 ${profileName}\n${CAPTCHA_MARKER} ${discordUserId}\nReply tin nhắn này với mã captcha để tự động nhập.`,
+            }),
         });
         if (!res.ok) {
             const errText = await res.text().catch(() => '');
@@ -436,15 +437,15 @@ async function testTelegramCaptcha(opts) {
         return { success: false, error: 'Telegram Bot Token hoặc Chat ID chưa được cấu hình' };
     }
     try {
-        const buf = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
-
-        const formData = new FormData();
-        formData.append('chat_id', chatId);
-        const blob = new Blob([buf], { type: 'image/png' });
-        formData.append('photo', blob, `test_captcha_${Date.now()}.png`);
-        formData.append('caption', `🔴 CAPTCHA\n👤 ${profileName}\n${CAPTCHA_MARKER} ${discordUserId}\nReply tin nhắn này với mã captcha để tự động nhập.`);
+        const photo = 'https://cdn.discordapp.com/attachments/1106449447933710448/1520322799367880824/1226836177167.png?ex=6a42c0b1&is=6a416f31&hm=6fa47c046683f09cbc69bfaa5a30997edebfa910b52d4fafd679cd571064853b&';
         const res = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
-            method: 'POST', body: formData,
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                chat_id: chatId,
+                photo,
+                caption: `🔴 CAPTCHA\n👤 ${profileName}\n${CAPTCHA_MARKER} ${discordUserId}\nReply tin nhắn này với mã captcha để tự động nhập.`,
+            }),
         });
         const data = await res.json();
         if (data.ok) return { success: true };
@@ -454,4 +455,205 @@ async function testTelegramCaptcha(opts) {
     }
 }
 
-module.exports = { showCaptchaAlert, closeCaptchaAlert, sendWebhook, sendCatchWebhook, sendTelegram, sendTelegramCatch, testDiscord, testTelegram, testTelegramCaptcha, sendCaptchaToTelegram, startCaptchaPolling, stopCaptchaPolling, setLogBuffer };
+// ── Zalo Bot (Zalo Bot Platform API) ─────────────────────────────────────
+
+const ZALO_API_BASE = 'https://bot-api.zaloplatforms.com';
+
+async function sendZalo(message, profileName) {
+    if (CONFIG.ZALO_NOTIFY === false) return;
+    const botToken = CONFIG.ZALO_BOT_TOKEN;
+    const userId = CONFIG.ZALO_CHAT_ID;
+    if (!botToken || !userId) return;
+    const text = profileName ? `👤 ${profileName}\n${message}` : message;
+    try {
+        const res = await fetch(`${ZALO_API_BASE}/bot${botToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: userId, text }),
+        });
+        if (!res.ok) console.error('[ZALO] Lỗi gửi:', res.status, await res.text().catch(() => ''));
+    } catch (e) { console.error('[ZALO] Lỗi:', e.message); }
+}
+
+async function sendZaloCatch(pokeName, rarity, success, profileName, imageUrl) {
+    if (CONFIG.ZALO_NOTIFY === false) return;
+    const botToken = CONFIG.ZALO_BOT_TOKEN;
+    const userId = CONFIG.ZALO_CHAT_ID;
+    if (!botToken || !userId) return;
+    const statusIcon = success ? '✅' : '❌';
+    const statusText = success ? 'Bắt thành công' : 'Đã thoát';
+    const rarityText = (rarity?.split('\n')[0] || '').toLowerCase();
+    const timeStr = new Date().toLocaleTimeString('vi-VN');
+    const text = [
+        `${statusIcon} ${pokeName}`,
+        profileName ? `👤 ${profileName}` : '',
+        ``,
+        `📊 Độ hiếm: ${rarityText || 'unknown'}`,
+        `📌 ${statusText}`,
+        ``,
+        `🕐 ${timeStr}`,
+    ].join('\n');
+    try {
+        const res = await fetch(`${ZALO_API_BASE}/bot${botToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: userId, text }),
+        });
+        if (!res.ok) console.error('[ZALO] Lỗi gửi catch:', res.status, await res.text().catch(() => ''));
+    } catch (e) { console.error('[ZALO] Lỗi:', e.message); }
+}
+
+async function testZalo(opts) {
+    const botToken = opts?.botToken || CONFIG.ZALO_BOT_TOKEN;
+    const userId = opts?.userId || CONFIG.ZALO_CHAT_ID;
+    if (!botToken || !userId) {
+        return { success: false, error: 'Zalo Bot Token hoặc User ID chưa được cấu hình' };
+    }
+    try {
+        const res = await fetch(`${ZALO_API_BASE}/bot${botToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: userId, text: '🧪 Test từ PokeMeow Bot!' }),
+        });
+        const data = await res.json();
+        if (data.error) {
+            return { success: false, error: `Zalo API lỗi: ${data.error} - ${data.message || ''}` };
+        }
+        if (res.ok) return { success: true };
+        return { success: false, error: `HTTP ${res.status}: ${JSON.stringify(data).slice(0, 200)}` };
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
+}
+
+async function sendCaptchaToZalo(imageUrl, profileName, discordUserId) {
+    if (CONFIG.ZALO_NOTIFY === false) return;
+    const botToken = CONFIG.ZALO_BOT_TOKEN;
+    const chatId = CONFIG.ZALO_CHAT_ID;
+    if (!botToken || !chatId || !imageUrl) return;
+    try {
+        const caption = [
+            `🔴 CAPTCHA`,
+            `👤 ${profileName}`,
+            `${CAPTCHA_MARKER} ${discordUserId}`,
+        ].join('\n');
+        const res = await fetch(`${ZALO_API_BASE}/bot${botToken}/sendPhoto`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: chatId, photo: imageUrl, caption }),
+        });
+        if (!res.ok) {
+            console.error('[ZALO] Lỗi gửi captcha photo:', res.status, await res.text().catch(() => ''));
+        }
+    } catch (e) { console.error('[ZALO] Lỗi sendCaptchaToZalo:', e.message); }
+}
+
+async function testZaloCaptcha(opts) {
+    const botToken = opts?.botToken || CONFIG.ZALO_BOT_TOKEN;
+    const chatId = opts?.chatId || CONFIG.ZALO_CHAT_ID;
+    const profileName = opts?.profileName || 'TestProfile';
+    const discordUserId = opts?.discordUserId || 'test';
+    if (!botToken || !chatId) {
+        return { success: false, error: 'Zalo Bot Token hoặc Chat ID chưa được cấu hình' };
+    }
+    try {
+        const caption = [
+            `🔴 CAPTCHA`,
+            `👤 ${profileName}`,
+            `${CAPTCHA_MARKER} ${discordUserId}`,
+        ].join('\n');
+        const photo = 'https://cdn.discordapp.com/attachments/1106449447933710448/1520322799367880824/1226836177167.png?ex=6a42c0b1&is=6a416f31&hm=6fa47c046683f09cbc69bfaa5a30997edebfa910b52d4fafd679cd571064853b&';
+        const res = await fetch(`${ZALO_API_BASE}/bot${botToken}/sendPhoto`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: chatId, photo, caption }),
+        });
+        const data = await res.json();
+        if (res.ok && !data.error) return { success: true };
+        return { success: false, error: `HTTP ${res.status}: ${JSON.stringify(data).slice(0, 200)}` };
+    } catch (e) {
+        return { success: false, error: e.message };
+    }
+}
+
+// ── Zalo Bot Polling ─────────────────────────────────────────────────────
+
+let zaloPollInterval = null;
+let zaloPollTimeout = null;
+let zaloOnMessage = null;
+let zaloPollGen = 0;
+let zaloSeenIds = new Set();
+
+const ZALO_POLL_GAP = 2000;
+
+async function zaloPollLoop(gen) {
+    if (gen !== zaloPollGen) return;
+    const botToken = CONFIG.ZALO_BOT_TOKEN;
+    if (!botToken) return;
+    try {
+        const res = await fetch(`${ZALO_API_BASE}/bot${botToken}/getUpdates`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ timeout: 10 }),
+        });
+        const data = await res.json();
+        if (data.ok && data.result) {
+            if (zaloSeenIds.size > 2000) {
+                const arr = Array.from(zaloSeenIds);
+                zaloSeenIds = new Set(arr.slice(arr.length - 1000));
+            }
+            const list = Array.isArray(data.result) ? data.result : [data.result];
+            for (const item of list) {
+                if (!item.message) continue;
+                const msg = item.message;
+                const msgId = msg.message_id;
+                if (!msgId || zaloSeenIds.has(msgId)) continue;
+                zaloSeenIds.add(msgId);
+                const chatId = msg.chat?.id;
+                const text = msg.text || '';
+                if (!chatId) continue;
+
+                const entry = parseCaptchaReply(msg);
+                if (entry && onCaptchaReply) {
+                    const p = onCaptchaReply(entry.discordUserId, text);
+                    if (p && typeof p.then === 'function') await p;
+                }
+
+                if (zaloOnMessage) {
+                    const fromName = msg.from?.display_name || msg.from?.name || '';
+                    zaloOnMessage({ chatId, text, fromName, raw: item });
+                }
+            }
+        }
+    } catch (e) { /* network */ }
+    finally {
+        if (gen === zaloPollGen) {
+            zaloPollTimeout = setTimeout(() => zaloPollLoop(gen), ZALO_POLL_GAP);
+        }
+    }
+}
+
+function startZaloPolling(messageHandler) {
+    zaloOnMessage = messageHandler;
+    if (zaloPollInterval) return;
+    zaloPollGen++;
+    zaloSeenIds = new Set();
+    zaloPollInterval = true;
+    if (zaloPollTimeout) clearTimeout(zaloPollTimeout);
+    const gen = zaloPollGen;
+    if (CONFIG.ZALO_BOT_TOKEN) {
+        logMsg('[ZALO] Polling started');
+        zaloPollTimeout = setTimeout(() => zaloPollLoop(gen), 1000);
+    }
+}
+
+function stopZaloPolling() {
+    zaloPollInterval = null;
+    zaloPollGen++;
+    if (zaloPollTimeout) {
+        clearTimeout(zaloPollTimeout);
+        zaloPollTimeout = null;
+    }
+}
+
+module.exports = { showCaptchaAlert, closeCaptchaAlert, sendWebhook, sendCatchWebhook, sendTelegram, sendTelegramCatch, testDiscord, testTelegram, testTelegramCaptcha, sendCaptchaToTelegram, startCaptchaPolling, stopCaptchaPolling, setLogBuffer, sendZalo, sendZaloCatch, sendCaptchaToZalo, testZalo, testZaloCaptcha, startZaloPolling, stopZaloPolling };

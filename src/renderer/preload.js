@@ -41,4 +41,7 @@ contextBridge.exposeInMainWorld('api', {
     testTelegram: (opts) => ipcRenderer.invoke('test-telegram', opts),
     testTelegramCaptcha: (opts) => ipcRenderer.invoke('test-telegram-captcha', opts),
     testPopup: (opts) => ipcRenderer.invoke('test-popup', opts),
+    testZalo: (opts) => ipcRenderer.invoke('test-zalo', opts),
+    testZaloCaptcha: (opts) => ipcRenderer.invoke('test-zalo-captcha', opts),
+    onZaloAutoDetect: (cb) => ipcRenderer.on('zalo-chat-detected', (e, chatId) => cb(chatId)),
 });
