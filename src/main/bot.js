@@ -608,6 +608,9 @@ class BotInstance {
             if (lower.includes('lost the battle') || lower.includes('you lost') || lower.includes('you were defeated')) {
                 return 'lost';
             }
+            if (lower.includes('too many moves') || lower.includes('ended in a draw')) {
+                return 'draw';
+            }
             if (lower.includes('captcha')) { await this.handleCaptcha(); return 'captcha'; }
         }
         return 'timeout';
@@ -653,6 +656,13 @@ class BotInstance {
             if (lower.includes('lost the battle') || lower.includes('you lost') || lower.includes('you were defeated')) {
                 this.log(`[B] ❌ Thua cuộc!`);
                 this.stats.recordBattleResult(false);
+                this.state.battleInProgress = false;
+                return;
+            }
+
+            if (lower.includes('too many moves') || lower.includes('ended in a draw')) {
+                this.log(`[B] 🤝 Hòa!`);
+                this.stats.recordBattleDraw();
                 this.state.battleInProgress = false;
                 return;
             }
@@ -772,6 +782,9 @@ class BotInstance {
         } else if (result === 'lost') {
             this.log(`[B] ❌ Thua cuộc!`);
             this.stats.recordBattleResult(false);
+        } else if (result === 'draw') {
+            this.log(`[B] 🤝 Hòa!`);
+            this.stats.recordBattleDraw();
         } else if (result === 'timeout') {
             this.log('[B] ⚠️ Battle timeout');
         }
@@ -1486,6 +1499,7 @@ class BotInstance {
             caught: this.stats.catchCount,
             battles: this.stats.battleCount,
             battleWins: this.stats.battleWinCount,
+            battleDraws: this.stats.battleDrawCount,
             sidebarReady: this.state.sidebarReady || false,
             sidebarCollapsed: this.state.sidebarCollapsed || false,
         };

@@ -22,6 +22,7 @@ class Stats {
                 totalBattles: 0,
                 wonBattles: 0,
                 lostBattles: 0,
+                drawBattles: 0,
                 byRarity: {},
                 legendaryCount: 0,
                 sessionCount: 0,
@@ -43,6 +44,7 @@ class Stats {
     get catchCount() { return this.data.successCatch; }
     get battleCount() { return this.data.totalBattles; }
     get battleWinCount() { return this.data.wonBattles; }
+    get battleDrawCount() { return this.data.drawBattles; }
 
     recordSpawn() {
         this.data.totalSpawn++;
@@ -59,6 +61,10 @@ class Stats {
     recordBattleResult(won) {
         if (won) this.data.wonBattles++;
         else this.data.lostBattles++;
+    }
+
+    recordBattleDraw() {
+        this.data.drawBattles++;
     }
 
     addCatch() {
