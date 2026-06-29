@@ -618,10 +618,22 @@ class BotInstance {
 
     async execBattle() {
         this.log('[B] ⚔️ Đang battle...');
+
+        const cmd = this.getBattleFullCommand();
+        if (!cmd) { this.log('[B] ⚠️ Chưa cấu hình battle target (Settings > Battle)'); return; }
+
         this.stats.recordBattle();
 
         this.state.battleInProgress = true;
         this._lastHpLog = '';
+
+        await this.clearAndType(cmd);
+        for (let r = 0; r < 6; r++) {
+            await delay(500);
+            if (await this.handleRateLimit('[B]', cmd)) break;
+            if (await this.getLastEmbed()) break;
+        }
+        await delay(rand(2000, 4000));
 
         for (let cycle = 0; cycle < 60; cycle++) {
             await delay(rand(800, 1200));
@@ -795,20 +807,6 @@ class BotInstance {
         const target = (this.profile.battleTarget || '').trim();
         if (!target) return '';
         return `;battle ${this.profile.battleType || 'user'} ${target}`;
-    }
-
-    async checkBattleReady() {
-        if (this.state.battleInProgress) return;
-        if (!this.state.autoBattle) return;
-        const now = Date.now();
-        if (now - this.state.lastBattle < this.getDynamicCooldown(CONFIG.COOLDOWN.battle)) return;
-        const cmd = this.getBattleFullCommand();
-        if (!cmd) { this.log('[B] ⚠️ Chưa cấu hình battle target (Settings > Battle)'); return; }
-        if (this.commandQueue.includes(cmd) || this.state.pendingCommand === cmd) return;
-        this.commandQueue = this.commandQueue.filter(c => c !== cmd);
-        this.commandQueue.unshift(cmd);
-        this.log(`[B] ⚔️ Xếp lệnh: ${cmd}`);
-        if (!this.loopRunning) this.startBot();
     }
 
     // ── Input ───────────────────────────────────────────────────────────
@@ -1120,7 +1118,6 @@ class BotInstance {
         }
         if (!found) this.log('[S] ⚠️ Bot không phản hồi kịp thời.');
         await this.checkEggReady();
-        await this.checkBattleReady();
     }
 
     async execFish() {
@@ -1211,7 +1208,6 @@ class BotInstance {
         }
         if (!found) this.log('[F] ⚠️ Bot không phản hồi kịp thời.');
         await this.checkEggReady();
-        await this.checkBattleReady();
     }
 
     // ── Main loop ───────────────────────────────────────────────────────
@@ -1222,39 +1218,15 @@ class BotInstance {
         this.state.pendingCommand = cmd;
         this.log(`[CMD] Đang gửi lệnh: ${cmd}`);
 
-        if (cmd.startsWith(';battle ')) {
-            this.state.lastBattle = Date.now();
-            this.state.isRunning = true;
-            this.state.currentAction = 'battle';
-            try {
-                const captchaText = await this.getLastMessageText();
-                if (captchaText && captchaText.toLowerCase().includes('captcha')) {
-                    await this.handleCaptcha();
-                }
-                await this.clearAndType(cmd);
-                for (let r = 0; r < 6; r++) {
-                    await delay(500);
-                    if (await this.handleRateLimit('[CMD]', cmd)) break;
-                    if (await this.getLastEmbed()) break;
-                }
-                await delay(rand(2000, 4000));
-                await this.execBattle();
-            } finally {
-                this.state.isRunning = false;
-                this.state.currentAction = '';
-                this.state.lastBattle = Date.now();
-            }
-        } else {
-            await this.clearAndType(cmd);
-            for (let r = 0; r < 6; r++) {
-                await delay(500);
-                if (await this.handleRateLimit('[CMD]', cmd)) break;
-                if (await this.getLastEmbed()) break;
-            }
-            await delay(rand(3000, 6000));
-            if (cmd === ';egg hatch') {
-                await this.checkEggHatchResult();
-            }
+        await this.clearAndType(cmd);
+        for (let r = 0; r < 6; r++) {
+            await delay(500);
+            if (await this.handleRateLimit('[CMD]', cmd)) break;
+            if (await this.getLastEmbed()) break;
+        }
+        await delay(rand(3000, 6000));
+        if (cmd === ';egg hatch') {
+            await this.checkEggHatchResult();
         }
         this.state.pendingCommand = null;
     }
@@ -1300,15 +1272,6 @@ class BotInstance {
                     await this.safeDelay(rand(800, 1500));
                     continue;
                 }
-                if (!this.state.autoSpawn && !this.state.autoFish && this.state.autoBattle) {
-                    if (!this.commandQueue.length && !this.state.isRunning) {
-                        await this.checkBattleReady();
-                    }
-                    await this.checkCaptcha();
-                    await this.safeDelay(rand(800, 1500));
-                    continue;
-                }
-
                 if (this.state.autoSpawn && !this.state.isRunning) {
                     if (now - this.state.lastSpawn >= this.getDynamicCooldown(CONFIG.COOLDOWN.spawn)) {
                         if (Math.random() < CONFIG.SKIP_CYCLE_CHANCE) {
@@ -1341,6 +1304,25 @@ class BotInstance {
                             await this.naturalPause();
                             await this.execFish();
                             this.state.lastFish = Date.now();
+                        } finally { this.state.isRunning = false; this.state.currentAction = ''; }
+                        await this.naturalPause();
+                        continue;
+                    }
+                }
+
+                if (this.state.autoBattle && !this.state.isRunning) {
+                    if (now - this.state.lastBattle >= this.getDynamicCooldown(CONFIG.COOLDOWN.battle)) {
+                        if (Math.random() < CONFIG.SKIP_CYCLE_CHANCE) {
+                            this.state.lastBattle = now;
+                            await this.safeDelay(rand(3000, 8000));
+                            continue;
+                        }
+                        this.state.isRunning = true;
+                        this.state.currentAction = 'battle';
+                        try {
+                            await this.naturalPause();
+                            await this.execBattle();
+                            this.state.lastBattle = Date.now();
                         } finally { this.state.isRunning = false; this.state.currentAction = ''; }
                         await this.naturalPause();
                         continue;
