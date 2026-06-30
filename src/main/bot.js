@@ -262,6 +262,7 @@ class BotInstance {
 
     async checkCaptcha() {
         if (this.savedState) return;
+        if (this.state.banServedAt && Date.now() - this.state.banServedAt < CONFIG.STALE_CAPTCHA_SKIP_MS) return;
         const url = await this.getCaptchaImageUrl();
         if (url) {
             this.lastCaptchaImageUrl = url;
@@ -1026,6 +1027,7 @@ class BotInstance {
             this.state.autoBattle = this.savedState.autoBattle;
             this.log('✅ Đã hết ban, restored previous state.');
             this.state.banServedAt = Date.now();
+            this.lastCaptchaImageUrl = null;
             this.savedState = null;
         }
 

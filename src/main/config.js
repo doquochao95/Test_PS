@@ -10,7 +10,7 @@ const CONFIG = {
         battle: 30000,
     },
     CAPTCHA_BAN_WAIT_MS: 900000,  // Thời gian chờ khi bị ban captcha trước khi resume (ms)
-    STALE_CAPTCHA_SKIP_MS: 10000, // Bỏ qua captcha cũ trong khoảng thời gian này sau khi hết ban (ms)
+    STALE_CAPTCHA_SKIP_MS: 20000, // Bỏ qua captcha cũ trong khoảng thời gian này sau khi hết ban (ms) — 20s đủ 2 lần spawn đẩy captcha ra khỏi slice(-5)
     LOG_FILE: './pokemeow.log',
     WEBHOOK_URL: '',              // URL webhook Discord để gửi thông báo
     DISCORD_NOTIFY: true,         // Bật/tắt gửi thông báo lên Discord
