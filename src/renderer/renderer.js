@@ -104,7 +104,6 @@ function buildProfileCards() {
                     <button id="shop-${i}" onclick="sendShop(${i})" title="Gửi lệnh ;shop" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/shop.png" style="width:12px;height:12px">Shop</button>
                     <button id="checklist-${i}" onclick="sendChecklist(${i})" title="Gửi lệnh ;checklist" disabled>✅ Check</button>
                     <button id="bag-${i}" onclick="sendBag(${i})" title="Gửi lệnh ;bag" disabled>🎒 Bag</button>
-                    <button id="swap-${i}" onclick="sendSwap(${i})" title="Gửi lệnh ;swap" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/swap.svg" style="width:12px;height:12px">Swap</button>
                     <button id="box-${i}" onclick="sendBox(${i})" title="Gửi lệnh ;box" disabled>📦 Box</button>
                 </div>
                 <div class="p-btns-row">
@@ -158,6 +157,10 @@ function buildProfileCards() {
                         <option value="npc">NPC</option>
                     </select>
                     <input id="battleTarget-${i}" type="text" placeholder="Target" oninput="setBattleConfig(${i})" style="flex:2;min-width:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;outline:none;padding:1px 3px">
+                </div>
+                <div class="p-btns-row">
+                    <button id="swap-${i}" onclick="toggleSwap(${i})" title="Bật/tắt tự động Swap" disabled>🔄 Swap</button>
+                    <textarea id="swapinput-${i}" placeholder="Paste swap list..." style="flex:2;min-width:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;outline:none;padding:2px 3px;resize:none;height:22px;overflow-y:auto"></textarea>
                 </div>
             </div>
         `;
@@ -284,6 +287,24 @@ async function sendChecklist(idx) { toggleCmd(idx, ';checklist'); }
 async function sendDaily(idx) { toggleCmd(idx, ';daily'); }
 async function sendHunt(idx) { toggleCmd(idx, ';hunt'); }
 async function sendSwap(idx) { toggleCmd(idx, ';swap'); }
+async function toggleSwap(idx) {
+    const input = document.getElementById(`swapinput-${idx}`);
+    const text = input ? input.value.trim() : '';
+    if (text) {
+        const lines = text.split('\n');
+        const entries = [];
+        for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            const clean = trimmed.replace(/[\u200b-\u200f\u2028-\u202f\u2060-\u2064\ufeff\s]/g, ' ').replace(/\s+/g, ' ').trim();
+            const match = clean.match(/^(\d+)\s*:.*?:\s*:\d+_:.*?x(\d+)$/);
+            if (match) entries.push({ id: match[1], count: parseInt(match[2], 10) });
+        }
+        if (entries.length > 0) await window.api.botSwapBatch(idx, entries);
+    }
+    await window.api.botToggleSwap(idx);
+    pollStatus();
+}
 async function sendEggHold(idx) { toggleCmd(idx, ';egg hold'); }
 async function sendEggHatch(idx) { toggleCmd(idx, ';egg hatch'); }
 async function sendBag(idx) { toggleCmd(idx, ';bag'); }
@@ -494,7 +515,7 @@ async function pollStatus() {
         if (checklistBtn) { checklistBtn.disabled = false; checklistBtn.style.background = isCmdActive(';checklist') ? '#1a5a2e' : '#0f3460'; checklistBtn.style.borderColor = isCmdActive(';checklist') ? '#2a7a3e' : '#1a1a4e'; }
         if (dailyBtn) { dailyBtn.disabled = false; dailyBtn.style.background = isCmdActive(';daily') ? '#1a5a2e' : '#0f3460'; dailyBtn.style.borderColor = isCmdActive(';daily') ? '#2a7a3e' : '#1a1a4e'; }
         if (huntBtn) { huntBtn.disabled = false; huntBtn.style.background = isCmdActive(';hunt') ? '#1a5a2e' : '#0f3460'; huntBtn.style.borderColor = isCmdActive(';hunt') ? '#2a7a3e' : '#1a1a4e'; }
-        if (swapBtn) { swapBtn.disabled = false; swapBtn.style.background = isCmdActive(';swap') ? '#1a5a2e' : '#0f3460'; swapBtn.style.borderColor = isCmdActive(';swap') ? '#2a7a3e' : '#1a1a4e'; }
+        if (swapBtn) { swapBtn.disabled = false; swapBtn.style.background = s.autoSwap ? '#1a5a2e' : '#0f3460'; swapBtn.style.borderColor = s.autoSwap ? '#2a7a3e' : '#1a1a4e'; }
         if (bagBtn) { bagBtn.disabled = false; bagBtn.style.background = isCmdActive(';bag') ? '#1a5a2e' : '#0f3460'; bagBtn.style.borderColor = isCmdActive(';bag') ? '#2a7a3e' : '#1a1a4e'; }
         if (boxBtn) { boxBtn.disabled = false; boxBtn.style.background = isCmdActive(';box') ? '#1a5a2e' : '#0f3460'; boxBtn.style.borderColor = isCmdActive(';box') ? '#2a7a3e' : '#1a1a4e'; }
         function isShopActive(id) { return cmdQueue.some(c => c.startsWith(`;shop buy ${id} `)) || pending.startsWith(`;shop buy ${id} `); }
@@ -518,6 +539,7 @@ async function pollStatus() {
         if (s.currentAction === 'spawn') { if (pstatusEl) pstatusEl.textContent = '🌿 Spawning'; }
         else if (s.currentAction === 'fish') { if (pstatusEl) pstatusEl.textContent = '🎣 Fishing'; }
         else if (s.currentAction === 'battle') { if (pstatusEl) pstatusEl.textContent = '⚔️ Battling'; }
+        else if (s.currentAction === 'swap') { if (pstatusEl) pstatusEl.textContent = '🔄 Swapping'; }
         else { if (pstatusEl) pstatusEl.textContent = s.inBreak ? '☕ Break' : '💤 Idle'; }
 
         if (spawnBtn) {
@@ -858,7 +880,7 @@ async function deleteProfile(idx) {
 
 const SETTINGS_KEYS = [
     'webhookUrl', 'telegramBotToken', 'telegramChatId',
-    'spawnCooldown', 'fishCooldown',
+    'spawnCooldown', 'fishCooldown', 'swapCooldown',
     'typoChance', 'skipCycleChance', 'naturalPauseChance',
     'naturalPauseMin', 'naturalPauseMax',
     'cooldownVarianceMin', 'cooldownVarianceMax',

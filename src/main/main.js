@@ -245,6 +245,26 @@ ipcMain.handle('bot-toggle-shop-buy', (e, idx, ballId, qty) => {
     return 'ignored';
 });
 
+ipcMain.handle('bot-swap-batch', (e, idx, entries) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot) {
+        entry.bot.state.swapBatchEntries = entries;
+        entry.bot._swapCount = 0;
+        entry.bot._swapTotal = 0;
+        return 'set';
+    }
+    return 'ignored';
+});
+
+ipcMain.handle('bot-toggle-swap', (e, idx, val) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot) {
+        entry.bot.toggleSwap(val);
+        return entry.bot.state.autoSwap ? 'added' : 'removed';
+    }
+    return 'ignored';
+});
+
 ipcMain.handle('bot-stop', (e, idx) => {
     const entry = botMap[idx];
     if (entry) entry.bot.stop();
@@ -344,7 +364,7 @@ const SETTING_KEYS = [
     // String
     'webhookUrl', 'telegramBotToken', 'telegramChatId', 'battleMoveSelection',
     // Number
-    'spawnCooldown', 'fishCooldown', 'battleCooldown',
+    'spawnCooldown', 'fishCooldown', 'battleCooldown', 'swapCooldown',
     'humanTypeMean', 'humanTypeStd', 'humanTypeMin', 'humanTypeMax',
     'humanMoveStepsMin', 'humanMoveStepsMax',
     'typoChance', 'skipCycleChance', 'naturalPauseChance',
@@ -377,6 +397,7 @@ function loadSettings() {
         spawnCooldown: 10000,
         fishCooldown: 25000,
         battleCooldown: 30000,
+        swapCooldown: 3000,
         humanTypeMean: 350,
         humanTypeStd: 120,
         humanTypeMin: 150,
@@ -389,7 +410,7 @@ function loadSettings() {
         naturalPauseMin: 2000,
         naturalPauseMax: 10000,
         cooldownVarianceMin: 0.5,
-        cooldownVarianceMax: 2.5,
+        cooldownVarianceMax: 2.0,
         sessionBreakMin: 600000,
         sessionBreakMax: 1800000,
         sessionBreakDurationMin: 120000,
@@ -431,6 +452,7 @@ function applySettings() {
         if (k === 'spawnCooldown') CONFIG.COOLDOWN.spawn = settingsOverrides[k];
         else if (k === 'fishCooldown') CONFIG.COOLDOWN.fish = settingsOverrides[k];
         else if (k === 'battleCooldown') CONFIG.COOLDOWN.battle = settingsOverrides[k];
+        else if (k === 'swapCooldown') CONFIG.COOLDOWN.swap = settingsOverrides[k];
         else if (k === 'battleMoveSelection') CONFIG.BATTLE_MOVE_SELECTION = settingsOverrides[k];
         else if (k === 'battleAutoHeal') CONFIG.BATTLE_AUTO_HEAL = settingsOverrides[k];
         else CONFIG[k.replace(/[A-Z]/g, c => '_' + c).toUpperCase()] = settingsOverrides[k];

@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('api', {
     setBattleConfig: (idx, type, target) => ipcRenderer.invoke('set-battle-config', idx, type, target),
     botCommand: (idx, cmd) => ipcRenderer.invoke('bot-command', idx, cmd),
     botToggleShopBuy: (idx, ballId, qty) => ipcRenderer.invoke('bot-toggle-shop-buy', idx, ballId, qty),
+    botSwapBatch: (idx, entries) => ipcRenderer.invoke('bot-swap-batch', idx, entries),
+    botToggleSwap: (idx, val) => ipcRenderer.invoke('bot-toggle-swap', idx, val),
     botStop: (idx) => ipcRenderer.invoke('bot-stop', idx),
     botResume: (idx) => ipcRenderer.invoke('bot-resume', idx),
     botWake: (idx) => ipcRenderer.invoke('bot-wake', idx),

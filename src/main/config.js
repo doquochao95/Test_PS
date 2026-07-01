@@ -8,6 +8,7 @@ const CONFIG = {
         spawn: 10000,
         fish: 25000,
         battle: 30000,
+        swap: 3000,
     },
     CAPTCHA_BAN_WAIT_MS: 900000,  // Thời gian chờ khi bị ban captcha trước khi resume (ms)
     STALE_CAPTCHA_SKIP_MS: 20000, // Bỏ qua captcha cũ trong khoảng thời gian này sau khi hết ban (ms) — 20s đủ 2 lần spawn đẩy captcha ra khỏi slice(-5)
@@ -23,8 +24,8 @@ const CONFIG = {
     NATURAL_PAUSE_CHANCE: 0.25,   // Xác suất tạm dừng tự nhiên giữa các hành động (0-1)
     NATURAL_PAUSE_MIN: 2000,      // Thời gian tạm dừng tự nhiên tối thiểu (ms)
     NATURAL_PAUSE_MAX: 10000,     // Thời gian tạm dừng tự nhiên tối đa (ms)
-    COOLDOWN_VARIANCE_MIN: 0.5,   // Hệ số biến động cooldown tối thiểu (VD: 0.5 = ngắn hơn 50%)
-    COOLDOWN_VARIANCE_MAX: 2.5,   // Hệ số biến động cooldown tối đa (VD: 2.5 = dài hơn 150%)
+    COOLDOWN_VARIANCE_MIN: 0.5,   // Hệ số biến động cooldown tối thiểu
+    COOLDOWN_VARIANCE_MAX: 2.0,   // Hệ số biến động cooldown tối đa
     AUTO_BREAK: true,              // Bật/tắt tự động nghỉ giải lao
     SESSION_BREAK_MIN: 600000,    // Thời gian chạy tối thiểu trước khi nghỉ (ms)
     SESSION_BREAK_MAX: 1800000,   // Thời gian chạy tối đa trước khi nghỉ (ms)

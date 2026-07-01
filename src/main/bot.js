@@ -10,8 +10,8 @@ class BotInstance {
         this.wc = wc;
         this.profile = profile;
         this.state = {
-            autoSpawn: false, autoFish: false, autoBattle: false, isRunning: false,
-            lastSpawn: 0, lastFish: 0, lastBattle: 0, banServedAt: 0,
+            autoSpawn: false, autoFish: false, autoBattle: false, autoSwap: false, isRunning: false,
+            lastSpawn: 0, lastFish: 0, lastBattle: 0, lastSwap: 0, banServedAt: 0,
             cooldownMultiplier: 1, sessionStart: Date.now(),
             breakCancelled: false, inBreak: false, breakUntil: 0, browserClosed: false, currentAction: '',
             sidebarReady: false, sidebarCollapsed: false,
@@ -26,6 +26,9 @@ class BotInstance {
         this.onCaptcha = null;
         this.lastCaptchaImageUrl = null;
         this.commandQueue = [];
+        this.state.swapBatchEntries = null;
+        this._swapCount = 0;
+        this._swapTotal = 0;
 
         const logDir = path.dirname(CONFIG.LOG_FILE);
         fs.mkdirSync(logDir, { recursive: true });
@@ -911,10 +914,11 @@ class BotInstance {
 
     async handleCaptcha() {
         if (this.savedState) return;
-        this.savedState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish, autoBattle: this.state.autoBattle };
+        this.savedState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish, autoBattle: this.state.autoBattle, autoSwap: this.state.autoSwap, swapBatchEntries: this.state.swapBatchEntries };
         this.state.autoSpawn = false;
         this.state.autoFish = false;
         this.state.autoBattle = false;
+        this.state.autoSwap = false;
         this.captchaStartedAt = Date.now();
         this._lastCaptchaNotify = Date.now();
         this.log('🚨 CAPTCHA DETECTED! All auto modes OFF.');
@@ -1008,8 +1012,10 @@ class BotInstance {
             this.state.autoSpawn = this.savedState.autoSpawn;
             this.state.autoFish = this.savedState.autoFish;
             this.state.autoBattle = this.savedState.autoBattle;
+            this.state.autoSwap = this.savedState.autoSwap || false;
+            this.state.swapBatchEntries = this.savedState.swapBatchEntries || null;
             this.log('✅ CAPTCHA SOLVED! Restored previous state.');
-            this.log(`[STATUS] Auto Spawn: ${this.state.autoSpawn} | Auto Fish: ${this.state.autoFish} | Auto Battle: ${this.state.autoBattle}`);
+            this.log(`[STATUS] Auto Spawn: ${this.state.autoSpawn} | Auto Fish: ${this.state.autoFish} | Auto Battle: ${this.state.autoBattle} | Auto Swap: ${this.state.autoSwap}`);
             if (CONFIG.WEBHOOK_URL) await sendWebhook('✅ Captcha solved, bot resumed!', this.profile.discordUserId);
             await sendTelegram('✅ Captcha solved! Bot tiếp tục tự động.', this.profile.name);
             closeCaptchaAlert(this.profile.name);
@@ -1025,6 +1031,8 @@ class BotInstance {
             this.state.autoSpawn = this.savedState.autoSpawn;
             this.state.autoFish = this.savedState.autoFish;
             this.state.autoBattle = this.savedState.autoBattle;
+            this.state.autoSwap = this.savedState.autoSwap || false;
+            this.state.swapBatchEntries = this.savedState.swapBatchEntries || null;
             this.log('✅ Đã hết ban, restored previous state.');
             this.state.banServedAt = Date.now();
             this.lastCaptchaImageUrl = null;
@@ -1040,6 +1048,8 @@ class BotInstance {
                 this.state.autoSpawn = this.savedState.autoSpawn;
                 this.state.autoFish = this.savedState.autoFish;
                 this.state.autoBattle = this.savedState.autoBattle;
+                this.state.autoSwap = this.savedState.autoSwap || false;
+                this.state.swapBatchEntries = this.savedState.swapBatchEntries || null;
                 closeCaptchaAlert(this.profile.name);
                 this.savedState = null;
             }
@@ -1212,6 +1222,87 @@ class BotInstance {
         await this.checkEggReady();
     }
 
+    // ── Swap ────────────────────────────────────────────────────────────
+
+    async execSwap() {
+        const entries = this.state.swapBatchEntries;
+        if (!entries || entries.length === 0) {
+            this.state.autoSwap = false;
+            this.state.swapBatchEntries = null;
+            if (this._swapTotal > 0) this.log(`[SWAP] ✅ Hoàn thành swap (${this._swapCount}/${this._swapTotal})`);
+            this._swapCount = 0;
+            this._swapTotal = 0;
+            return;
+        }
+
+        if (this._swapTotal === 0) {
+            this._swapTotal = entries.reduce((sum, e) => sum + e.count, 0);
+            const detail = entries.map(e => `${e.id}x${e.count}`).join(', ');
+            this.log(`[SWAP] 📋 Danh sách swap: ${detail} (tổng ${this._swapTotal} lần)`);
+        }
+
+        const entry = entries[0];
+        const cmd = `;swap ${entry.id}`;
+        this._swapCount++;
+        this.log(`[SWAP] 🔄 [${this._swapCount}/${this._swapTotal}] ${cmd}`);
+        this.stats.recordSpawn();
+
+        await this.clearAndType(cmd);
+        await this.randomScroll();
+
+        const maxCycles = rand(40, 80);
+        let found = false;
+        for (let i = 0; i < maxCycles; i++) {
+            if (i > 0 && i % 15 === 0) await delay(rand(1500, 4000));
+            await delay(rand(400, 700));
+
+            const data = await this.getLastEmbed();
+            if (!data) {
+                if (await this.handleRateLimit('[SWAP]', cmd)) {
+                    await this.randomScroll();
+                }
+                continue;
+            }
+
+            if (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha')) {
+                await this.handleCaptcha(); found = true; break;
+            }
+
+            const banWait = await this.checkForBan();
+            if (banWait === 0) { this.log('[SWAP] ✅ Ban đã hết, tiếp tục...'); found = true; break; }
+            if (banWait) { this.log('[SWAP] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...'); await delay(banWait + 2000); found = true; break; }
+
+            if (/do not own|you don't have/i.test(data.full)) {
+                this.log(`[SWAP] ⛔ Không sở hữu ${entry.id}, bỏ qua...`);
+                entries.shift();
+                if (entries.length === 0) this.state.autoSwap = false;
+                found = true; break;
+            }
+
+            if (data.pokeName) {
+                const ball = getMaxBallByBorderColor(data.borderLeftColor);
+                const footer = data.footer || '';
+                this.log(`[SWAP] 🎁 Nhận: ${colorByRarity(data.pokeName + ' - ' + footer, footer)}`);
+                if (ball === 'masterball') {
+                    await sendCatchWebhook(data.pokeName, footer, true, this.profile.discordUserId, data.imageUrl);
+                    await sendTelegramCatch(data.pokeName, footer, true, this.profile.name, data.imageUrl);
+                }
+                entry.count--;
+                if (entry.count <= 0) entries.shift();
+                if (entries.length === 0) this.state.autoSwap = false;
+                found = true; break;
+            }
+        }
+        if (!found) this.log('[SWAP] ⚠️ Bot không phản hồi kịp thời.');
+    }
+
+    toggleSwap(val) {
+        this.state.autoSwap = val ?? !this.state.autoSwap;
+        this.state.inBreak = false;
+        if (this.state.autoSwap && !this.loopRunning) this.startBot();
+        if (!this.state.autoSwap && !this.state.autoSpawn && !this.state.autoFish && !this.state.autoBattle && this.loopRunning) this.stop();
+    }
+
     // ── Main loop ───────────────────────────────────────────────────────
 
     async processCommandQueue() {
@@ -1269,7 +1360,30 @@ class BotInstance {
                     continue;
                 }
 
-                if (!this.state.autoSpawn && !this.state.autoFish && !this.state.autoBattle) {
+                if (this.state.autoSwap && !this.state.isRunning) {
+                    if (!this.state.swapBatchEntries || this.state.swapBatchEntries.length === 0) {
+                        this.state.autoSwap = false;
+                        continue;
+                    }
+                    if (now - this.state.lastSwap >= this.getDynamicCooldown(CONFIG.COOLDOWN.swap)) {
+                        if (Math.random() < CONFIG.SKIP_CYCLE_CHANCE) {
+                            this.state.lastSwap = now;
+                            await this.safeDelay(rand(3000, 8000));
+                            continue;
+                        }
+                        this.state.isRunning = true;
+                        this.state.currentAction = 'swap';
+                        try {
+                            await this.naturalPause();
+                            await this.execSwap();
+                            this.state.lastSwap = Date.now();
+                        } finally { this.state.isRunning = false; this.state.currentAction = ''; }
+                        await this.naturalPause();
+                        continue;
+                    }
+                }
+
+                if (!this.state.autoSpawn && !this.state.autoFish && !this.state.autoBattle && !this.state.autoSwap) {
                     await this.idleHandler();
                     await this.safeDelay(rand(800, 1500));
                     continue;
@@ -1420,6 +1534,8 @@ class BotInstance {
         this.state.autoSpawn = false;
         this.state.autoFish = false;
         this.state.autoBattle = false;
+        this.state.autoSwap = false;
+        this.state.swapBatchEntries = null;
         this.state.breakCancelled = true;
     }
 
@@ -1427,31 +1543,32 @@ class BotInstance {
         this.state.autoBattle = val ?? !this.state.autoBattle;
         this.state.inBreak = false;
         if (this.state.autoBattle && !this.loopRunning) this.startBot();
-        if (!this.state.autoBattle && !this.state.autoSpawn && !this.state.autoFish && this.loopRunning) this.stop();
+        if (!this.state.autoBattle && !this.state.autoSpawn && !this.state.autoFish && !this.state.autoSwap && this.loopRunning) this.stop();
     }
 
     toggleSpawn(val) {
         this.state.autoSpawn = val ?? !this.state.autoSpawn;
         this.state.inBreak = false;
         if (this.state.autoSpawn && !this.loopRunning) this.startBot();
-        if (!this.state.autoSpawn && !this.state.autoFish && !this.state.autoBattle && this.loopRunning) this.stop();
+        if (!this.state.autoSpawn && !this.state.autoFish && !this.state.autoBattle && !this.state.autoSwap && this.loopRunning) this.stop();
     }
 
     toggleFish(val) {
         this.state.autoFish = val ?? !this.state.autoFish;
         this.state.inBreak = false;
         if (this.state.autoFish && !this.loopRunning) this.startBot();
-        if (!this.state.autoSpawn && !this.state.autoFish && !this.state.autoBattle && this.loopRunning) this.stop();
+        if (!this.state.autoSpawn && !this.state.autoFish && !this.state.autoBattle && !this.state.autoSwap && this.loopRunning) this.stop();
     }
 
     handlePause() {
         if (!this.savedPauseState) {
-            this.savedPauseState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish, autoBattle: this.state.autoBattle };
+            this.savedPauseState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish, autoBattle: this.state.autoBattle, autoSwap: this.state.autoSwap, swapBatchEntries: this.state.swapBatchEntries };
         }
         this.state.autoSpawn = false;
         this.state.autoFish = false;
         this.state.autoBattle = false;
-        this.log(`⏸ Paused: Spawn OFF | Fish OFF | Battle OFF`);
+        this.state.autoSwap = false;
+        this.log(`⏸ Paused: Spawn OFF | Fish OFF | Battle OFF | Swap OFF`);
     }
 
     handleResume() {
@@ -1459,8 +1576,10 @@ class BotInstance {
             this.state.autoSpawn = this.savedPauseState.autoSpawn;
             this.state.autoFish = this.savedPauseState.autoFish;
             this.state.autoBattle = this.savedPauseState.autoBattle;
-            this.log(`▶ Resumed: Spawn ${this.state.autoSpawn ? 'ON' : 'OFF'} | Fish ${this.state.autoFish ? 'ON' : 'OFF'} | Battle ${this.state.autoBattle ? 'ON' : 'OFF'}`);
-            if ((this.state.autoSpawn || this.state.autoFish || this.state.autoBattle) && !this.loopRunning) this.startBot();
+            this.state.autoSwap = this.savedPauseState.autoSwap || false;
+            this.state.swapBatchEntries = this.savedPauseState.swapBatchEntries || null;
+            this.log(`▶ Resumed: Spawn ${this.state.autoSpawn ? 'ON' : 'OFF'} | Fish ${this.state.autoFish ? 'ON' : 'OFF'} | Battle ${this.state.autoBattle ? 'ON' : 'OFF'} | Swap ${this.state.autoSwap ? 'ON' : 'OFF'}`);
+            if ((this.state.autoSpawn || this.state.autoFish || this.state.autoBattle || this.state.autoSwap) && !this.loopRunning) this.startBot();
         }
         this.savedPauseState = null;
     }
@@ -1471,6 +1590,7 @@ class BotInstance {
             autoSpawn: this.state.autoSpawn,
             autoFish: this.state.autoFish,
             autoBattle: this.state.autoBattle,
+            autoSwap: this.state.autoSwap,
             running: this.loopRunning,
             inBreak: this.state.inBreak || false,
             currentAction: this.state.currentAction,
