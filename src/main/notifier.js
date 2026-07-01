@@ -148,8 +148,14 @@ function cssColorToInt(color) {
     const s = color.replace(/\s/g, '');
     const hex = s.match(/^#?([0-9a-f]{6})$/i);
     if (hex) return parseInt(hex[1], 16);
-    const rgb = s.match(/^rgb\((\d+),(\d+),(\d+)\)$/i);
+    const rgb = s.match(/^rgba?\((\d+),(\d+),(\d+)/i);
     if (rgb) return (parseInt(rgb[1]) << 16) | (parseInt(rgb[2]) << 8) | parseInt(rgb[3]);
+    const hsl = s.match(/^hsla?\(([\d.]+),([\d.]+)%,([\d.]+)%\)$/i);
+    if (hsl) {
+        const { hslToRgb } = require('./config');
+        const [r, g, b] = hslToRgb(parseFloat(hsl[1]), parseFloat(hsl[2]), parseFloat(hsl[3]));
+        return (r << 16) | (g << 8) | b;
+    }
     return null;
 }
 

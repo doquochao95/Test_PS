@@ -43,7 +43,7 @@ class BotInstance {
     log(...args) {
         const msg = `[${this.ts()}] [${this.profile.name}] ${args.join(' ')}`;
         console.log(msg);
-        try { this._logStream.write(msg + '\n'); } catch {}
+        try { this._logStream.write(msg + '\n'); } catch { }
     }
 
     async exec(code) {
@@ -182,8 +182,7 @@ class BotInstance {
                 const img = embed.querySelector('[class*="embedMedia"] img');
                 if (img) imageUrl = img.src;
             }
-            const style = embed.getAttribute('style') || '';
-            const colorMatch = style.match(/border-left-color:\\s*([^;]+)/i);
+            const computed = window.getComputedStyle(embed);
             return {
                 content: desc?.textContent || '',
                 footer: footer?.textContent || '',
@@ -191,7 +190,7 @@ class BotInstance {
                 author: author?.textContent || '',
                 pokeName: nameEl?.textContent?.trim() || '',
                 imageUrl,
-                borderLeftColor: colorMatch ? colorMatch[1].trim() : '',
+                borderLeftColor: computed.borderLeftColor || '',
             };
         })()`);
     }
@@ -212,8 +211,7 @@ class BotInstance {
                     const img = embed.querySelector('[class*="embedMedia"] img');
                     if (img) imageUrl = img.src;
                 }
-                const style = embed.getAttribute('style') || '';
-                const colorMatch = style.match(/border-left-color:\\s*([^;]+)/i);
+                const computed = window.getComputedStyle(embed);
                 return {
                     content: desc?.textContent || '',
                     footer: footer?.textContent || '',
@@ -221,7 +219,7 @@ class BotInstance {
                     author: author?.textContent || '',
                     pokeName: nameEl?.textContent?.trim() || '',
                     imageUrl,
-                    borderLeftColor: colorMatch ? colorMatch[1].trim() : '',
+                    borderLeftColor: computed.borderLeftColor || '',
                 };
             }
             return null;
@@ -1470,7 +1468,7 @@ class BotInstance {
                     if (document.querySelector('.sdc-sidebar')) return true;
                     return !!(document.querySelector('nav[class*="sidebar_"], aside[class*="sidebar_"], div[class*="sidebar_"]'));
                 })()`));
-            } catch {}
+            } catch { }
         }, 5000);
     }
 

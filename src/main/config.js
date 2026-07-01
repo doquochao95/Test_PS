@@ -47,30 +47,74 @@ function getMaxBall(rarity) {
     return 'pokeball';
 }
 
-function colorByBorder(text, borderLeftColor) {
-    const s = (borderLeftColor || '').replace(/\s/g, '');
+function hslToRgb(h, s, l) {
+    h /= 360; s /= 100; l /= 100;
+    let r, g, b;
+    if (s === 0) {
+        r = g = b = l;
+    } else {
+        const hue2rgb = (p, q, t) => {
+            if (t < 0) t += 1;
+            if (t > 1) t -= 1;
+            if (t < 1/6) return p + (q - p) * 6 * t;
+            if (t < 1/2) return q;
+            if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+            return p;
+        };
+        const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+        const p = 2 * l - q;
+        r = hue2rgb(p, q, h + 1/3);
+        g = hue2rgb(p, q, h);
+        b = hue2rgb(p, q, h - 1/3);
+    }
+    return [Math.round(r * 255), Math.round(g * 255), Math.round(b * 255)];
+}
+
+function parseBorderColor(raw) {
+    if (!raw) return null;
+    const s = raw.replace(/\s/g, '');
     const hex = s.match(/^#?([0-9a-f]{6})$/i);
     if (hex) {
-        const r = parseInt(hex[1].slice(0, 2), 16);
-        const g = parseInt(hex[1].slice(2, 4), 16);
-        const b = parseInt(hex[1].slice(4, 6), 16);
-        return `\x1b[38;2;${r};${g};${b}m${text}\x1b[0m`;
+        return [parseInt(hex[1].slice(0, 2), 16), parseInt(hex[1].slice(2, 4), 16), parseInt(hex[1].slice(4, 6), 16)];
     }
-    const rgb = s.match(/^rgb\((\d+),(\d+),(\d+)\)$/i);
+    const rgb = s.match(/^rgba?\((\d+),(\d+),(\d+)/i);
     if (rgb) {
-        return `\x1b[38;2;${rgb[1]};${rgb[2]};${rgb[3]}m${text}\x1b[0m`;
+        return [parseInt(rgb[1], 10), parseInt(rgb[2], 10), parseInt(rgb[3], 10)];
+    }
+    const hsl = raw.match(/hsla?\(\s*([\d.]+(?:deg)?)\s*[, ]\s*([\d.]+)%\s*[, ]\s*([\d.]+)%\s*(?:[, ]\s*\/?\s*[\d.]+\s*)?\)/i);
+    if (hsl) {
+        return hslToRgb(parseFloat(hsl[1]), parseFloat(hsl[2]), parseFloat(hsl[3]));
+    }
+    return null;
+}
+
+function colorByBorder(text, borderLeftColor) {
+    const rgb = parseBorderColor(borderLeftColor);
+    if (rgb) {
+        return `\x1b[38;2;${rgb[0]};${rgb[1]};${rgb[2]}m${text}\x1b[0m`;
     }
     return `\x1b[38;2;234;37;11m${text}\x1b[0m`;
 }
 
 function getMaxBallByBorderColor(borderLeftColor) {
-    const match = (borderLeftColor || '').match(/hsla?\s*\(\s*([\d.]+)/i);
-    if (!match) return 'masterball';
-    const hue = parseFloat(match[1]);
-    if (hue >= 170 && hue <= 250) return 'pokeball';
-    if (hue >= 20 && hue <= 40) return 'greatball';
-    if (hue >= 50 && hue <= 70) return 'ultraball';
+    if (!borderLeftColor) return 'masterball';
+    const s = borderLeftColor.replace(/\s/g, '');
+    const rgb = s.match(/^rgba?\((\d+),(\d+),(\d+)/i);
+    if (rgb) {
+        const r = parseInt(rgb[1], 10), g = parseInt(rgb[2], 10), b = parseInt(rgb[3], 10);
+        if ((r === 8 && g === 85 && b === 251) || (r === 19 && g === 181 && b === 231)) return 'pokeball';
+        if (r === 251 && g === 138 && b === 8) return 'greatball';
+        if (r === 248 && g === 244 && b === 7) return 'ultraball';
+        return 'masterball';
+    }
+    const hsl = borderLeftColor.match(/hsla?\s*\(\s*([\d.]+)/i);
+    if (hsl) {
+        const hue = parseFloat(hsl[1]);
+        if (hue >= 170 && hue <= 250) return 'pokeball';
+        if (hue >= 20 && hue <= 40) return 'greatball';
+        if (hue >= 50 && hue <= 70) return 'ultraball';
+    }
     return 'masterball';
 }
 
-module.exports = { CONFIG, getMaxBall, getMaxBallByBorderColor, colorByBorder };
+module.exports = { CONFIG, getMaxBall, getMaxBallByBorderColor, colorByBorder, hslToRgb };
