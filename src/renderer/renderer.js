@@ -135,19 +135,19 @@ function buildProfileCards() {
                 </div>
                 <div class="p-btns-row" style="gap:2px">
                     <div style="display:flex;flex:1;gap:1px;align-items:stretch">
-                        <input id="shopqty1-${i}" type="number" value="100" min="1" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
+                        <input id="shopqty1-${i}" type="number" value="100" min="1" oninput="updateShopQty(${i},1)" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
                         <button id="shop1-${i}" onclick="sendShopBuy(${i},1)" title=";shop buy 1 sl" disabled style="flex:1;padding:2px 2px;display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/poke.png" style="width:12px;height:12px"></button>
                     </div>
                     <div style="display:flex;flex:1;gap:1px;align-items:stretch">
-                        <input id="shopqty2-${i}" type="number" value="50" min="1" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
+                        <input id="shopqty2-${i}" type="number" value="50" min="1" oninput="updateShopQty(${i},2)" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
                         <button id="shop2-${i}" onclick="sendShopBuy(${i},2)" title=";shop buy 2 sl" disabled style="flex:1;padding:2px 2px;display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/great.png" style="width:12px;height:12px"></button>
                     </div>
                     <div style="display:flex;flex:1;gap:1px;align-items:stretch">
-                        <input id="shopqty3-${i}" type="number" value="10" min="1" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
+                        <input id="shopqty3-${i}" type="number" value="10" min="1" oninput="updateShopQty(${i},3)" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
                         <button id="shop3-${i}" onclick="sendShopBuy(${i},3)" title=";shop buy 3 sl" disabled style="flex:1;padding:2px 2px;display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/ultra.png" style="width:12px;height:12px"></button>
                     </div>
                     <div style="display:flex;flex:1;gap:1px;align-items:stretch">
-                        <input id="shopqty4-${i}" type="number" value="1" min="1" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
+                        <input id="shopqty4-${i}" type="number" value="1" min="1" oninput="updateShopQty(${i},4)" style="width:42px;flex-shrink:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;text-align:center;font-size:10px;border-radius:3px;outline:none;padding:1px">
                         <button id="shop4-${i}" onclick="sendShopBuy(${i},4)" title=";shop buy 4 sl" disabled style="flex:1;padding:2px 2px;display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/master.png" style="width:12px;height:12px"></button>
                     </div>
                 </div>
@@ -329,6 +329,12 @@ async function sendShopBuy(idx, ballId) {
     const btn = document.getElementById(`shop${ballId}-${idx}`);
     if (result === 'added' && btn) { btn.style.background = '#1a5a2e'; btn.style.borderColor = '#2a7a3e'; }
     else if (result === 'removed' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
+}
+
+function updateShopQty(idx, ballId) {
+    const input = document.getElementById(`shopqty${ballId}-${idx}`);
+    const qty = input ? parseInt(input.value) || 1 : 1;
+    window.api.updateShopQty(idx, ballId, qty);
 }
 
 async function sendReleaseDup(idx) {

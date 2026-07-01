@@ -241,8 +241,16 @@ ipcMain.handle('bot-command', (e, idx, cmd) => {
 
 ipcMain.handle('bot-toggle-shop-buy', (e, idx, ballId, qty) => {
     const entry = botMap[idx];
-    if (entry && entry.bot) return entry.bot.toggleShopBuy(ballId, qty);
+    if (entry && entry.bot) {
+        entry.bot.shopQty[ballId] = qty;
+        return entry.bot.toggleShopBuy(ballId, qty);
+    }
     return 'ignored';
+});
+
+ipcMain.handle('update-shop-qty', (e, idx, ballId, qty) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot) entry.bot.shopQty[ballId] = qty;
 });
 
 ipcMain.handle('bot-swap-batch', (e, idx, entries) => {

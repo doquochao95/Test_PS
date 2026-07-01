@@ -29,6 +29,7 @@ class BotInstance {
         this.state.swapBatchEntries = null;
         this._swapCount = 0;
         this._swapTotal = 0;
+        this.shopQty = { 1: 100, 2: 50, 3: 10, 4: 1 };
 
         const logDir = path.dirname(CONFIG.LOG_FILE);
         fs.mkdirSync(logDir, { recursive: true });
@@ -414,6 +415,7 @@ class BotInstance {
                     await sendCatchWebhook(pokeName, rarity, true, this.profile.discordUserId, data.imageUrl, borderLeftColor);
                     await sendTelegramCatch(pokeName, rarity, true, this.profile.name, data.imageUrl);
                 }
+                await this.checkAutoBuy(data);
                 return true;
             }
             if (full.includes('broke out') || full.includes('got away') || full.includes('ran away')) {
@@ -429,6 +431,7 @@ class BotInstance {
                     await sendCatchWebhook(pokeName, rarity, false, this.profile.discordUserId, data.imageUrl, borderLeftColor);
                     await sendTelegramCatch(pokeName, rarity, false, this.profile.name, data.imageUrl);
                 }
+                await this.checkAutoBuy(data);
                 return false;
             }
             if (full.includes('captcha')) { await this.handleCaptcha(); return null; }
@@ -449,6 +452,27 @@ class BotInstance {
         }
         this.log(`${label} ⚠️ Không xác định được kết quả bắt.`);
         return null;
+    }
+
+    async checkAutoBuy(data) {
+        const text = data?.footer || data?.content || data?.full || '';
+        if (!text.includes('Pokeballs')) return;
+        const m = text.match(/Pokeballs:\s*([\d,]+)\s*[•]\s*Greatballs:\s*([\d,]+)[\s\S]*?Ultraballs:\s*([\d,]+)\s*[•]\s*Masterballs:\s*([\d,]+)/i);
+        if (!m) return;
+        const parse = (s) => parseInt(s.replace(/,/g, ''), 10);
+        const entries = [
+            { id: 1, name: 'Pokeballs', count: parse(m[1]) },
+            { id: 2, name: 'Greatballs', count: parse(m[2]) },
+            { id: 3, name: 'Ultraballs', count: parse(m[3]) },
+            { id: 4, name: 'Masterballs', count: parse(m[4]) },
+        ];
+        for (const b of entries) {
+            if (b.count === 0) {
+                const qty = this.shopQty[b.id] || 1;
+                this.log(`[AUTO BUY] ⛽ ${b.name} hết, tự động mua ${qty} cái`);
+                this.toggleShopBuy(b.id, qty);
+            }
+        }
     }
 
     async checkEggReady() {
