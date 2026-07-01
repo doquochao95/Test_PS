@@ -1,6 +1,6 @@
 const path = require('path');
 const fs = require('fs');
-const { CONFIG, getMaxBall, getMaxBallByBorderColor, colorByRarity } = require('./config');
+const { CONFIG, getMaxBall, getMaxBallByBorderColor, colorByBorder } = require('./config');
 const Stats = require('./stats');
 const { rand, delay } = require('./human-behavior');
 const { sendCatchWebhook, sendTelegramCatch, sendWebhook, sendTelegram, showCaptchaAlert, closeCaptchaAlert, sendCaptchaToTelegram } = require('./notifier');
@@ -406,14 +406,14 @@ class BotInstance {
             if (full.includes('Great work') || full.includes('You caught a')) {
                 const pokeName = data.pokeName || '';
                 const rarity = data.footer || '';
-                this.log(`${label} ✅ Bắt thành công ${colorByRarity(pokeName, rarity)}!`);
+                this.log(`${label} ✅ Bắt thành công ${colorByBorder(pokeName, borderLeftColor)}!`);
                 this.stats.recordCatch(pokeName, rarity, true);
                 const ball = getMaxBallByBorderColor(borderLeftColor);
                 const shouldNotify = isFishing
                     ? (() => { const d = pokeName.lastIndexOf('-'); return (d !== -1 && pokeName.length - d - 1 > 3) || pokeName.startsWith('Shiny') || pokeName.startsWith('Golden'); })()
                     : ball === 'masterball';
                 if (shouldNotify) {
-                    await sendCatchWebhook(pokeName, rarity, true, this.profile.discordUserId, data.imageUrl);
+                    await sendCatchWebhook(pokeName, rarity, true, this.profile.discordUserId, data.imageUrl, borderLeftColor);
                     await sendTelegramCatch(pokeName, rarity, true, this.profile.name, data.imageUrl);
                 }
                 return true;
@@ -421,14 +421,14 @@ class BotInstance {
             if (full.includes('broke out') || full.includes('got away') || full.includes('ran away')) {
                 const pokeName = data.pokeName || '';
                 const rarity = data.footer || '';
-                this.log(`${label} ❌ ${colorByRarity(pokeName, rarity)} đã thoát!`);
+                this.log(`${label} ❌ ${colorByBorder(pokeName, borderLeftColor)} đã thoát!`);
                 this.stats.recordCatch(pokeName, rarity, false);
                 const ball = getMaxBallByBorderColor(borderLeftColor);
                 const shouldNotify = isFishing
                     ? (() => { const d = pokeName.lastIndexOf('-'); return (d !== -1 && pokeName.length - d - 1 > 3) || pokeName.startsWith('Shiny') || pokeName.startsWith('Golden'); })()
                     : ball === 'masterball';
                 if (shouldNotify) {
-                    await sendCatchWebhook(pokeName, rarity, false, this.profile.discordUserId, data.imageUrl);
+                    await sendCatchWebhook(pokeName, rarity, false, this.profile.discordUserId, data.imageUrl, borderLeftColor);
                     await sendTelegramCatch(pokeName, rarity, false, this.profile.name, data.imageUrl);
                 }
                 return false;
@@ -1123,7 +1123,7 @@ class BotInstance {
 
             if (data.pokeName) {
                 const rarity = await this.readRarityFromEmbed(data);
-                this.log(`[S] 🐾 Phát hiện: ${colorByRarity(`${data.pokeName} - ${rarity}`, rarity)}`);
+                this.log(`[S] 🐾 Phát hiện: ${colorByBorder(`${data.pokeName} - ${rarity}`, data.borderLeftColor)}`);
                 await this.handleCatchResult('[S]', data, rarity);
                 found = true; break;
             }
@@ -1173,7 +1173,7 @@ class BotInstance {
                     this.log('[F] 😞 Pokémon đã thoát!');
                 } else if (fishResult.type === 'pokemon') {
                     const { pokeName, footer } = fishResult;
-                    this.log(`[F] 🐟 ${colorByRarity(pokeName, footer)} xuất hiện!`);
+                    this.log(`[F] 🐟 ${colorByBorder(pokeName, fishResult.data.borderLeftColor)} xuất hiện!`);
                     await this.handleCatchResult('[F]', fishResult.data, footer);
                 } else {
                     this.log('[F] ⚠️ Pokémon không xuất hiện kịp thời.');
@@ -1201,7 +1201,7 @@ class BotInstance {
                             this.log('[F] 😞 Pokémon đã thoát!');
                         } else if (fishResult.type === 'pokemon') {
                             const { pokeName, footer } = fishResult;
-                            this.log(`[F] 🐟 ${colorByRarity(pokeName, footer)} xuất hiện!`);
+                            this.log(`[F] 🐟 ${colorByBorder(pokeName, fishResult.data.borderLeftColor)} xuất hiện!`);
                             await this.handleCatchResult('[F]', fishResult.data, footer);
                         } else {
                             this.log('[F] ⚠️ Pokémon không xuất hiện kịp thời.');
@@ -1282,9 +1282,9 @@ class BotInstance {
             if (data.pokeName) {
                 const ball = getMaxBallByBorderColor(data.borderLeftColor);
                 const footer = data.footer || '';
-                this.log(`[SWAP] 🎁 Nhận: ${colorByRarity(data.pokeName + ' - ' + footer, footer)}`);
+                this.log(`[SWAP] 🎁 Nhận: ${colorByBorder(data.pokeName + ' - ' + footer, data.borderLeftColor)}`);
                 if (ball === 'masterball') {
-                    await sendCatchWebhook(data.pokeName, footer, true, this.profile.discordUserId, data.imageUrl);
+                    await sendCatchWebhook(data.pokeName, footer, true, this.profile.discordUserId, data.imageUrl, data.borderLeftColor);
                     await sendTelegramCatch(data.pokeName, footer, true, this.profile.name, data.imageUrl);
                 }
                 entry.count--;

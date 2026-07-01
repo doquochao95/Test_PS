@@ -142,10 +142,22 @@ async function sendWebhook(message, discordUserId) {
     } catch { }
 }
 
-async function sendCatchWebhook(pokeName, rarity, success, discordUserId, imageUrl) {
+function cssColorToInt(color) {
+    if (!color) return null;
+    if (typeof color === 'number') return color;
+    const s = color.replace(/\s/g, '');
+    const hex = s.match(/^#?([0-9a-f]{6})$/i);
+    if (hex) return parseInt(hex[1], 16);
+    const rgb = s.match(/^rgb\((\d+),(\d+),(\d+)\)$/i);
+    if (rgb) return (parseInt(rgb[1]) << 16) | (parseInt(rgb[2]) << 8) | parseInt(rgb[3]);
+    return null;
+}
+
+async function sendCatchWebhook(pokeName, rarity, success, discordUserId, imageUrl, borderColor) {
     if (!CONFIG.WEBHOOK_URL || CONFIG.DISCORD_NOTIFY === false) return;
     const gifUrl = getPokemonGifUrl(pokeName, imageUrl);
-    const color = success ? getColorByRarity(rarity) : 0xFF0000;
+    const parsed = borderColor ? cssColorToInt(borderColor) : null;
+    const color = success ? (parsed || getColorByRarity(rarity)) : 0xFF0000;
     const mention = discordUserId ? `<@${discordUserId}>` : '';
     const rarityText = (rarity?.split('\n')[0] || '').toLowerCase();
 

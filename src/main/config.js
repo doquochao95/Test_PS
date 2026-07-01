@@ -47,21 +47,18 @@ function getMaxBall(rarity) {
     return 'pokeball';
 }
 
-const RARITY_COLORS = [
-    ['legendary', 160, 7, 248],
-    ['shiny', 255, 153, 204],
-    ['super rare', 248, 244, 7],
-    ['rare', 251, 138, 8],
-    ['uncommon', 19, 181, 231],
-    ['common', 8, 85, 251],
-];
-
-function colorByRarity(text, rarity) {
-    const low = (rarity || '').toLowerCase();
-    for (const [keyword, ...rgb] of RARITY_COLORS) {
-        if (low.includes(keyword)) {
-            return `\x1b[38;2;${rgb[0]};${rgb[1]};${rgb[2]}m${text}\x1b[0m`;
-        }
+function colorByBorder(text, borderLeftColor) {
+    const s = (borderLeftColor || '').replace(/\s/g, '');
+    const hex = s.match(/^#?([0-9a-f]{6})$/i);
+    if (hex) {
+        const r = parseInt(hex[1].slice(0, 2), 16);
+        const g = parseInt(hex[1].slice(2, 4), 16);
+        const b = parseInt(hex[1].slice(4, 6), 16);
+        return `\x1b[38;2;${r};${g};${b}m${text}\x1b[0m`;
+    }
+    const rgb = s.match(/^rgb\((\d+),(\d+),(\d+)\)$/i);
+    if (rgb) {
+        return `\x1b[38;2;${rgb[1]};${rgb[2]};${rgb[3]}m${text}\x1b[0m`;
     }
     return `\x1b[38;2;234;37;11m${text}\x1b[0m`;
 }
@@ -76,4 +73,4 @@ function getMaxBallByBorderColor(borderLeftColor) {
     return 'masterball';
 }
 
-module.exports = { CONFIG, getMaxBall, getMaxBallByBorderColor, colorByRarity };
+module.exports = { CONFIG, getMaxBall, getMaxBallByBorderColor, colorByBorder };
