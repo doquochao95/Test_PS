@@ -957,7 +957,6 @@ class BotInstance {
                 try {
                     const res = await fetch(this.lastCaptchaImageUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
                     buf = Buffer.from(await res.arrayBuffer());
-                    this.log('[CAPTCHA] Đã tải ảnh từ URL:', this.lastCaptchaImageUrl.slice(0, 60) + '...');
                 } catch (e) {
                     this.log('[CAPTCHA] Lỗi tải ảnh từ URL, fallback screenshot:', e.message);
                 }
