@@ -372,7 +372,7 @@ async function pollLoop(gen) {
             return;
         }
         pollFailCount = 0;
-        if (!pollConnected) { pollConnected = true; logMsg('[TELEGRAM] Connected'); }
+        if (!pollConnected) { pollConnected = true; }
         if (data.result.length === 0) return;
         let maxOffset = lastUpdateId;
         for (const update of data.result) {
@@ -428,7 +428,6 @@ function startCaptchaPolling(captchaHandler, messageHandler, resetOffset = false
     const needsDelay = !resetOffset && lastUpdateId > 0;
     const token = CONFIG.TELEGRAM_BOT_TOKEN;
     const masked = token ? token.slice(0, 8) + '...' + token.slice(-4) : 'none';
-    logMsg(`[TELEGRAM] Polling starting (gen ${gen}) bot: ${masked} delay: ${needsDelay ? POLL_RESTART_DELAY + 'ms' : 'none'}`);
     captchaPollTimeout = setTimeout(() => pollLoop(gen), needsDelay ? POLL_RESTART_DELAY : 0);
 }
 

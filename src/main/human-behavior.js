@@ -84,7 +84,7 @@ async function randomScroll(page) {
 async function naturalPause() {
     if (Math.random() > CONFIG.NATURAL_PAUSE_CHANCE) return;
     const duration = rand(CONFIG.NATURAL_PAUSE_MIN, CONFIG.NATURAL_PAUSE_MAX);
-    log(`⏸️  Tạm dừng ${(duration / 1000).toFixed(0)}s (hành vi tự nhiên)...`);
+    log(`[BREAK] ⏸️ Tạm dừng ${(duration / 1000).toFixed(0)}s (hành vi tự nhiên)...`);
     await delay(duration);
 }
 

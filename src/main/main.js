@@ -181,7 +181,7 @@ ipcMain.handle('register-webview', (e, idx, wcId) => {
         if (globalLogBuffer.length > 500) globalLogBuffer.splice(0, globalLogBuffer.length - 500);
         try { bot._logStream.write(msg + '\n'); } catch {}
     };
-    globalLogBuffer.push(`[${bot.ts()}] [${profile.name}] Registered webview`);
+    globalLogBuffer.push(`[${bot.ts()}] [MAIN] [${profile.name}] Registered webview`);
 
     let foundName = false;
     let nameAttempts = 0;
@@ -305,7 +305,7 @@ ipcMain.handle('bot-resume', (e, idx) => {
         entry.bot.state.autoSpawn = entry.bot.savedState.autoSpawn;
         entry.bot.state.autoFish = entry.bot.savedState.autoFish;
         entry.bot.savedState = null;
-        entry.bot.log('✅ Captcha solved, resuming...');
+        entry.bot.log('[CAPTCHA] ✅ Captcha solved, resuming...');
         if (entry.bot.state.autoSpawn || entry.bot.state.autoFish) entry.bot.startBot();
     }
 });
@@ -327,7 +327,10 @@ ipcMain.handle('inject-sidebar', (e, idx) => {
 
 ipcMain.handle('log-message', (e, profileName, message) => {
     const ts = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    const msg = `[${ts}] [${profileName}] ${message}`;
+    const m = message.match(/^(\[[\w\s]+\])\s*/);
+    const tag = m ? m[1] + ' ' : '';
+    const rest = m ? message.slice(m[0].length) : message;
+    const msg = `[${ts}] ${tag}[${profileName}] ${rest}`;
     console.log(msg);
     globalLogBuffer.push(msg);
     if (globalLogBuffer.length > 500) globalLogBuffer.splice(0, globalLogBuffer.length - 500);
@@ -521,8 +524,9 @@ function initTelegramPolling(resetOffset) {
     const hasTelegram = settingsOverrides.telegramBotToken && settingsOverrides.telegramChatId;
     const canDiscordNotify = hasDiscord && settingsOverrides.discordNotify !== false;
     const canTelegramNotify = hasTelegram && settingsOverrides.telegramNotify !== false;
-    const notifyDiscord = `[NOTIFY] Discord webhook: ${hasDiscord ? (canDiscordNotify ? '✅' : '⚠️ disabled') : '❌ not configured'}`;
-    const notifyTelegram = `[NOTIFY] Telegram captcha: ${hasTelegram ? (canTelegramNotify ? '✅' : '⚠️ disabled') : '❌ not configured'}`;
+    const ts = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    const notifyDiscord = `[${ts}] [MAIN] Discord Webhook: ${hasDiscord ? (canDiscordNotify ? '✅' : '⚠️ disabled') : '❌ not configured'}`;
+    const notifyTelegram = `[${ts}] [MAIN] Telegram Captcha: ${hasTelegram ? (canTelegramNotify ? '✅' : '⚠️ disabled') : '❌ not configured'}`;
     console.log(notifyDiscord);
     console.log(notifyTelegram);
     globalLogBuffer.push(notifyDiscord, notifyTelegram);

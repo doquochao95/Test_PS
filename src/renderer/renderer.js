@@ -213,7 +213,7 @@ function removeWebview(idx) {
 
 async function startProfile(idx) {
     if (document.getElementById(`wv-${idx}`)) return;
-    window.api.logMessage(profiles[idx].name, 'Registering');
+    window.api.logMessage(profiles[idx].name, '[MAIN] Registering');
     createWebview(idx);
 }
 
@@ -699,13 +699,36 @@ function renderLogs() {
         const escaped = escapeHtml(line);
         const withColors = escaped.replace(/\x1b\[38;2;(\d+);(\d+);(\d+)m([^\x1b]*)\x1b\[0m/g,
             '<span style="color:rgb($1,$2,$3)">$4</span>');
-        let cls = '';
-        if (line.includes('CAPTCHA') || line.includes('captcha')) cls = 'l-captcha';
-        else if (line.includes('✅') || line.includes('caught')) cls = 'l-catch';
-        else if (line.includes('🎣') || line.includes('[F]')) cls = 'l-fish';
-        else if (line.includes('🌿') || line.includes('[S]')) cls = 'l-spawn';
-        else if (line.includes('ban') || line.includes('Ban') || line.includes('⛔')) cls = 'l-ban';
-        else if (line.includes('BREAK') || line.includes('nghỉ')) cls = 'l-break';
+        let cls = (() => {
+            const tags = [...line.matchAll(/\[([^\]]*)\]/g)].map(m => m[1]);
+            const map = {
+                'S': 'l-spawn', 'SPAWN': 'l-spawn',
+                'F': 'l-fish', 'FISH': 'l-fish',
+                'B': 'l-battle', 'BATTLE': 'l-battle',
+                'SWAP': 'l-swap',
+                'CMD': 'l-cmd',
+                'CAPTCHA': 'l-captcha',
+                'BREAK': 'l-break',
+                'TELEGRAM': 'l-telegram',
+                'EGG': 'l-egg',
+                'PAUSE': 'l-pause',
+                'AUTO BUY': 'l-autobuy',
+                'NOTIFY': 'l-system',
+                'SETTINGS': 'l-system',
+                'MAIN': 'l-system',
+                'LOCK': 'l-lock',
+                'ALERT': 'l-alert',
+                'SCREENSHOT': 'l-system',
+            };
+            for (let i = 1; i < tags.length; i++) {
+                const t = tags[i].toUpperCase().trim();
+                if (map[t]) return map[t];
+            }
+            if (/CAPTCHA|captcha/i.test(line)) return 'l-captcha';
+            if (/BREAK|nghỉ|Tạm dừng/i.test(line)) return 'l-break';
+            if (/ban|⛔/i.test(line)) return 'l-ban';
+            return '';
+        })();
         return `<span class="${cls}">${withColors}</span>\n`;
     }).join('');
     const count = document.getElementById('log-search-count');

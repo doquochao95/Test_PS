@@ -42,7 +42,11 @@ class BotInstance {
     }
 
     log(...args) {
-        const msg = `[${this.ts()}] [${this.profile.name}] ${args.join(' ')}`;
+        const text = args.join(' ');
+        const m = text.match(/^(\[[\w\s]+\])\s*/);
+        const tag = m ? m[1] + ' ' : '';
+        const rest = m ? text.slice(m[0].length) : text;
+        const msg = `[${this.ts()}] ${tag}[${this.profile.name}] ${rest}`;
         console.log(msg);
         try { this._logStream.write(msg + '\n'); } catch { }
     }
@@ -164,7 +168,7 @@ class BotInstance {
     async naturalPause() {
         if (Math.random() > CONFIG.NATURAL_PAUSE_CHANCE) return;
         const duration = rand(CONFIG.NATURAL_PAUSE_MIN, CONFIG.NATURAL_PAUSE_MAX);
-        this.log(`⏸️  Tạm dừng ${(duration / 1000).toFixed(0)}s (hành vi tự nhiên)...`);
+        this.log(`[BREAK] ⏸️ Tạm dừng ${(duration / 1000).toFixed(0)}s (hành vi tự nhiên)...`);
         await delay(duration);
     }
 
@@ -1004,7 +1008,6 @@ class BotInstance {
             elements.forEach(el => el.classList.toggle('sdc-collapsed', !collapsed));
             return collapsed ? 'expanded' : 'collapsed';
         })()`);
-        this.log(`[Sidebar] ${result}`);
         if (result === 'collapsed' || result === 'expanded') {
             this.state.sidebarCollapsed = result === 'collapsed';
         }
@@ -1518,7 +1521,7 @@ class BotInstance {
         this.state.breakUntil = 0;
         this.state.sessionStart = Date.now();
         this.state.cooldownMultiplier = 1;
-        this.log('☕ Đã thoát break sớm!');
+        this.log('[BREAK] ☕ Đã thoát break sớm!');
     }
 
     enqueueCommand(cmd) {
@@ -1592,7 +1595,7 @@ class BotInstance {
         this.state.autoFish = false;
         this.state.autoBattle = false;
         this.state.autoSwap = false;
-        this.log(`⏸ Paused: Spawn OFF | Fish OFF | Battle OFF | Swap OFF`);
+        this.log(`[PAUSE] ⏸ Paused: Spawn OFF | Fish OFF | Battle OFF | Swap OFF`);
     }
 
     handleResume() {
@@ -1602,7 +1605,7 @@ class BotInstance {
             this.state.autoBattle = this.savedPauseState.autoBattle;
             this.state.autoSwap = this.savedPauseState.autoSwap || false;
             this.state.swapBatchEntries = this.savedPauseState.swapBatchEntries || null;
-            this.log(`▶ Resumed: Spawn ${this.state.autoSpawn ? 'ON' : 'OFF'} | Fish ${this.state.autoFish ? 'ON' : 'OFF'} | Battle ${this.state.autoBattle ? 'ON' : 'OFF'} | Swap ${this.state.autoSwap ? 'ON' : 'OFF'}`);
+            this.log(`[PAUSE] ▶ Resumed: Spawn ${this.state.autoSpawn ? 'ON' : 'OFF'} | Fish ${this.state.autoFish ? 'ON' : 'OFF'} | Battle ${this.state.autoBattle ? 'ON' : 'OFF'} | Swap ${this.state.autoSwap ? 'ON' : 'OFF'}`);
             if ((this.state.autoSpawn || this.state.autoFish || this.state.autoBattle || this.state.autoSwap) && !this.loopRunning) this.startBot();
         }
         this.savedPauseState = null;
