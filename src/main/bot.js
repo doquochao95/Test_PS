@@ -150,7 +150,10 @@ class BotInstance {
         await delay(rand(50, 150));
         if (ball) {
             await this.exec(`(() => {
-                const btn = document.querySelector('button:not([disabled]) img[alt*="${ball}" i]')?.closest('button');
+                const msgs = document.querySelectorAll('[role="article"]');
+                const msg = msgs[msgs.length - 1];
+                if (!msg) return false;
+                const btn = msg.querySelector('button:not([disabled]) img[alt*="${ball}" i]')?.closest('button');
                 if (btn) btn.click();
                 return !!btn;
             })()`);
