@@ -457,7 +457,7 @@ class BotInstance {
     async checkAutoBuy(data) {
         const text = data?.footer || data?.content || data?.full || '';
         if (!text.includes('Pokeballs')) return;
-        const m = text.match(/Pokeballs:\s*([\d,]+)\s*[•]\s*Greatballs:\s*([\d,]+)[\s\S]*?Ultraballs:\s*([\d,]+)\s*[•]\s*Masterballs:\s*([\d,]+)/i);
+        const m = text.match(/Pokeballs:\s*([\d,]+)\s*[•|]\s*Greatballs:\s*([\d,]+)[\s\S]*?Ultraballs:\s*([\d,]+)\s*[•|]\s*Masterballs:\s*([\d,]+)/i);
         if (!m) return;
         const parse = (s) => parseInt(s.replace(/,/g, ''), 10);
         const entries = [
