@@ -4,6 +4,7 @@ const { CONFIG, getMaxBall, getMaxBallByBorderColor, colorByBorder } = require('
 const Stats = require('./stats');
 const { rand, delay } = require('./human-behavior');
 const { sendCatchWebhook, sendTelegramCatch, sendWebhook, sendTelegram, showCaptchaAlert, closeCaptchaAlert, sendCaptchaToTelegram } = require('./notifier');
+const fishes = JSON.parse(fs.readFileSync(path.join(__dirname, '../../fishes.json'), 'utf-8'));
 
 class BotInstance {
     constructor(wc, profile) {
@@ -349,10 +350,10 @@ class BotInstance {
         const hierarchy = ['pokeball', 'greatball', 'ultraball', 'premierball', 'diveball', 'masterball'];
         let allowed;
         if (isFishing) {
-            const dashIdx = pokeName ? pokeName.lastIndexOf('-') : -1;
-            const hasLongSuffix = dashIdx !== -1 && pokeName.length - dashIdx - 1 > 3;
-            const specialName = pokeName && (pokeName.startsWith('Shiny') || pokeName.startsWith('Golden'));
-            allowed = (hasLongSuffix || specialName) ? ['masterball'] : ['pokeball'];
+            const fishRarity = fishes[(pokeName).trim()];
+            const maxBall = fishRarity ? getMaxBall(fishRarity) : 'masterball';
+            const maxIdx = hierarchy.indexOf(maxBall);
+            allowed = hierarchy.slice(0, maxIdx + 1).reverse();
         } else {
             const maxIdx = hierarchy.indexOf(getMaxBallByBorderColor(borderLeftColor));
             allowed = hierarchy.slice(0, maxIdx + 1).reverse();

@@ -40,11 +40,11 @@ const CONFIG = {
 };
 
 function getMaxBall(rarity) {
-    const low = (rarity || '').toLowerCase();
-    if (low.includes('legendary') || low.includes('shiny') || low.includes('ultra rare')) return 'masterball';
+    const low = rarity.toLowerCase();
+    if (low.includes('common') || low.includes('uncommon')) return 'pokeball';
+    if (low.includes('rare')) return 'greatball';
     if (low.includes('super rare')) return 'ultraball';
-    if (low.includes('rare') && !low.includes('ultra') && !low.includes('super')) return 'greatball';
-    return 'pokeball';
+    return 'masterball';
 }
 
 function hslToRgb(h, s, l) {
