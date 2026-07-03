@@ -416,9 +416,9 @@ class BotInstance {
                 this.log(`${label} ✅ Bắt thành công ${colorByBorder(pokeName, borderLeftColor)}!`);
                 this.stats.recordCatch(pokeName, rarity, true);
                 const ball = getMaxBallByBorderColor(borderLeftColor);
-                const shouldNotify = isFishing
-                    ? (() => { const d = pokeName.lastIndexOf('-'); return (d !== -1 && pokeName.length - d - 1 > 3) || pokeName.startsWith('Shiny') || pokeName.startsWith('Golden'); })()
-                    : ball === 'masterball';
+                const fishRarity = fishes[(pokeName).trim()];
+                const maxBall = fishRarity ? getMaxBall(fishRarity) : 'masterball';
+                const shouldNotify = isFishing ? maxBall === 'masterball' : ball === 'masterball';
                 if (shouldNotify) {
                     await sendCatchWebhook(pokeName, rarity, true, this.profile.discordUserId, data.imageUrl, borderLeftColor);
                     await sendTelegramCatch(pokeName, rarity, true, this.profile.name, data.imageUrl);
@@ -432,9 +432,9 @@ class BotInstance {
                 this.log(`${label} ❌ ${colorByBorder(pokeName, borderLeftColor)} đã thoát!`);
                 this.stats.recordCatch(pokeName, rarity, false);
                 const ball = getMaxBallByBorderColor(borderLeftColor);
-                const shouldNotify = isFishing
-                    ? (() => { const d = pokeName.lastIndexOf('-'); return (d !== -1 && pokeName.length - d - 1 > 3) || pokeName.startsWith('Shiny') || pokeName.startsWith('Golden'); })()
-                    : ball === 'masterball';
+                const fishRarity = fishes[(pokeName).trim()];
+                const maxBall = fishRarity ? getMaxBall(fishRarity) : 'masterball';
+                const shouldNotify = isFishing ? maxBall === 'masterball' : ball === 'masterball';
                 if (shouldNotify) {
                     await sendCatchWebhook(pokeName, rarity, false, this.profile.discordUserId, data.imageUrl, borderLeftColor);
                     await sendTelegramCatch(pokeName, rarity, false, this.profile.name, data.imageUrl);
