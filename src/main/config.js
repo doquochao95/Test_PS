@@ -42,8 +42,8 @@ const CONFIG = {
 function getMaxBall(rarity) {
     const low = rarity.toLowerCase();
     if (low.includes('common') || low.includes('uncommon')) return 'pokeball';
-    if (low.includes('rare')) return 'greatball';
     if (low.includes('super rare')) return 'ultraball';
+    if (low.includes('rare')) return 'greatball';
     return 'masterball';
 }
 
