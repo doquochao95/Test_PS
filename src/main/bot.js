@@ -85,7 +85,6 @@ class BotInstance {
     async humanType(text) {
         for (let i = 0; i < text.length; i++) {
             if (this.state.paused) {
-                this._pendingRemaining = text.slice(i);
                 return;
             }
             const ch = text[i];
@@ -674,6 +673,10 @@ class BotInstance {
         this._lastHpLog = '';
 
         await this.clearAndType(cmd);
+        if (this.state.paused) {
+            this.state.battleInProgress = false;
+            return;
+        }
         for (let r = 0; r < 6; r++) {
             await delay(500);
             if (await this.handleRateLimit('[B]', cmd)) break;
@@ -879,22 +882,7 @@ class BotInstance {
     }
 
     async clearAndType(text) {
-        if (this._pendingRemaining) {
-            await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
-            await delay(rand(200, 600));
-            await this.humanType(this._pendingRemaining);
-            this._pendingRemaining = null;
-            if (!this.state.paused) {
-                await this.exec(`(() => {
-                    const el = document.querySelector('[role="textbox"]');
-                    if (!el) return;
-                    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-                    el.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-                    el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-                })()`);
-            }
-            return;
-        }
+        this._pendingRemaining = null;
         await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
         await delay(rand(200, 600));
         for (let attempt = 0; attempt < 3; attempt++) {
@@ -1166,6 +1154,7 @@ class BotInstance {
         this.log('[S] 🌿 Đang săn Pokémon...');
         this.stats.recordSpawn();
         await this.clearAndType(CONFIG.SPAWN_COMMAND);
+        if (this.state.paused) return;
         await this.randomScroll();
 
         const maxCycles = rand(40, 80);
@@ -1211,6 +1200,7 @@ class BotInstance {
         this.log('[F] 🎣 Đang câu cá...');
         this.stats.recordFish();
         await this.clearAndType(CONFIG.FISH_COMMAND);
+        if (this.state.paused) return;
         await this.randomScroll();
 
         const maxCycles = rand(40, 80);
@@ -1323,6 +1313,7 @@ class BotInstance {
         this.stats.recordSpawn();
 
         await this.clearAndType(cmd);
+        if (this.state.paused) return;
         await this.randomScroll();
 
         const maxCycles = rand(40, 80);
@@ -1387,6 +1378,10 @@ class BotInstance {
         this.log(`[CMD] Đang gửi lệnh: ${cmd}`);
 
         await this.clearAndType(cmd);
+        if (this.state.paused) {
+            this.state.pendingCommand = null;
+            return;
+        }
         for (let r = 0; r < 6; r++) {
             await delay(500);
             if (await this.handleRateLimit('[CMD]', cmd)) break;
@@ -1410,6 +1405,23 @@ class BotInstance {
                 if (this.state.paused) {
                     await this.idleHandler(false);
                     await this.safeDelay(1000);
+                    continue;
+                }
+
+                // Nếu có action bị gián đoạn bởi pause, chạy lại action đó trước
+                if (this._interruptedAction) {
+                    const action = this._interruptedAction;
+                    this._interruptedAction = null;
+                    this.state.isRunning = true;
+                    this.state.currentAction = action;
+                    try {
+                        await this.naturalPause();
+                        if (action === 'spawn' && this.state.autoSpawn) { await this.execSpawn(); this.state.lastSpawn = Date.now(); }
+                        else if (action === 'fish' && this.state.autoFish) { await this.execFish(); this.state.lastFish = Date.now(); }
+                        else if (action === 'battle' && this.state.autoBattle) { await this.execBattle(); this.state.lastBattle = Date.now(); }
+                        else if (action === 'swap' && this.state.autoSwap) { await this.execSwap(); this.state.lastSwap = Date.now(); }
+                    } finally { this.state.isRunning = false; this.state.currentAction = ''; }
+                    await this.naturalPause();
                     continue;
                 }
 
@@ -1457,7 +1469,7 @@ class BotInstance {
                         try {
                             await this.naturalPause();
                             await this.execSwap();
-                            this.state.lastSwap = Date.now();
+                            if (!this.state.paused) this.state.lastSwap = Date.now();
                         } finally { this.state.isRunning = false; this.state.currentAction = ''; }
                         await this.naturalPause();
                         continue;
@@ -1481,7 +1493,7 @@ class BotInstance {
                         try {
                             await this.naturalPause();
                             await this.execSpawn();
-                            this.state.lastSpawn = Date.now();
+                            if (!this.state.paused) this.state.lastSpawn = Date.now();
                         } finally { this.state.isRunning = false; this.state.currentAction = ''; }
                         await this.naturalPause();
                         continue;
@@ -1500,7 +1512,7 @@ class BotInstance {
                         try {
                             await this.naturalPause();
                             await this.execFish();
-                            this.state.lastFish = Date.now();
+                            if (!this.state.paused) this.state.lastFish = Date.now();
                         } finally { this.state.isRunning = false; this.state.currentAction = ''; }
                         await this.naturalPause();
                         continue;
@@ -1519,7 +1531,7 @@ class BotInstance {
                         try {
                             await this.naturalPause();
                             await this.execBattle();
-                            this.state.lastBattle = Date.now();
+                            if (!this.state.paused) this.state.lastBattle = Date.now();
                         } finally { this.state.isRunning = false; this.state.currentAction = ''; }
                         await this.naturalPause();
                         continue;
@@ -1648,6 +1660,10 @@ class BotInstance {
         if (!this.savedPauseState) {
             this.savedPauseState = { autoSpawn: this.state.autoSpawn, autoFish: this.state.autoFish, autoBattle: this.state.autoBattle, autoSwap: this.state.autoSwap, swapBatchEntries: this.state.swapBatchEntries };
         }
+        // Lưu action đang chạy dở để resume tiếp tục
+        if (this.state.currentAction && !this._interruptedAction) {
+            this._interruptedAction = this.state.currentAction;
+        }
         this.state.autoSpawn = false;
         this.state.autoFish = false;
         this.state.autoBattle = false;
@@ -1665,6 +1681,7 @@ class BotInstance {
             this.log(`[PAUSE] ⛔ Đang trong thời gian chờ ban, còn ${remain}s, chưa thể resume!`);
             return;
         }
+        this._pendingRemaining = null;
         if (this.savedPauseState) {
             this.state.autoSpawn = this.savedPauseState.autoSpawn;
             this.state.autoFish = this.savedPauseState.autoFish;
@@ -1672,7 +1689,8 @@ class BotInstance {
             this.state.autoSwap = this.savedPauseState.autoSwap || false;
             this.state.swapBatchEntries = this.savedPauseState.swapBatchEntries || null;
             this.state.paused = false;
-            this.log(`[PAUSE] ▶ Resumed: Spawn ${this.state.autoSpawn ? 'ON' : 'OFF'} | Fish ${this.state.autoFish ? 'ON' : 'OFF'} | Battle ${this.state.autoBattle ? 'ON' : 'OFF'} | Swap ${this.state.autoSwap ? 'ON' : 'OFF'}`);
+            const resumeAction = this._interruptedAction || '';
+            this.log(`[PAUSE] ▶ Resumed: Spawn ${this.state.autoSpawn ? 'ON' : 'OFF'} | Fish ${this.state.autoFish ? 'ON' : 'OFF'} | Battle ${this.state.autoBattle ? 'ON' : 'OFF'} | Swap ${this.state.autoSwap ? 'ON' : 'OFF'}${resumeAction ? ` (tiếp tục ${resumeAction})` : ''}`);
             if ((this.state.autoSpawn || this.state.autoFish || this.state.autoBattle || this.state.autoSwap) && !this.loopRunning) this.startBot();
         }
         this.savedPauseState = null;
