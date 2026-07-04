@@ -1379,6 +1379,7 @@ class BotInstance {
 
         await this.clearAndType(cmd);
         if (this.state.paused) {
+            this.commandQueue.unshift(cmd);
             this.state.pendingCommand = null;
             return;
         }
