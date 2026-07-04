@@ -16,7 +16,7 @@ class BotInstance {
             cooldownMultiplier: 1, sessionStart: Date.now(),
             breakCancelled: false, inBreak: false, breakUntil: 0, browserClosed: false, currentAction: '',
             sidebarReady: false, sidebarCollapsed: false,
-            battleInProgress: false,
+            battleInProgress: false, paused: false,
         };
         const tag = profile.discordUserId;
         this.stats = new Stats(tag);
@@ -26,6 +26,7 @@ class BotInstance {
         this.savedPauseState = null;
         this.onCaptcha = null;
         this.lastCaptchaImageUrl = null;
+        this._pendingRemaining = null;
         this.commandQueue = [];
         this.state.swapBatchEntries = null;
         this._swapCount = 0;
@@ -82,7 +83,12 @@ class BotInstance {
     }
 
     async humanType(text) {
-        for (const ch of text) {
+        for (let i = 0; i < text.length; i++) {
+            if (this.state.paused) {
+                this._pendingRemaining = text.slice(i);
+                return;
+            }
+            const ch = text[i];
             if (Math.random() < CONFIG.TYPO_CHANCE) {
                 const typo = 'abcdefghijklmnopqrstuvwxyz0123456789'[rand(0, 35)];
                 await this.exec(`(() => {
@@ -653,6 +659,12 @@ class BotInstance {
     async execBattle() {
         this.log('[B] ⚔️ Đang battle...');
 
+        const lastText = await this.getLastMessageText();
+        if (lastText && lastText.includes('Took too long to use a move')) {
+            this.log('[B] ⏰ Battle timeout từ lần trước, bỏ qua cycle này');
+            return;
+        }
+
         const cmd = this.getBattleFullCommand();
         if (!cmd) { this.log('[B] ⚠️ Chưa cấu hình battle target (Settings > Battle)'); return; }
 
@@ -670,7 +682,9 @@ class BotInstance {
         await delay(rand(2000, 4000));
 
         for (let cycle = 0; cycle < 60; cycle++) {
+            if (this.state.paused) break;
             await delay(rand(800, 1200));
+            if (this.state.paused) break;
 
             const battleStatus = await this.isBattleActive();
             if (battleStatus === 'captcha') { this.state.battleInProgress = false; return; }
@@ -821,6 +835,10 @@ class BotInstance {
             }
         }
 
+        if (this.state.paused) {
+            this.state.battleInProgress = false;
+            return;
+        }
         const result = await this.waitBattleEnd();
         if (result === 'won') {
             this.log(`[B] ✅ Chiến thắng!`);
@@ -861,15 +879,35 @@ class BotInstance {
     }
 
     async clearAndType(text) {
+        if (this._pendingRemaining) {
+            await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
+            await delay(rand(200, 600));
+            await this.humanType(this._pendingRemaining);
+            this._pendingRemaining = null;
+            if (!this.state.paused) {
+                await this.exec(`(() => {
+                    const el = document.querySelector('[role="textbox"]');
+                    if (!el) return;
+                    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+                    el.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+                    el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+                })()`);
+            }
+            return;
+        }
         await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
         await delay(rand(200, 600));
         for (let attempt = 0; attempt < 3; attempt++) {
+            if (this.state.paused) return;
             await this.clearTextbox();
+            if (this.state.paused) return;
             await this.humanType(text);
+            if (this.state.paused) return;
             await delay(rand(200, 500));
             const got = await this.exec(`document.querySelector('[role="textbox"]')?.textContent?.trim() || ''`);
             if (got === text) break;
         }
+        if (this.state.paused) return;
         await this.exec(`(() => {
             const el = document.querySelector('[role="textbox"]');
             if (!el) return;
@@ -1031,18 +1069,20 @@ class BotInstance {
         }
     }
 
-    async idleHandler() {
+    async idleHandler(restoreState = true) {
         const recentText = await this.getLastMessages(5);
         const lowerRecent = (recentText || '').toLowerCase();
         const saved = !!this.savedState;
         const hasThank = lowerRecent.includes('thank you');
         if (saved && hasThank) {
-            this.state.autoSpawn = this.savedState.autoSpawn;
-            this.state.autoFish = this.savedState.autoFish;
-            this.state.autoBattle = this.savedState.autoBattle;
-            this.state.autoSwap = this.savedState.autoSwap || false;
-            this.state.swapBatchEntries = this.savedState.swapBatchEntries || null;
-            this.log('✅ CAPTCHA SOLVED! Restored previous state.');
+            if (restoreState) {
+                this.state.autoSpawn = this.savedState.autoSpawn;
+                this.state.autoFish = this.savedState.autoFish;
+                this.state.autoBattle = this.savedState.autoBattle;
+                this.state.autoSwap = this.savedState.autoSwap || false;
+                this.state.swapBatchEntries = this.savedState.swapBatchEntries || null;
+            }
+            this.log(restoreState ? '✅ CAPTCHA SOLVED! Restored previous state.' : '✅ CAPTCHA SOLVED! (giữ nguyên pause)');
             this.log(`[STATUS] Auto Spawn: ${this.state.autoSpawn} | Auto Fish: ${this.state.autoFish} | Auto Battle: ${this.state.autoBattle} | Auto Swap: ${this.state.autoSwap}`);
             if (CONFIG.WEBHOOK_URL) await sendWebhook('✅ Captcha solved, bot resumed!', this.profile.discordUserId);
             await sendTelegram('✅ Captcha solved! Bot tiếp tục tự động.', this.profile.name);
@@ -1052,19 +1092,24 @@ class BotInstance {
 
         if (this.savedState && lowerRecent.includes('temporarily banned')) {
             this.log('❌ CAPTCHA FAILED! Đã bị ban tạm thời.');
-            this.log('⏳ Chờ 900s để tự động resume...');
-            if (CONFIG.WEBHOOK_URL) await sendWebhook('❌ Captcha failed, banned for 15min', this.profile.discordUserId);
-            await sendTelegram('❌ Captcha sai! Bị ban 15 phút. Đang chờ tự động resume...', this.profile.name);
+            if (CONFIG.WEBHOOK_URL) await sendWebhook(restoreState ? '❌ Captcha failed, banned for 15min' : '❌ Captcha failed, banned (paused)', this.profile.discordUserId);
+            await sendTelegram(restoreState ? '❌ Captcha sai! Bị ban 15 phút. Đang chờ tự động resume...' : '❌ Captcha sai! Bị ban 15 phút (bot đang pause).', this.profile.name);
+            this.log(`⏳ Chờ ${CONFIG.CAPTCHA_BAN_WAIT_MS / 1000}s để hết ban...`);
+            const prevSaved = this.savedState;
+            this.savedState = null;
             await delay(CONFIG.CAPTCHA_BAN_WAIT_MS);
-            this.state.autoSpawn = this.savedState.autoSpawn;
-            this.state.autoFish = this.savedState.autoFish;
-            this.state.autoBattle = this.savedState.autoBattle;
-            this.state.autoSwap = this.savedState.autoSwap || false;
-            this.state.swapBatchEntries = this.savedState.swapBatchEntries || null;
-            this.log('✅ Đã hết ban, restored previous state.');
+            if (restoreState) {
+                this.state.autoSpawn = prevSaved.autoSpawn;
+                this.state.autoFish = prevSaved.autoFish;
+                this.state.autoBattle = prevSaved.autoBattle;
+                this.state.autoSwap = prevSaved.autoSwap || false;
+                this.state.swapBatchEntries = prevSaved.swapBatchEntries || null;
+                this.log('✅ Đã hết ban, restored previous state.');
+            } else {
+                this.log('✅ Đã hết ban, vẫn giữ nguyên pause.');
+            }
             this.state.banServedAt = Date.now();
             this.lastCaptchaImageUrl = null;
-            this.savedState = null;
         }
 
         if (this.state.banServedAt && Date.now() - this.state.banServedAt < CONFIG.STALE_CAPTCHA_SKIP_MS) return;
@@ -1072,14 +1117,16 @@ class BotInstance {
         const newUrl = await this.getCaptchaImageUrl();
         if (!newUrl) {
             if (Date.now() - this.captchaStartedAt > 5 * 60 * 1000) {
-                this.log('[CAPTCHA] ⏰ Hết thời gian chờ captcha, tự động resume...');
-                this.state.autoSpawn = this.savedState.autoSpawn;
-                this.state.autoFish = this.savedState.autoFish;
-                this.state.autoBattle = this.savedState.autoBattle;
-                this.state.autoSwap = this.savedState.autoSwap || false;
-                this.state.swapBatchEntries = this.savedState.swapBatchEntries || null;
-                closeCaptchaAlert(this.profile.name);
-                this.savedState = null;
+                if (restoreState) {
+                    this.log('[CAPTCHA] ⏰ Hết thời gian chờ captcha, tự động resume...');
+                    this.state.autoSpawn = this.savedState.autoSpawn;
+                    this.state.autoFish = this.savedState.autoFish;
+                    this.state.autoBattle = this.savedState.autoBattle;
+                    this.state.autoSwap = this.savedState.autoSwap || false;
+                    this.state.swapBatchEntries = this.savedState.swapBatchEntries || null;
+                    closeCaptchaAlert(this.profile.name);
+                    this.savedState = null;
+                }
             }
             return;
         }
@@ -1360,6 +1407,12 @@ class BotInstance {
             try {
                 const now = Date.now();
 
+                if (this.state.paused) {
+                    await this.idleHandler(false);
+                    await this.safeDelay(1000);
+                    continue;
+                }
+
                 if (this.state.inBreak) {
                     if (this.state.breakCancelled || this.state.browserClosed || (this.state.breakUntil > 0 && Date.now() >= this.state.breakUntil)) {
                         this.state.inBreak = false;
@@ -1565,6 +1618,9 @@ class BotInstance {
         this.state.autoSwap = false;
         this.state.swapBatchEntries = null;
         this.state.breakCancelled = true;
+        this.state.paused = false;
+        this.savedPauseState = null;
+        this._pendingRemaining = null;
     }
 
     toggleBattle(val) {
@@ -1596,16 +1652,26 @@ class BotInstance {
         this.state.autoFish = false;
         this.state.autoBattle = false;
         this.state.autoSwap = false;
+        this.state.inBreak = false;
+        this.state.breakUntil = 0;
+        this.state.breakCancelled = true;
+        this.state.paused = true;
         this.log(`[PAUSE] ⏸ Paused: Spawn OFF | Fish OFF | Battle OFF | Swap OFF`);
     }
 
     handleResume() {
+        if (this.state.banServedAt && Date.now() - this.state.banServedAt < CONFIG.STALE_CAPTCHA_SKIP_MS) {
+            const remain = Math.ceil((CONFIG.STALE_CAPTCHA_SKIP_MS - (Date.now() - this.state.banServedAt)) / 1000);
+            this.log(`[PAUSE] ⛔ Đang trong thời gian chờ ban, còn ${remain}s, chưa thể resume!`);
+            return;
+        }
         if (this.savedPauseState) {
             this.state.autoSpawn = this.savedPauseState.autoSpawn;
             this.state.autoFish = this.savedPauseState.autoFish;
             this.state.autoBattle = this.savedPauseState.autoBattle;
             this.state.autoSwap = this.savedPauseState.autoSwap || false;
             this.state.swapBatchEntries = this.savedPauseState.swapBatchEntries || null;
+            this.state.paused = false;
             this.log(`[PAUSE] ▶ Resumed: Spawn ${this.state.autoSpawn ? 'ON' : 'OFF'} | Fish ${this.state.autoFish ? 'ON' : 'OFF'} | Battle ${this.state.autoBattle ? 'ON' : 'OFF'} | Swap ${this.state.autoSwap ? 'ON' : 'OFF'}`);
             if ((this.state.autoSpawn || this.state.autoFish || this.state.autoBattle || this.state.autoSwap) && !this.loopRunning) this.startBot();
         }
@@ -1625,7 +1691,7 @@ class BotInstance {
             commandQueue: this.commandQueue.slice(),
             pendingCommand: this.state.pendingCommand || null,
             elapsed: Math.floor((Date.now() - this.state.sessionStart) / 1000),
-            paused: this.savedPauseState !== null,
+            paused: this.state.paused,
             spawns: this.stats.spawnCount,
             fish: this.stats.fishCount,
             caught: this.stats.catchCount,
