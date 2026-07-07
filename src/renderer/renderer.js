@@ -37,8 +37,14 @@ async function init() {
         }
 
         window.api.onProfilesUpdated((ps) => {
+            const oldNames = profiles.map(p => p.name);
             profiles = ps;
-            buildProfileCards();
+            for (let i = 0; i < profiles.length; i++) {
+                if (profiles[i].name !== oldNames[i]) {
+                    const el = document.querySelector(`#card-${i} .p-name`);
+                    if (el) el.textContent = profiles[i].name;
+                }
+            }
         });
         window.api.onCaptchaAlert((idx) => {
             const wv = document.getElementById(`wv-${idx}`);
@@ -174,19 +180,6 @@ function createWebview(idx) {
     wv.id = `wv-${idx}`;
     wv.setAttribute('partition', `persist:${profiles[idx].discordUserId}`);
     wv.setAttribute('src', 'https://discord.com/app');
-    let registered = false;
-    wv.addEventListener('dom-ready', () => {
-        wv.focus();
-        if (registered) return;
-        registered = true;
-        const wcId = wv.getWebContentsId();
-        console.log(`[RENDERER] webview ${idx} dom-ready, wcId=${wcId}, calling registerWebview...`);
-        window.api.registerWebview(idx, wcId).then(() => {
-            console.log(`[RENDERER] registerWebview(${idx}) done`);
-        }).catch(err => {
-            console.error(`[RENDERER] registerWebview(${idx}) ERROR:`, err);
-        });
-    });
     const content = document.getElementById('content');
     const existing = content.querySelectorAll('webview');
     let inserted = false;
@@ -200,8 +193,15 @@ function createWebview(idx) {
     }
     if (!inserted) content.appendChild(wv);
     setTimeout(() => wv.focus(), 1500);
-    console.log(`[RENDERER] createWebview(${idx}) done`);
     updateGrid();
+    return new Promise(resolve => {
+        wv.addEventListener('dom-ready', () => {
+            wv.focus();
+            const wcId = wv.getWebContentsId();
+            console.log(`[RENDERER] webview ${idx} dom-ready, wcId=${wcId}, calling registerWebview...`);
+            window.api.registerWebview(idx, wcId).then(resolve).catch(() => resolve());
+        });
+    });
 }
 
 function removeWebview(idx) {
@@ -214,7 +214,7 @@ function removeWebview(idx) {
 async function startProfile(idx) {
     if (document.getElementById(`wv-${idx}`)) return;
     window.api.logMessage(profiles[idx].name, '[MAIN] Registering');
-    createWebview(idx);
+    await createWebview(idx);
 }
 
 async function toggleSpawn(idx) {
@@ -750,7 +750,9 @@ let discordNotify = true;
 let telegramNotify = true;
 
 async function allStart() {
-    profiles.forEach((_, i) => startProfile(i));
+    for (let i = 0; i < profiles.length; i++) {
+        await startProfile(i);
+    }
 }
 
 async function allToggleSpawn() {
@@ -862,7 +864,9 @@ async function allRestart() {
         await window.api.unregisterWebview(i);
         removeWebview(i);
     }
-    setTimeout(() => profiles.forEach((_, i) => createWebview(i)), 500);
+    for (let i = 0; i < profiles.length; i++) {
+        await createWebview(i);
+    }
     setTimeout(pollStatus, 600);
 }
 
