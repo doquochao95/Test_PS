@@ -425,8 +425,8 @@ class BotInstance {
                 const maxBall = fishRarity ? getMaxBall(fishRarity) : 'masterball';
                 const shouldNotify = isFishing ? maxBall === 'masterball' : ball === 'masterball';
                 if (shouldNotify) {
-                    await sendCatchWebhook(pokeName, rarity, true, this.profile.discordUserId, data.imageUrl, borderLeftColor);
-                    await sendTelegramCatch(pokeName, rarity, true, this.profile.name, data.imageUrl);
+                    await sendCatchWebhook(pokeName, rarity, true, this.profile.discordUserId, data.imageUrl, borderLeftColor, !isFishing);
+                    await sendTelegramCatch(pokeName, rarity, true, this.profile.name, data.imageUrl, !isFishing);
                 }
                 await this.checkAutoBuy(data);
                 return true;
@@ -441,8 +441,8 @@ class BotInstance {
                 const maxBall = fishRarity ? getMaxBall(fishRarity) : 'masterball';
                 const shouldNotify = isFishing ? maxBall === 'masterball' : ball === 'masterball';
                 if (shouldNotify) {
-                    await sendCatchWebhook(pokeName, rarity, false, this.profile.discordUserId, data.imageUrl, borderLeftColor);
-                    await sendTelegramCatch(pokeName, rarity, false, this.profile.name, data.imageUrl);
+                    await sendCatchWebhook(pokeName, rarity, false, this.profile.discordUserId, data.imageUrl, borderLeftColor, !isFishing);
+                    await sendTelegramCatch(pokeName, rarity, false, this.profile.name, data.imageUrl, !isFishing);
                 }
                 await this.checkAutoBuy(data);
                 return false;
@@ -1162,7 +1162,6 @@ class BotInstance {
         for (let i = 0; i < maxCycles; i++) {
             if (i > 0 && i % 15 === 0) await delay(rand(1500, 4000));
             await delay(rand(400, 700));
-
             const data = await this.getLastEmbed();
             if (!data) {
                 if (await this.handleRateLimit('[S]', CONFIG.SPAWN_COMMAND)) {
@@ -1170,21 +1169,17 @@ class BotInstance {
                 }
                 continue;
             }
-
             if (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha')) {
                 await this.handleCaptcha(); found = true; break;
             }
-
             const banWait = await this.checkForBan();
             if (banWait === 0) { this.log('[S] ✅ Ban đã hết, tiếp tục...'); found = true; break; }
             if (banWait) { this.log('[S] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...'); await delay(banWait + 2000); found = true; break; }
-
             if (data.full.toLowerCase().includes('daily catch limit')) {
                 this.log('[S] ⛔ Đã đạt giới hạn bắt trong ngày, tắt spawn...');
                 this.state.autoSpawn = false;
                 found = true; break;
             }
-
             if (data.pokeName) {
                 const rarity = await this.readRarityFromEmbed(data);
                 this.log(`[S] 🐾 Phát hiện: ${colorByBorder(`${data.pokeName} - ${rarity}`, data.borderLeftColor)}`);
@@ -1208,7 +1203,6 @@ class BotInstance {
         for (let i = 0; i < maxCycles; i++) {
             if (i > 0 && i % 15 === 0) await delay(rand(1500, 4000));
             await delay(rand(400, 700));
-
             const data = await this.getLastEmbed();
             if (!data) {
                 if (await this.handleRateLimit('[F]', CONFIG.FISH_COMMAND)) {
@@ -1216,11 +1210,9 @@ class BotInstance {
                 }
                 continue;
             }
-
             if (data.full.toLowerCase().includes('captcha') || data.author.toLowerCase().includes('captcha')) {
                 await this.handleCaptcha(); found = true; break;
             }
-
             const banWait = await this.checkForBan();
             if (banWait === 0) { this.log('[F] ✅ Ban đã hết, tiếp tục...'); found = true; break; }
             if (banWait) { this.log('[F] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...'); await delay(banWait + 2000); found = true; break; }
@@ -1229,7 +1221,10 @@ class BotInstance {
                 this.log('[F] 😞 Pokémon đã thoát!');
                 found = true; break;
             }
-
+            if (data.content && (data.content.toLowerCase().includes('not even a nibble'))) {
+                this.log('[F] 😴 Không có cá cắn câu.');
+                found = true; break;
+            }
             const rodClicked = await this.clickRod();
             if (rodClicked) {
                 this.log('[F] 🎣 Cá cắn câu! Đã giựt cần!');
@@ -1243,43 +1238,6 @@ class BotInstance {
                 } else {
                     this.log('[F] ⚠️ Pokémon không xuất hiện kịp thời.');
                 }
-                found = true; break;
-            }
-
-            if (data.full.toLowerCase().includes('got away')) {
-                this.log('[F] 😞 Pokémon đã thoát!');
-                found = true; break;
-            }
-
-            if (data.author && data.author.toLowerCase().includes('ocean')) {
-                for (let r = 0; r < 10; r++) {
-                    await delay(rand(400, 700));
-                    const subData = await this.getLastEmbed();
-                    if (subData && subData.full.toLowerCase().includes('got away')) {
-                        this.log('[F] 😞 Pokémon đã thoát!');
-                        found = true; break;
-                    }
-                    if (await this.clickRod()) {
-                        this.log('[F] 🎣 Cá cắn câu! Đã giựt cần!');
-                        const fishResult = await this.waitForFishPokemon();
-                        if (fishResult.type === 'gone') {
-                            this.log('[F] 😞 Pokémon đã thoát!');
-                        } else if (fishResult.type === 'pokemon') {
-                            const { pokeName, footer } = fishResult;
-                            this.log(`[F] 🐟 ${colorByBorder(pokeName, fishResult.data.borderLeftColor)} xuất hiện!`);
-                            await this.handleCatchResult('[F]', fishResult.data, footer);
-                        } else {
-                            this.log('[F] ⚠️ Pokémon không xuất hiện kịp thời.');
-                        }
-                        found = true; break;
-                    }
-                }
-                if (!found) { this.log('[F] 😴 Không có cá cắn câu.'); found = true; }
-                break;
-            }
-
-            if (data.content && data.content.toLowerCase().includes('nibble')) {
-                this.log('[F] 😴 Không có cá cắn câu.');
                 found = true; break;
             }
         }

@@ -159,7 +159,7 @@ function cssColorToInt(color) {
     return null;
 }
 
-async function sendCatchWebhook(pokeName, rarity, success, discordUserId, imageUrl, borderColor) {
+async function sendCatchWebhook(pokeName, rarity, success, discordUserId, imageUrl, borderColor, showRarity = true) {
     if (!CONFIG.WEBHOOK_URL || CONFIG.DISCORD_NOTIFY === false) return;
     const gifUrl = getPokemonGifUrl(pokeName, imageUrl);
     const parsed = borderColor ? cssColorToInt(borderColor) : null;
@@ -196,7 +196,7 @@ async function sendCatchWebhook(pokeName, rarity, success, discordUserId, imageU
                 content: mention || undefined,
                 embeds: [{
                     title: embedTitle,
-                    description: `Độ hiếm: **${rarityText || 'unknown'}**`,
+                    ...(showRarity ? { description: `Độ hiếm: **${rarityText || 'unknown'}**` } : {}),
                     color,
                     thumbnail: { url: gifUrl },
                     footer: { text: `🕐 ${now.toLocaleTimeString('vi-VN')} • ${now.toLocaleDateString('vi-VN')}` },
@@ -222,7 +222,7 @@ async function sendTelegram(message, profileName) {
     } catch (e) { console.error('[TELEGRAM] Lỗi:', e.message); }
 }
 
-async function sendTelegramCatch(pokeName, rarity, success, profileName, imageUrl) {
+async function sendTelegramCatch(pokeName, rarity, success, profileName, imageUrl, showRarity = true) {
     if (CONFIG.TELEGRAM_NOTIFY === false) return;
     const botToken = CONFIG.TELEGRAM_BOT_TOKEN;
     const chatId = CONFIG.TELEGRAM_CHAT_ID;
@@ -239,8 +239,8 @@ async function sendTelegramCatch(pokeName, rarity, success, profileName, imageUr
     const caption = [
         `<b>${statusIcon} ${pokeName}</b>`,
         profileName ? `👤 ${profileName}` : '',
+        ...(showRarity ? [``, `📊 Độ hiếm: <i>${rarityText || 'unknown'}</i>`] : []),
         ``,
-        `📊 Độ hiếm: <i>${rarityText || 'unknown'}</i>`,
         `📌 ${statusText}`,
         ``,
         `<code>🕐 ${timeStr}</code>`,
