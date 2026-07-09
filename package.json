@@ -17,11 +17,13 @@
     "icon": "build/icon.ico",
     "files": [
       "src/**/*",
+      "fishes.json",
       "profiles.json",
       "settings.json",
       "package.json"
     ],
     "asarUnpack": [
+      "fishes.json",
       "profiles.json",
       "settings.json"
     ],

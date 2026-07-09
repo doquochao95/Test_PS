@@ -4,7 +4,12 @@ const { CONFIG, getMaxBall, getMaxBallByBorderColor, colorByBorder } = require('
 const Stats = require('./stats');
 const { rand, delay } = require('./human-behavior');
 const { sendCatchWebhook, sendTelegramCatch, sendWebhook, sendTelegram, showCaptchaAlert, closeCaptchaAlert, sendCaptchaToTelegram } = require('./notifier');
-const fishes = JSON.parse(fs.readFileSync(path.join(__dirname, '../../fishes.json'), 'utf-8'));
+const { isDev } = require('./token');
+
+const FISHES_PATH = isDev()
+    ? path.join(__dirname, '..', '..', 'fishes.json')
+    : path.join(process.resourcesPath, 'app.asar.unpacked', 'fishes.json');
+const fishes = JSON.parse(fs.readFileSync(FISHES_PATH, 'utf-8'));
 
 class BotInstance {
     constructor(wc, profile) {
