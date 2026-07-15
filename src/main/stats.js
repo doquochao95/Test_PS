@@ -5,7 +5,7 @@ const { CONFIG } = require('./config');
 class Stats {
     constructor(profile = 'default') {
         this.profile = profile;
-        this.statsFile = path.resolve(`./pokemeow_stats_${profile}.json`);
+        this.statsFile = path.resolve(`./poke_stats_${profile}.json`);
         this.data = this._load();
     }
 

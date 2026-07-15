@@ -1,4 +1,4 @@
-# Hướng dẫn sử dụng PokeMeow Bot
+# Hướng dẫn sử dụng Poke Bot
 
 ## 1. Cấu hình lần đầu
 
@@ -19,11 +19,11 @@ Mở file `profiles.json` trong thư mục chứa app, thêm danh sách tài kho
 
 ### 1.2. Chạy app lần đầu
 
-Chạy file `PokeMeow Bot.exe`. Cửa sổ đăng nhập hiện ra → nhập **Token** (do admin cấp) → vào giao diện chính.
+Chạy file `Poke Bot.exe`. Cửa sổ đăng nhập hiện ra → nhập **Token** (do admin cấp) → vào giao diện chính.
 
 ### 1.3. Đăng nhập Discord
 
-Bấm **▶ Start** cho từng profile → webview Discord mở ra → đăng nhập tài khoản Discord tương ứng vào kênh chat có PokeMeow bot. Nên dùng kênh riêng (private channel) để tránh bị người khác làm nhiễu.
+Bấm **▶ Start** cho từng profile → webview Discord mở ra → đăng nhập tài khoản Discord tương ứng vào kênh chat có Poke bot. Nên dùng kênh riêng (private channel) để tránh bị người khác làm nhiễu.
 
 ### 1.4 Cấu hình Settings (⚙)
 
@@ -32,7 +32,7 @@ Bấm nút **⚙ Settings** → điền thông tin:
 | Mục | Bắt buộc | Mô tả |
 |-----|----------|-------|
 | **Discord Webhook URL** | Không | URL webhook Discord để nhận thông báo bắt Pokémon |
-| **Telegram Bot Token** | Khuyên dùng | Token bot Telegram để gửi captcha + auto-solve |
+| **Telegram Bot Token** | Khuyên dùng | Token bot Telegram để gửi ảnh captcha khi AI hết lượt thử |
 | **Telegram Chat ID** | Khuyên dùng | ID chat Telegram (thường là số âm, VD: `-1001234567890`) |
 
 Sau khi điền xong, bấm **Discord** / **Telegram** để bật notify. Nên bấm **🧪 Test** để kiểm tra kết nối.
@@ -54,7 +54,7 @@ Cửa sổ tự động **maximized** khi mở.
 
 ### 2.2. Khu vực webview
 
-Hiển thị Discord theo grid. Số cột tối đa 4. Khi bị captcha, webview sẽ nhấp nháy viền đỏ.
+Hiển thị Discord theo grid. Số cột tối đa 4.
 
 ### 2.3. Bottom bar
 
@@ -171,7 +171,7 @@ Log màu sắc:
 ## 3. Auto mode: Spawn / Fish
 
 ### Spawn
-- Gửi lệnh `;pokemon` theo chu kỳ
+- Gửi lệnh `;p` theo chu kỳ
 - Khi phát hiện embed Pokémon → tự động bắt bằng ball phù hợp (dùng `getMaxBallByBorderColor` để chọn ball dựa trên rarity)
 - Sau khi bắt xong → kiểm tra egg hatch → lặp lại
 
@@ -188,26 +188,26 @@ Cuối mỗi chu kỳ spawn/fish, bot kiểm tra tin nhắn text `"your egg is r
 ## 4. Captcha
 
 ### Phát hiện
-Bot tự động phát hiện captcha qua border-color của embed tin nhắn. Khi bị captcha:
-- Tắt auto spawn/fish
-- Gửi ảnh captcha lên Telegram (nếu cấu hình)
-- Popup Windows hiện ra + webview nhấp nháy viền đỏ
+Bot tự động phát hiện captcha qua embed tin nhắn có chứa chữ "captcha". Khi bị captcha:
+- Tắt auto spawn/fish/battle/swap
+- Lưu state để sau này restore
 
-### Giải captcha
-Có 2 cách:
+### AI Auto-Solve
+Nếu bật **AI Auto Solve** trong Settings:
+1. Bot tải ảnh captcha từ Discord embed (fallback screenshot)
+2. Gửi sang AI Worker (YOLOv8) để dự đoán mã
+3. Nếu predict thành công → tự động gõ mã vào Discord
+4. Nếu sai → thử lại tối đa `AI Max Attempts` lần
+5. Hết lượt thử → gửi ảnh lên Telegram + webhook để giải tay
 
-**Cách 1 - Telegram (khuyến khích):**
-1. Nhận ảnh captcha trên Telegram
-2. **Reply** vào tin nhắn có ảnh captcha (không gửi tin nhắn mới)
-3. Bot tự động gõ mã captcha vào Discord
-
-**Cách 2 - Thủ công:**
-1. Gõ mã captcha trực tiếp vào chat Discord
-2. Bot phát hiện và restore auto mode
+### Giải tay
+1. Gõ mã captcha trực tiếp vào chat Discord (hoặc qua Telegram nếu được gửi ảnh)
+2. Bot phát hiện "thank you" / "you can now catch" → tự động restore state
 
 ### Sau captcha
-- Nếu đúng: bot phát hiện "thank you" → tự động bật lại spawn/fish
-- Nếu sai: ban captcha → chờ 15 phút (cấu hình bằng `captchaBanWaitMs`) → tự resume
+- **Đúng**: bot phát hiện tin nhắn xác nhận → bật lại spawn/fish/battle/swap như cũ
+- **Sai - ban captcha**: chờ `CAPTCHA_BAN_WAIT_MS` (mặc định 15 phút) → tự resume
+- **Captcha embed biến mất > 90s**: auto resume (không cần chờ đủ 15 phút ban)
 
 ---
 
@@ -278,6 +278,9 @@ Có 2 cách:
 **Captcha:**
 | Setting | Mô tả | Mặc định |
 |---------|-------|----------|
+| **AI Auto Solve** | Bật/tắt tự động giải captcha bằng AI | ON |
+| **AI Max Attempts** | Số lần AI được phép thử trước khi chuyển manual | 2 |
+| **Auto Captcha (ms)** | Delay sau AI predict trước khi gõ (nhân Cooldown Variance) | 5000 |
 | **Ban Wait (ms)** | Thời gian chờ khi bị ban captcha trước khi tự động resume | 900000 (15 phút) |
 | **Stale Skip (ms)** | Bỏ qua captcha cũ ngay sau khi hết ban | 10000 (10 giây) |
 
@@ -298,13 +301,12 @@ Khi đang trong spawn/fish loop, bot sẽ xử lý từng lệnh trong queue tr�
 
 ### Discord Webhook
 - Khi bắt được Pokémon: gửi embed với thông tin Pokémon (tên, rarity, IV, stats...)
-- Khi bị captcha: gửi thông báo kèm ảnh captcha
+- Khi AI hết lượt thử captcha: gửi thông báo kèm ảnh captcha
 - Sự kiện khác: ban, break...
 
 ### Telegram
 - Khi bắt được Pokémon: gửi ảnh GIF Pokémon + thông tin
-- Khi bị captcha: gửi ảnh captcha
-- **Auto-solve**: reply vào ảnh captcha → bot tự gõ vào Discord
+- Khi AI hết lượt thử captcha: gửi ảnh captcha để giải tay
 
 ---
 
@@ -321,10 +323,11 @@ Khi đang trong spawn/fish loop, bot sẽ xử lý từng lệnh trong queue tr�
 - Kiểm tra cooldown có quá ngắn không (recommend: spawn ≥ 8000, fish ≥ 20000)
 - Xem log để biết lỗi chi tiết
 
-### Captcha không tự giải qua Telegram
-- Phải **Reply** vào ảnh captcha (không gửi tin nhắn mới)
-- Kiểm tra log Telegram có hiển thị `[Telegram] [Tên] [guid] <mã>` không
-- Nếu log chỉ có `[Global]` → đang gửi sai (tin nhắn mới, không phải reply)
+### Captcha không tự giải
+- Kiểm tra AI Worker đã được khởi động chưa (log `[AI-WORKER]` khi start)
+- Kiểm tra `AUTO_CAPTCHA` có bật trong Settings không
+- Nếu AI timeout (quá 30s), kiểm tra Python model có chạy được không
+- Nếu AI hết lượt thử, captcha sẽ được gửi lên Telegram → giải tay
 
 ### Spawn/Fish loop bị treo
 - Kiểm tra webview còn hoạt động không

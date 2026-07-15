@@ -3,8 +3,9 @@ const fs = require('fs');
 const { CONFIG, getMaxBall, getMaxBallByBorderColor, colorByBorder } = require('./config');
 const Stats = require('./stats');
 const { rand, delay } = require('./human-behavior');
-const { sendCatchWebhook, sendTelegramCatch, sendWebhook, sendTelegram, showCaptchaAlert, closeCaptchaAlert, sendCaptchaToTelegram } = require('./notifier');
+const { sendCatchWebhook, sendTelegramCatch, sendWebhook, sendTelegram, sendCaptchaToTelegram } = require('./notifier');
 const { isDev } = require('./token');
+const aiWorker = require('./ai-worker');
 
 const FISHES_PATH = isDev()
     ? path.join(__dirname, '..', '..', 'fishes.json')
@@ -29,9 +30,12 @@ class BotInstance {
         this.messageChanged = false;
         this.savedState = null;
         this.savedPauseState = null;
+        this._cmdCache = {};
         this.onCaptcha = null;
         this.lastCaptchaImageUrl = null;
         this._pendingRemaining = null;
+        this.aiCaptchaAttempts = 0;
+        this._solvedByAI = false;
         this.commandQueue = [];
         this.state.swapBatchEntries = null;
         this._swapCount = 0;
@@ -40,7 +44,7 @@ class BotInstance {
 
         const logDir = path.dirname(CONFIG.LOG_FILE);
         fs.mkdirSync(logDir, { recursive: true });
-        const logFile = path.resolve(logDir, `pokemeow_${tag}.log`);
+        const logFile = path.resolve(logDir, `poke_${tag}.log`);
         this._logStream = fs.createWriteStream(logFile, { flags: 'a' });
     }
 
@@ -400,7 +404,7 @@ class BotInstance {
         return false;
     }
 
-    async waitForFishPokemon() {
+    async waitForFishPoke() {
         const maxCycles = rand(30, 50);
         for (let j = 0; j < maxCycles; j++) {
             await delay(rand(400, 700));
@@ -408,7 +412,7 @@ class BotInstance {
             if (!poke || !poke.author) continue;
             if (poke.full.toLowerCase().includes('got away')) return { type: 'gone' };
             if (poke.footer && poke.footer.includes('Balls left') && poke.pokeName && poke.author.toLowerCase().includes('wild')) {
-                return { type: 'pokemon', pokeName: poke.pokeName, footer: poke.footer, data: poke };
+                return { type: 'poke', pokeName: poke.pokeName, footer: poke.footer, data: poke };
             }
         }
         return { type: 'timeout' };
@@ -565,7 +569,7 @@ class BotInstance {
             return Array.from(buttons).map(b => ({
                 text: b.textContent.trim(),
                 html: b.outerHTML,
-                isPokemon: !!b.querySelector('[class*="statusDot"]')
+                isPoke: !!b.querySelector('[class*="statusDot"]')
             }));
         })()`);
     }
@@ -582,9 +586,9 @@ class BotInstance {
             return Array.from(fields).map(f => {
                 const name = (f.querySelector('.embedFieldName__623de')?.textContent || '').trim();
                 const value = f.querySelector('.embedFieldValue__623de');
-                if (!value) return { team: name, pokemon: [] };
+                if (!value) return { team: name, poke: [] };
                 const lines = value.textContent.split('\\n').filter(l => l.trim());
-                const pokemon = lines.map(l => {
+                const poke = lines.map(l => {
                     const m = l.match(/^(?:.+?\\s+)?(.+?)\\s+HP\\s+(\\d+)\\/(\\d+)/i);
                     if (!m) return null;
                     return {
@@ -594,7 +598,7 @@ class BotInstance {
                         fainted: l.includes(':fnt:') || parseInt(m[2], 10) === 0
                     };
                 }).filter(Boolean);
-                return { team: name, pokemon };
+                return { team: name, poke };
             });
         })()`);
     }
@@ -602,7 +606,7 @@ class BotInstance {
     formatBattleHP(data) {
         if (!data || data.length === 0) return '';
         return data.map(t => {
-            const pokes = t.pokemon.map(p => {
+            const pokes = t.poke.map(p => {
                 const hpBar = p.fainted ? '\u2620' : this._hpBar(p.hp, p.maxHp);
                 return p.name + ' ' + hpBar + ' ' + p.hp + '/' + p.maxHp;
             }).join(' | ');
@@ -748,18 +752,18 @@ class BotInstance {
 
             const namedMoveButtons = buttons.filter(b => {
                 const t = b.text.toLowerCase();
-                return !['fight', 'pokemon', 'run', 'back', 'forfeit', 'catch'].includes(t) && !b.isPokemon;
+                return !['fight', 'poke', 'run', 'back', 'forfeit', 'catch'].includes(t) && !b.isPoke;
             });
 
             const hasFaintedText = lower.includes('fainted') || lower.includes('cannot battle');
-            const hasFaintedPokemon = hasFaintedText && await this.exec(`(() => {
+            const hasFaintedPoke = hasFaintedText && await this.exec(`(() => {
                 const msgs = document.querySelectorAll('[role="article"]');
                 const msg = msgs[msgs.length - 1];
                 if (!msg) return false;
                 return Array.from(msg.querySelectorAll('button[disabled]'))
                     .some(b => b.querySelector('[class*="statusDot"]'));
             })()`);
-            const needsSwitch = hasFaintedPokemon;
+            const needsSwitch = hasFaintedPoke;
 
             // Log HP status when data changes
             let hpData = null;
@@ -799,7 +803,7 @@ class BotInstance {
             }
 
             if (needsSwitch) {
-                const switchable = buttons.filter(b => b.isPokemon);
+                const switchable = buttons.filter(b => b.isPoke);
                 if (switchable.length > 0) {
                     await delay(rand(500, 1000));
                     const clicked = await this.clickBattleButton(switchable[0].text.trim());
@@ -816,7 +820,7 @@ class BotInstance {
 
             if (namedMoveButtons.length > 0) {
                 let moveIdx;
-                const needsHeal = CONFIG.BATTLE_AUTO_HEAL && hpData && hpData[0] && hpData[0].pokemon.some(p => p.hp / p.maxHp < 0.5);
+                const needsHeal = CONFIG.BATTLE_AUTO_HEAL && hpData && hpData[0] && hpData[0].poke.some(p => p.hp / p.maxHp < 0.5);
                 if (needsHeal) {
                     const healIdx = namedMoveButtons.findIndex(b => b.text.toLowerCase() === 'recover');
                     if (healIdx !== -1) {
@@ -931,6 +935,17 @@ class BotInstance {
 
     // ── Captcha ─────────────────────────────────────────────────────────
 
+    _saveFailedCaptcha() {
+        if (!this._lastAiCaptchaBuf) return;
+        const dir = path.join(__dirname, '..', '..', '.temp', 'captcha');
+        fs.mkdirSync(dir, { recursive: true });
+        const filename = `${this.profile.name}_${this._lastAiPrediction || 'unknown'}_${Date.now()}.png`;
+        fs.writeFileSync(path.join(dir, filename), this._lastAiCaptchaBuf);
+        this.log(`[CAPTCHA] 💾 Đã lưu captcha sai vào .temp/captcha/${filename}`);
+        this._lastAiCaptchaBuf = null;
+        this._lastAiPrediction = null;
+    }
+
     async captureScreenshot() {
         try {
             await delay(500);
@@ -942,35 +957,9 @@ class BotInstance {
         }
     }
 
-    async typeCode(code) {
-        await delay(rand(200, 500));
-        await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
-        await delay(rand(200, 400));
-        await this.clearTextbox();
-        for (const ch of code) {
-            const upper = ch.toUpperCase();
-            const isLetter = /[a-zA-Z]/.test(ch);
-            const codeStr = isLetter ? `'Key${upper}'` : null;
-            await this.exec(`(() => {
-                const el = document.querySelector('[role="textbox"]');
-                if (!el) return;
-                el.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(ch)}, code: ${codeStr || JSON.stringify('Digit' + ch)}, bubbles: true }));
-                el.dispatchEvent(new KeyboardEvent('keypress', { key: ${JSON.stringify(ch)}, code: ${codeStr || JSON.stringify('Digit' + ch)}, bubbles: true }));
-                el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: ${JSON.stringify(ch)}, bubbles: true, cancelable: true }));
-                el.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: ${JSON.stringify(ch)}, bubbles: true, cancelable: true }));
-                el.dispatchEvent(new KeyboardEvent('keyup', { key: ${JSON.stringify(ch)}, code: ${codeStr || JSON.stringify('Digit' + ch)}, bubbles: true }));
-            })()`);
-            await delay(rand(40, 100));
-        }
-        await delay(rand(100, 300));
-        await this.exec(`(() => {
-            const el = document.querySelector('[role="textbox"]');
-            if (!el) return;
-            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-            el.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-            el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-        })()`);
-        this.log('[CAPTCHA] ✅ Đã gõ mã captcha từ Telegram');
+    async typeCode(code, source = 'Telegram') {
+        await this.clearAndType(code);
+        this.log(`[CAPTCHA] ✅ Đã gõ mã captcha từ ${source}`);
     }
 
     async handleCaptcha() {
@@ -984,32 +973,29 @@ class BotInstance {
         this._lastCaptchaNotify = Date.now();
         this.log('🚨 CAPTCHA DETECTED! All auto modes OFF.');
         this.log('⏳ Đợi captcha được giải, sẽ tự động resume...');
-        await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!', this.profile.discordUserId);
-        if (CONFIG.TELEGRAM_NOTIFY && CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID) {
-            let buf = null;
-            this.lastCaptchaImageUrl = await this.getCaptchaImageUrl();
-            if (!this.lastCaptchaImageUrl) this.log('[CAPTCHA] Không tìm thấy URL ảnh captcha từ Discord embed, fallback screenshot...');
-            if (this.lastCaptchaImageUrl) {
-                try {
-                    const res = await fetch(this.lastCaptchaImageUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-                    buf = Buffer.from(await res.arrayBuffer());
-                } catch (e) {
-                    this.log('[CAPTCHA] Lỗi tải ảnh từ URL, fallback screenshot:', e.message);
-                }
-            }
-            if (!buf) buf = await this.captureScreenshot();
-            if (buf) {
-                await sendCaptchaToTelegram(buf, this.profile.name, this.profile.discordUserId);
-            } else {
-                this.log('[CAPTCHA] ⚠️ Không có ảnh captcha (cả URL và screenshot đều fail), gửi text fallback');
-                await sendTelegram('🚨 CAPTCHA DETECTED! Reply mã captcha vào đây!', this.profile.name);
-            }
-        } else {
-            this.log('[CAPTCHA] ⚠️ Telegram notify disabled hoặc thiếu token/chatId, gửi text fallback...');
-            await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!', this.profile.name);
+        this.lastCaptchaImageUrl = await this.getCaptchaImageUrl();
+        if (!this.lastCaptchaImageUrl) this.log('[CAPTCHA] Không tìm thấy URL ảnh captcha từ Discord embed, fallback screenshot...');
+        const buf = await this.fetchCaptchaImage(this.lastCaptchaImageUrl);
+        if (buf && this.aiCaptchaAttempts < CONFIG.AUTO_CAPTCHA_MAX_ATTEMPTS) {
+            if (await this.runAiCaptcha(buf)) return;
         }
-        showCaptchaAlert(null, this.profile.name);
-        if (this.onCaptcha) this.onCaptcha();
+
+        // AI thất bại (hết lượt hoặc lỗi) → mới gửi thông báo
+        if (this.aiCaptchaAttempts >= CONFIG.AUTO_CAPTCHA_MAX_ATTEMPTS) {
+            await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!', this.profile.discordUserId);
+            if (this.onCaptcha) this.onCaptcha();
+            if (CONFIG.TELEGRAM_NOTIFY && CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID) {
+                if (buf) {
+                    await sendCaptchaToTelegram(buf, this.profile.name, this.profile.discordUserId);
+                } else {
+                    this.log('[CAPTCHA] ⚠️ Không có ảnh captcha (cả URL và screenshot đều fail), gửi text fallback');
+                    await sendTelegram('🚨 CAPTCHA DETECTED! Reply mã captcha vào đây!', this.profile.name);
+                }
+            } else {
+                this.log('[CAPTCHA] ⚠️ Telegram notify disabled hoặc thiếu token/chatId, gửi text fallback...');
+                await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!', this.profile.name);
+            }
+        }
     }
 
     // ── Sidebar collapse ────────────────────────────────────────────────
@@ -1066,7 +1052,7 @@ class BotInstance {
         const recentText = await this.getLastMessages(5);
         const lowerRecent = (recentText || '').toLowerCase();
         const saved = !!this.savedState;
-        const hasThank = lowerRecent.includes('thank you');
+        const hasThank = lowerRecent.includes('thank you') || lowerRecent.includes('you can now catch');
         if (saved && hasThank) {
             if (restoreState) {
                 this.state.autoSpawn = this.savedState.autoSpawn;
@@ -1077,9 +1063,14 @@ class BotInstance {
             }
             this.log(restoreState ? '✅ CAPTCHA SOLVED! Restored previous state.' : '✅ CAPTCHA SOLVED! (giữ nguyên pause)');
             this.log(`[STATUS] Auto Spawn: ${this.state.autoSpawn} | Auto Fish: ${this.state.autoFish} | Auto Battle: ${this.state.autoBattle} | Auto Swap: ${this.state.autoSwap}`);
-            if (CONFIG.WEBHOOK_URL) await sendWebhook('✅ Captcha solved, bot resumed!', this.profile.discordUserId);
-            await sendTelegram('✅ Captcha solved! Bot tiếp tục tự động.', this.profile.name);
-            closeCaptchaAlert(this.profile.name);
+            if (!this._solvedByAI) {
+                if (CONFIG.WEBHOOK_URL) await sendWebhook('✅ Captcha solved, bot resumed!', this.profile.discordUserId);
+                await sendTelegram('✅ Captcha solved! Bot tiếp tục tự động.', this.profile.name);
+            }
+            this._solvedByAI = false;
+            this.aiCaptchaAttempts = 0;
+            this._lastAiCaptchaBuf = null;
+            this._lastAiPrediction = null;
             this.savedState = null;
         }
 
@@ -1101,15 +1092,17 @@ class BotInstance {
             } else {
                 this.log('✅ Đã hết ban, vẫn giữ nguyên pause.');
             }
+            this._saveFailedCaptcha();
             this.state.banServedAt = Date.now();
             this.lastCaptchaImageUrl = null;
+            this.aiCaptchaAttempts++;
         }
 
         if (this.state.banServedAt && Date.now() - this.state.banServedAt < CONFIG.STALE_CAPTCHA_SKIP_MS) return;
         if (!this.savedState) { await this.checkCaptcha(); return; }
         const newUrl = await this.getCaptchaImageUrl();
         if (!newUrl) {
-            if (Date.now() - this.captchaStartedAt > 5 * 60 * 1000) {
+            if (Date.now() - this.captchaStartedAt > 90 * 1000) {
                 if (restoreState) {
                     this.log('[CAPTCHA] ⏰ Hết thời gian chờ captcha, tự động resume...');
                     this.state.autoSpawn = this.savedState.autoSpawn;
@@ -1117,7 +1110,10 @@ class BotInstance {
                     this.state.autoBattle = this.savedState.autoBattle;
                     this.state.autoSwap = this.savedState.autoSwap || false;
                     this.state.swapBatchEntries = this.savedState.swapBatchEntries || null;
-                    closeCaptchaAlert(this.profile.name);
+                    this._solvedByAI = false;
+                    this.aiCaptchaAttempts = 0;
+                    this._lastAiCaptchaBuf = null;
+                    this._lastAiPrediction = null;
                     this.savedState = null;
                 }
             }
@@ -1125,10 +1121,24 @@ class BotInstance {
         }
         const urlChanged = newUrl !== this.lastCaptchaImageUrl;
         const shouldNotify = urlChanged || !this._lastCaptchaNotify || Date.now() - this._lastCaptchaNotify > 12000;
-        if (shouldNotify) {
+        if (urlChanged) {
+            this.lastCaptchaImageUrl = newUrl;
+            this._solvedByAI = false;
+            this.aiCaptchaAttempts++;
+            this._saveFailedCaptcha();
+            const remaining = CONFIG.AUTO_CAPTCHA_MAX_ATTEMPTS - this.aiCaptchaAttempts;
+            if (remaining > 0) {
+                this.log(`[AI] ❌ AI nhập sai, còn ${remaining} lượt thử...`);
+                const buf = await this.fetchCaptchaImage(newUrl);
+                await this.runAiCaptcha(buf);
+                return;
+            } else {
+                this.log('[AI] ❌ AI hết lượt thử, chuyển sang chế độ manual.');
+            }
+        }
+        if (shouldNotify && this.aiCaptchaAttempts >= CONFIG.AUTO_CAPTCHA_MAX_ATTEMPTS) {
             this._lastCaptchaNotify = Date.now();
             if (urlChanged) {
-                this.lastCaptchaImageUrl = newUrl;
                 this.log('[CAPTCHA] Captcha mới xuất hiện, gửi lại ảnh lên Telegram...');
                 await sendTelegram('❌ Captcha sai! Nhập mã captcha mới bên dưới:', this.profile.name);
             }
@@ -1155,10 +1165,57 @@ class BotInstance {
         }
     }
 
+    _cmd(arr, key) {
+        if (!Array.isArray(arr)) return arr;
+        const cache = this._cmdCache[key] || (this._cmdCache[key] = {});
+        if (!cache.cmd || cache.uses >= cache.limit) {
+            cache.cmd = arr[rand(0, arr.length - 1)];
+            cache.limit = rand(20, 40);
+            cache.uses = 0;
+        }
+        cache.uses++;
+        return cache.cmd;
+    }
+
+    async fetchCaptchaImage(url) {
+        let buf = null;
+        try {
+            const res = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+            buf = Buffer.from(await res.arrayBuffer());
+        } catch (e) {
+            this.log('[CAPTCHA] Lỗi tải ảnh URL, fallback screenshot:', e.message);
+        }
+        if (!buf) buf = await this.captureScreenshot();
+        return buf;
+    }
+
+    async runAiCaptcha(buf) {
+        if (!buf || !CONFIG.AUTO_CAPTCHA) return false;
+        try {
+            const b64 = buf.toString('base64');
+            const data = await aiWorker.predict(b64);
+            if (data && data.predicted) {
+                this.log(`[AI] Dự đoán CAPTCHA là: ${data.predicted}`);
+                this._lastAiCaptchaBuf = buf;
+                this._lastAiPrediction = data.predicted;
+                const variance = CONFIG.COOLDOWN_VARIANCE_MIN + Math.random() * (CONFIG.COOLDOWN_VARIANCE_MAX - CONFIG.COOLDOWN_VARIANCE_MIN);
+                const delayMs = Math.round(CONFIG.AUTO_SOLVE_CAPTCHA_DELAY * variance);
+                await delay(delayMs);
+                this._solvedByAI = true;
+                await this.typeCode(data.predicted, 'AI');
+                return true;
+            }
+        } catch (e) {
+            this.log(`[AI] Lỗi AI worker: ${e.message}`);
+        }
+        return false;
+    }
+
     async execSpawn() {
         this.log('[S] 🌿 Đang săn Pokémon...');
         this.stats.recordSpawn();
-        await this.clearAndType(CONFIG.SPAWN_COMMAND);
+        const spawnCmd = this._cmd(CONFIG.SPAWN_COMMAND, 'spawn');
+        await this.clearAndType(spawnCmd);
         if (this.state.paused) return;
         await this.randomScroll();
 
@@ -1169,7 +1226,7 @@ class BotInstance {
             await delay(rand(400, 700));
             const data = await this.getLastEmbed();
             if (!data) {
-                if (await this.handleRateLimit('[S]', CONFIG.SPAWN_COMMAND)) {
+                if (await this.handleRateLimit('[S]', spawnCmd)) {
                     await this.randomScroll();
                 }
                 continue;
@@ -1199,7 +1256,8 @@ class BotInstance {
     async execFish() {
         this.log('[F] 🎣 Đang câu cá...');
         this.stats.recordFish();
-        await this.clearAndType(CONFIG.FISH_COMMAND);
+        const fishCmd = this._cmd(CONFIG.FISH_COMMAND, 'fish');
+        await this.clearAndType(fishCmd);
         if (this.state.paused) return;
         await this.randomScroll();
 
@@ -1210,7 +1268,7 @@ class BotInstance {
             await delay(rand(400, 700));
             const data = await this.getLastEmbed();
             if (!data) {
-                if (await this.handleRateLimit('[F]', CONFIG.FISH_COMMAND)) {
+                if (await this.handleRateLimit('[F]', fishCmd)) {
                     await this.randomScroll();
                 }
                 continue;
@@ -1233,10 +1291,10 @@ class BotInstance {
             const rodClicked = await this.clickRod();
             if (rodClicked) {
                 this.log('[F] 🎣 Cá cắn câu! Đã giựt cần!');
-                const fishResult = await this.waitForFishPokemon();
+                const fishResult = await this.waitForFishPoke();
                 if (fishResult.type === 'gone') {
                     this.log('[F] 😞 Pokémon đã thoát!');
-                } else if (fishResult.type === 'pokemon') {
+                } else if (fishResult.type === 'poke') {
                     const { pokeName, footer } = fishResult;
                     this.log(`[F] 🐟 ${colorByBorder(pokeName, fishResult.data.borderLeftColor)} xuất hiện!`);
                     await this.handleCatchResult('[F]', fishResult.data, footer);

@@ -266,7 +266,7 @@ body {
 </head>
 <body>
 <div id="bar">
-  <h1>PokeMeow Bot</h1>
+  <h1>Poke Bot</h1>
   <button onclick="minimize()" class="win-btn" title="Thu nhỏ">─</button>
   <button onclick="maximize()" class="win-btn max-btn" title="Phóng to">☐</button>
   <button onclick="hideWin()" class="win-btn" title="Ẩn">⤓</button>
@@ -347,7 +347,6 @@ body {
             <button id="btn-test-telegram" onclick="testTelegram()" style="width:100%;padding:4px;border-radius:4px;font-size:10px;cursor:pointer;font-weight:600;color:#fff;border:none;background:#2a2a5a">🧪 Test</button>
             <select id="test-captcha-profile" style="flex:1;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;padding:2px 4px;outline:none"></select>
             <button id="btn-test-telegram-captcha" onclick="testTelegramCaptcha()" style="width:100%;padding:4px;border-radius:4px;font-size:10px;cursor:pointer;font-weight:600;color:#fff;border:none;background:#5a1a1a">🧪 Test Captcha</button>
-            <button id="btn-test-popup" onclick="testPopup()" style="width:100%;padding:4px;border-radius:4px;font-size:10px;cursor:pointer;font-weight:600;color:#fff;border:none;background:#1a5a1a">🪟 Test Popup</button>
           </div>
         </div>
       </div>
@@ -500,12 +499,27 @@ body {
         <div class="settings-group-title">Captcha</div>
         <div class="settings-grid">
           <div class="settings-field">
+            <label class="toggle-label" for="set-autoCaptcha">
+              <span>AI Auto Solve</span>
+              <input id="set-autoCaptcha" type="checkbox">
+            </label>
+            <span class="field-desc">Tự động giải captcha bằng AI (lần đầu)</span>
+          </div>
+          <div class="settings-field">
             <label for="set-captchaBanWaitMs" title="Thời gian chờ khi bị ban captcha trước khi tự động resume (ms)">Ban Wait (ms)</label>
             <input id="set-captchaBanWaitMs" type="number" placeholder="900000">
           </div>
           <div class="settings-field">
             <label for="set-staleCaptchaSkipMs" title="Thời gian bỏ qua captcha cũ ngay sau khi hết ban (ms)">Stale Skip (ms)</label>
             <input id="set-staleCaptchaSkipMs" type="number" placeholder="10000">
+          </div>
+          <div class="settings-field">
+            <label for="set-autoSolveCaptchaDelay" title="Thời gian delay sau AI predict trước khi gõ captcha, nhân với Cooldown Variance (ms)">Auto Captcha (ms)</label>
+            <input id="set-autoSolveCaptchaDelay" type="number" placeholder="5000">
+          </div>
+          <div class="settings-field">
+            <label for="set-autoCaptchaMaxAttempts" title="Số lần AI được phép thử giải captcha trước khi chuyển sang manual (mặc định: 2)">AI Max Attempts</label>
+            <input id="set-autoCaptchaMaxAttempts" type="number" placeholder="2">
           </div>
         </div>
       </div>

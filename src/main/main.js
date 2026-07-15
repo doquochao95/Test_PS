@@ -3,6 +3,7 @@ const path = require('path');
 const fs = require('fs');
 const { getIcon } = require('./icon');
 const { validateToken, isDev } = require('./token');
+const aiWorker = require('./ai-worker');
 
 const PROFILES_FILE = isDev() ? 'profiles.Development.json' : 'profiles.json';
 let PROFILES_PATH;
@@ -299,17 +300,6 @@ ipcMain.handle('bot-status', () => {
     });
 });
 
-ipcMain.handle('bot-resume', (e, idx) => {
-    const entry = botMap[idx];
-    if (entry && entry.bot.savedState) {
-        entry.bot.state.autoSpawn = entry.bot.savedState.autoSpawn;
-        entry.bot.state.autoFish = entry.bot.savedState.autoFish;
-        entry.bot.savedState = null;
-        entry.bot.log('[CAPTCHA] ✅ Captcha solved, resuming...');
-        if (entry.bot.state.autoSpawn || entry.bot.state.autoFish) entry.bot.startBot();
-    }
-});
-
 ipcMain.handle('bot-wake', (e, idx) => {
     const entry = botMap[idx];
     if (entry) entry.bot.wake();
@@ -376,6 +366,7 @@ const SETTING_KEYS = [
     'webhookUrl', 'telegramBotToken', 'telegramChatId', 'battleMoveSelection',
     // Number
     'spawnCooldown', 'fishCooldown', 'battleCooldown', 'swapCooldown',
+    'autoSolveCaptchaDelay',
     'humanTypeMean', 'humanTypeStd', 'humanTypeMin', 'humanTypeMax',
     'humanMoveStepsMin', 'humanMoveStepsMax',
     'typoChance', 'skipCycleChance', 'naturalPauseChance',
@@ -386,6 +377,7 @@ const SETTING_KEYS = [
     'captchaBanWaitMs', 'staleCaptchaSkipMs',
     // Boolean
     'lockScreenEnabled', 'discordNotify', 'telegramNotify', 'autoBreak', 'battleAutoHeal',
+    'autoCaptcha', 'autoCaptchaMaxAttempts',
 ];
 
 let lockScreenEnabled = true;
@@ -428,11 +420,13 @@ function loadSettings() {
         sessionBreakDurationMax: 600000,
         captchaBanWaitMs: 900000,
         staleCaptchaSkipMs: 10000,
+        autoSolveCaptchaDelay: 5000,
         // Boolean
         lockScreenEnabled: true,
         discordNotify: true, telegramNotify: true,
         autoBreak: true,
         battleAutoHeal: true,
+        autoCaptcha: true,
     };
     settingsOverrides = { ...defaults, ...settingsOverrides };
     // Xoá keys không còn trong SETTING_KEYS (tránh ghi lại file cũ)
@@ -482,7 +476,7 @@ ipcMain.handle('get-settings', () => {
     return s;
 });
 
-const BOOL_KEYS = new Set(['discordNotify', 'telegramNotify', 'lockScreenEnabled', 'autoBreak', 'battleAutoHeal']);
+const BOOL_KEYS = new Set(['discordNotify', 'telegramNotify', 'lockScreenEnabled', 'autoBreak', 'battleAutoHeal', 'autoCaptcha']);
 
 ipcMain.handle('save-settings', (e, s) => {
     const oldToken = settingsOverrides.telegramBotToken;
@@ -496,10 +490,11 @@ ipcMain.handle('save-settings', (e, s) => {
     applySettings();
     stopCaptchaPolling();
     initTelegramPolling(tokenChanged);
+    logAiStatus();
     return true;
 });
 
-const { showCaptchaAlert, testDiscord, testTelegram, testTelegramCaptcha, sendWebhook, sendTelegram, startCaptchaPolling, stopCaptchaPolling, sendCaptchaToTelegram, setLogBuffer } = require('./notifier');
+const { testDiscord, testTelegram, testTelegramCaptcha, sendWebhook, sendTelegram, startCaptchaPolling, stopCaptchaPolling, sendCaptchaToTelegram, setLogBuffer } = require('./notifier');
 setLogBuffer(globalLogBuffer);
 
 ipcMain.handle('test-discord', async (e, opts) => {
@@ -514,9 +509,8 @@ ipcMain.handle('test-telegram-captcha', async (e, opts) => {
     return await testTelegramCaptcha({ botToken: opts.botToken, chatId: opts.chatId, profileName: opts.profileName, discordUserId: opts.discordUserId });
 });
 
-ipcMain.handle('test-popup', async (e, opts) => {
-    showCaptchaAlert(null, opts?.profileName || 'Test');
-    return { success: true };
+ipcMain.handle('check-ai-server', async () => {
+    return aiWorker.isAlive();
 });
 
 function initTelegramPolling(resetOffset) {
@@ -618,7 +612,7 @@ function createTray() {
     const { Tray, Menu } = require('electron');
     try {
         tray = new Tray(getIcon(16));
-        tray.setToolTip('PokeMeow Bot');
+        tray.setToolTip('Poke Bot');
         const ctx = Menu.buildFromTemplate([
             { label: 'Hiện cửa sổ', click: () => { if (mainWin) { mainWin.show(); mainWin.focus(); } } },
             { type: 'separator' },
@@ -695,16 +689,36 @@ $p=$false; while(1){$c=[LockCheck]::IsLocked(); if($c-ne$p){if($c){'LOCK'}else{'
 }
 
 app.whenReady().then(() => {
-    if (process.platform === 'win32') app.setAppUserModelId('PokemeowBot');
+    if (process.platform === 'win32') app.setAppUserModelId('PokeBot');
+    aiWorker.start();
     if (isDev()) {
         createMainWindow();
         createTray();
         if (lockScreenEnabled) startLockMonitor();
         initTelegramPolling();
+        logAiStatus();
     } else {
         showLoginWindow();
     }
 });
+
+function logAiStatus() {
+    const ts = () => new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    if (settingsOverrides.autoCaptcha === false) {
+        console.log(`[${ts()}] [MAIN] AI Worker: ⚠️ disabled`);
+        globalLogBuffer.push(`[${ts()}] [MAIN] AI Worker: ⚠️ disabled`);
+        return;
+    }
+    const alive = aiWorker.isAlive();
+    if (alive) {
+        console.log(`[${ts()}] [MAIN] AI Worker: ✅`);
+        globalLogBuffer.push(`[${ts()}] [MAIN] AI Worker: ✅`);
+    } else {
+        console.log(`[${ts()}] [MAIN] AI Worker: ❌`);
+        globalLogBuffer.push(`[${ts()}] [MAIN] AI Worker: ❌`);
+    }
+}
 app.on('window-all-closed', () => {
+    aiWorker.stop();
     app.quit();
 });

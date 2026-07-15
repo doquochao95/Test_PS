@@ -1,7 +1,8 @@
 node_modules/
-pokemeow_user_data/
+poke_user_data/
 *.log
-pokemeow_stats.json
-pokemeow_stats_*.json
+poke_stats.json
+poke_stats_*.json
 release/
 yarn.lock
+.temp/

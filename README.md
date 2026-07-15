@@ -1,6 +1,6 @@
-# PokéMeow Auto Bot
+# Poke Auto Bot
 
-Auto spawn, fish và catch Pokémon trong PokéMeow Discord bot trên **Electron**. Hỗ trợ **đa tài khoản** với giao diện GUI.
+Auto spawn, fish và catch Pokémon trong Poke Discord bot trên **Electron**. Hỗ trợ **đa tài khoản** với giao diện GUI.
 
 ## Yêu cầu
 
@@ -81,7 +81,10 @@ Mở Settings (nút ⚙) để cấu hình. Lưu vào `settings.Development.json
 | | `sessionBreakMax` | Thời gian chạy tối đa trước khi nghỉ (ms) | `1800000` |
 | | `sessionBreakDurationMin` | Thời gian nghỉ tối thiểu (ms) | `120000` |
 | | `sessionBreakDurationMax` | Thời gian nghỉ tối đa (ms) | `600000` |
-| **Captcha** | `captchaBanWaitMs` | Thời gian chờ sau khi fail captcha (ms) | `900000` |
+| **Captcha** | `autoCaptcha` | Bật/tắt tự động giải captcha bằng AI | `true` |
+| | `autoCaptchaMaxAttempts` | Số lần AI được phép thử trước khi chuyển manual | `2` |
+| | `autoSolveCaptchaDelay` | Delay sau AI predict trước khi gõ captcha (ms) | `5000` |
+| | `captchaBanWaitMs` | Thời gian chờ sau khi fail captcha (ms) | `900000` |
 | | `staleCaptchaSkipMs` | Bỏ qua captcha cũ trong khoảng thời gian này (ms) | `10000` |
 
 ## Tính năng
@@ -89,9 +92,8 @@ Mở Settings (nút ⚙) để cấu hình. Lưu vào `settings.Development.json
 - **Đa tài khoản**: Grid webview, mỗi acc một cửa sổ Discord riêng
 - **Giao diện GUI**: Nút bấm điều khiển, real-time status + log, cửa sổ tự động maximized khi mở
 - **Command Queue**: Toggle lệnh (Quest, Shop, Daily, Release, Market...) — bấm lần 1 thêm queue (xanh), lần 2 xoá
-- **Captcha popup**: Tự động focus cửa sổ + popup Windows, tự resume sau khi giải
+- **AI Auto-Solve**: Tự động giải captcha bằng YOLOv8 (cấu hình số lần thử)
 - **Webhook / Telegram**: Thông báo captcha, rare, shiny (tag theo profile)
-- **Auto-solve captcha qua Telegram**: Reply mã captcha vào ảnh trên Telegram → tự động gõ vào Discord
 - **Chống phát hiện**: Delay gõ phím Gaussian, scroll ngẫu nhiên, nghỉ giải lao
 - **Lock screen**: Tự động tắt auto mode khi màn hình bị khóa, restore khi mở khóa
 - **Token auth**: Yêu cầu token khi chạy production, bỏ qua khi dev
@@ -101,7 +103,7 @@ Mở Settings (nút ⚙) để cấu hình. Lưu vào `settings.Development.json
 
 ### Spawn
 
-1. Gửi lệnh `;pokemon`
+1. Gửi lệnh `;p`
 2. Poll DOM lấy embed Pokémon hoang dã cuối cùng
 3. Phân tích tên + độ hiếm (từ border color)
 4. Chọn ball theo hierarchy, click để bắt
@@ -124,10 +126,13 @@ Mở Settings (nút ⚙) để cấu hình. Lưu vào `settings.Development.json
 
 ### Captcha
 
-1. Phát hiện captcha trong embed → tắt auto mode
-2. Gửi ảnh captcha lên Telegram (kèm guid trong caption)
-3. User reply mã captcha vào ảnh → bot tự động gõ vào Discord
-4. Phát hiện "thank you" → restore auto mode
+1. Phát hiện captcha trong embed → tắt auto mode, lưu state
+2. Tải ảnh captcha từ Discord embed (fallback screenshot)
+3. Nếu bật AI Auto-Solve: gửi sang AI Worker (YOLOv8) predict
+4. Nếu AI predict thành công và còn lượt thử → tự động gõ mã captcha
+5. Nếu AI sai → tăng attempt, thử lại nếu còn lượt, nếu hết thì gửi ảnh Telegram + webhook
+6. Phát hiện "thank you" hoặc "you can now catch" → restore auto mode
+7. Nếu captcha embed biến mất > 90s → auto resume
 
 ### Token
 
@@ -159,9 +164,10 @@ Mở Settings (nút ⚙) để cấu hình. Lưu vào `settings.Development.json
 │   │   ├── bot.js               # BotInstance class
 │   │   ├── config.js            # Cấu hình
 │   │   ├── token.js             # Token validation
-│   │   ├── notifier.js          # Popup + webhook + Telegram
+│   │   ├── notifier.js          # Webhook + Telegram
 │   │   ├── stats.js             # Thống kê
 │   │   ├── icon.js              # App icon
+│   │   ├── ai-worker.js         # AI Worker bridge (spawn Python)
 │   │   └── human-behavior.js
 │   └── renderer/
 │       ├── index.html
@@ -169,6 +175,6 @@ Mở Settings (nút ⚙) để cấu hình. Lưu vào `settings.Development.json
 │       ├── renderer.js
 │       └── preload.js
 ├── release/                     # Build output (gitignored)
-├── pokemeow_<tên>.log           # Log riêng từng profile
-└── pokemeow_stats_<tên>.json    # Stats riêng từng profile
+├── poke_<tên>.log           # Log riêng từng profile
+└── poke_stats_<tên>.json    # Stats riêng từng profile
 ```

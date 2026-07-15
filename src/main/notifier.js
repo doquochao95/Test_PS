@@ -1,12 +1,10 @@
-const { exec } = require('child_process');
-const { BrowserWindow } = require('electron');
 const { CONFIG } = require('./config');
 const { log } = require('./human-behavior');
 
 let sharedLogBuffer = null;
 function setLogBuffer(buf) { sharedLogBuffer = buf; }
 
-const captchaAlertProcesses = new Map();
+
 
 function logMsg(...args) {
     const msg = `[${new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}] ${args.join(' ')}`;
@@ -17,99 +15,11 @@ function logMsg(...args) {
     }
 }
 
-async function showCaptchaAlert(page, profile = '', userDataDir = '') {
-    const dir = userDataDir;
-    let hintPid = 0;
-    try {
-        const browser = page.context().browser();
-        if (browser && browser.process) hintPid = (browser.process()?.pid) || 0;
-    } catch { }
 
-    const escapedDir = dir.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-    let electronHwnd = 0;
-    try {
-        const wins = BrowserWindow.getAllWindows();
-        if (wins.length > 0) {
-            const buf = wins[0].getNativeWindowHandle();
-            if (buf && buf.length > 0) electronHwnd = buf.readUInt32LE(0);
-        }
-    } catch {}
-    const script = `
-        Add-Type -AssemblyName System.Windows.Forms;
-        Add-Type -MemberDefinition @'
-[DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr h, int s);
-[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-[DllImport("user32.dll")] public static extern void SwitchToThisWindow(IntPtr h, bool a);
-'@ -Name "W" -Namespace W -PassThru | Out-Null;
-        function Activate($h) {
-            if ($h -eq [IntPtr]::Zero) { return $false }
-            [W.W]::ShowWindowAsync($h, 5) | Out-Null;
-            [W.W]::SwitchToThisWindow($h, $true) | Out-Null;
-            [W.W]::SetForegroundWindow($h) | Out-Null;
-            return $true
-        }
-        try { [System.Media.SystemSounds]::Beep.Play() } catch {}
-        [System.Windows.Forms.MessageBox]::Show(
-            "🚨 CAPTCHA - ${profile} ! Giai captcha trong Discord!",
-            "🚨 CAPTCHA: ${profile}",
-            [System.Windows.Forms.MessageBoxButtons]::OK,
-            [System.Windows.Forms.MessageBoxIcon]::Warning,
-            [System.Windows.Forms.MessageBoxDefaultButton]::Button1,
-            [System.Windows.Forms.MessageBoxOptions]::DefaultDesktopOnly
-        );
-        $wshell = New-Object -ComObject WScript.Shell;
-        $wshell.SendKeys("%");
-        Start-Sleep -Milliseconds 200;
-        $ok = $false;
-        try { $ok = Activate([IntPtr]${electronHwnd}) } catch {}
-        if (-not $ok) { try { $ok = Activate((Get-Process -Id ${hintPid}).MainWindowHandle) } catch {} }
-        if (-not $ok) {
-            Get-CimInstance Win32_Process -Filter "name='chrome.exe'" | Where-Object { $_.CommandLine -match [regex]::Escape('${escapedDir}') } | Select-Object -First 1 | ForEach-Object {
-                $ok = Activate((Get-Process -Id $_.ProcessId).MainWindowHandle)
-            }
-        }
-        if (-not $ok) { $wshell.AppActivate("Discord") }
-        if (-not $ok) { $wshell.AppActivate("Chrome") }
-    `;
-    const encoded = Buffer.from(script, 'utf16le').toString('base64');
-    const child = exec(`powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded}`, (e) => {
-        if (e) log('[ALERT] Không thể hiện popup:', e.message);
-        if (profile) captchaAlertProcesses.delete(profile);
-        try {
-            const wins = BrowserWindow.getAllWindows();
-            if (wins.length > 0) {
-                const w = wins[0];
-                w.show();
-                w.focus();
-                if (w.webContents) w.webContents.focus();
-            }
-        } catch {}
-    });
-    if (profile) captchaAlertProcesses.set(profile, child);
-}
 
-async function closeCaptchaAlert(profileName) {
-    if (!profileName) return;
-    const child = captchaAlertProcesses.get(profileName);
-    if (child) {
-        try { child.kill(); } catch { }
-        captchaAlertProcesses.delete(profileName);
-    }
-    const script = `
-        try {
-            $wshell = New-Object -ComObject WScript.Shell;
-            $wshell.AppActivate("🚨 CAPTCHA: ${profileName}");
-            Start-Sleep -Milliseconds 300;
-            $wshell.SendKeys("{ENTER}");
-        } catch { }
-    `;
-    const encoded = Buffer.from(script, 'utf16le').toString('base64');
-    exec(`powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ${encoded}`);
-}
+const POKE_GIF_BASE = 'https://play.pokemonshowdown.com/sprites/ani';
 
-const POKEMON_GIF_BASE = 'https://play.pokemonshowdown.com/sprites/ani';
-
-function getPokemonGifUrl(name, embedUrl) {
+function getPokeGifUrl(name, embedUrl) {
     if (embedUrl) return embedUrl;
     const normalized = (name || '')
         .toLowerCase()
@@ -117,7 +27,7 @@ function getPokemonGifUrl(name, embedUrl) {
         .replace(/\s+/g, '-')
         .replace(/'/g, '')
         .replace(/-+$/, '');
-    return `${POKEMON_GIF_BASE}/${normalized}.gif`;
+    return `${POKE_GIF_BASE}/${normalized}.gif`;
 }
 
 function getColorByRarity(rarity) {
@@ -161,7 +71,7 @@ function cssColorToInt(color) {
 
 async function sendCatchWebhook(pokeName, rarity, success, discordUserId, imageUrl, borderColor, showRarity = true) {
     if (!CONFIG.WEBHOOK_URL || CONFIG.DISCORD_NOTIFY === false) return;
-    const gifUrl = getPokemonGifUrl(pokeName, imageUrl);
+    const gifUrl = getPokeGifUrl(pokeName, imageUrl);
     const parsed = borderColor ? cssColorToInt(borderColor) : null;
     const color = success ? (parsed || getColorByRarity(rarity)) : 0xFF0000;
     const mention = discordUserId ? `<@${discordUserId}>` : '';
@@ -228,7 +138,7 @@ async function sendTelegramCatch(pokeName, rarity, success, profileName, imageUr
     const chatId = CONFIG.TELEGRAM_CHAT_ID;
     if (!botToken || !chatId) return;
 
-    const gifUrl = getPokemonGifUrl(pokeName, imageUrl);
+    const gifUrl = getPokeGifUrl(pokeName, imageUrl);
     const rarityText = (rarity?.split('\n')[0] || '').toLowerCase();
     const timeStr = new Date().toLocaleTimeString('vi-VN');
 
@@ -268,7 +178,7 @@ async function testDiscord(opts) {
         const res = await fetch(webhookUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ content: '🧪 Test notification from PokeMeow Bot!' }),
+            body: JSON.stringify({ content: '🧪 Test notification from Poke Bot!' }),
         });
         if (!res.ok) {
             const text = await res.text();
@@ -290,7 +200,7 @@ async function testTelegram(opts) {
         const res = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ chat_id: chatId, text: '🧪 Test notification from PokeMeow Bot!' }),
+            body: JSON.stringify({ chat_id: chatId, text: '🧪 Test notification from Poke Bot!' }),
         });
         if (!res.ok) {
             const text = await res.text();
@@ -471,4 +381,4 @@ async function testTelegramCaptcha(opts) {
     }
 }
 
-module.exports = { showCaptchaAlert, closeCaptchaAlert, sendWebhook, sendCatchWebhook, sendTelegram, sendTelegramCatch, testDiscord, testTelegram, testTelegramCaptcha, sendCaptchaToTelegram, startCaptchaPolling, stopCaptchaPolling, setLogBuffer };
+module.exports = { sendWebhook, sendCatchWebhook, sendTelegram, sendTelegramCatch, testDiscord, testTelegram, testTelegramCaptcha, sendCaptchaToTelegram, startCaptchaPolling, stopCaptchaPolling, setLogBuffer };

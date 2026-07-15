@@ -73,6 +73,15 @@ async function init() {
         document.getElementById('set-auto-break')?.addEventListener('change', (e) => {
             autoBreak = e.target.checked;
         });
+        document.getElementById('set-autoCaptcha')?.addEventListener('change', async (e) => {
+            if (e.target.checked) {
+                const ok = await window.api.checkAiServer();
+                if (!ok) {
+                    alert('❌ AI Server chưa chạy! Hãy khởi động server.py trước.');
+                    e.target.checked = false;
+                }
+            }
+        });
     } catch (err) {
         console.error('[RENDERER] init ERROR:', err);
     }
@@ -343,9 +352,9 @@ async function sendReleaseDup(idx) {
 
 async function sendMarketView(idx) {
     const input = document.getElementById(`marketname-${idx}`);
-    const pokemon = input ? input.value.trim() : '';
-    if (!pokemon) return;
-    const result = await window.api.botCommand(idx, `;market view ${pokemon}`);
+    const poke = input ? input.value.trim() : '';
+    if (!poke) return;
+    const result = await window.api.botCommand(idx, `;market view ${poke}`);
     const btn = document.getElementById(`marketview-${idx}`);
     if (result === 'added' && btn) { btn.style.background = '#1a5a2e'; btn.style.borderColor = '#2a7a3e'; }
     else if (result === 'removed' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
@@ -925,8 +934,10 @@ const SETTINGS_KEYS = [
     'humanTypeMean', 'humanTypeStd', 'humanTypeMin', 'humanTypeMax',
     'humanMoveStepsMin', 'humanMoveStepsMax',
     'captchaBanWaitMs', 'staleCaptchaSkipMs',
+    'autoSolveCaptchaDelay',
     'battleCooldown', 'battleMoveSelection',
     'battleAutoHeal',
+    'autoCaptcha', 'autoCaptchaMaxAttempts',
 ];
 
 let settingsTab = 'basic';
@@ -1047,19 +1058,6 @@ async function testTelegramCaptcha() {
     } else {
         alert('❌ Telegram captcha thất bại:\n' + (result.error || 'Lỗi không xác định'));
     }
-}
-
-async function testPopup() {
-    const btn = document.getElementById('btn-test-popup');
-    btn.textContent = '⏳...';
-    btn.disabled = true;
-    const sel = document.getElementById('test-captcha-profile');
-    const idx = parseInt(sel?.value);
-    const profile = profiles[idx];
-    const profileName = profile ? profile.name : 'Test';
-    await window.api.testPopup({ profileName });
-    btn.textContent = '🪟 Test Popup';
-    btn.disabled = false;
 }
 
 async function testTelegram() {

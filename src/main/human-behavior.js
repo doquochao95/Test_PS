@@ -9,7 +9,7 @@ function setProfile(name) {
     PROFILE = name;
     const logDir = path.dirname(CONFIG.LOG_FILE);
     fs.mkdirSync(logDir, { recursive: true });
-    const logFileName = `pokemeow_${PROFILE}.log`;
+    const logFileName = `poke_${PROFILE}.log`;
     const logFilePath = path.resolve(logDir, logFileName);
     logFileStream = fs.createWriteStream(logFilePath, { flags: 'a' });
 }

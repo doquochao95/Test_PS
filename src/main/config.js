@@ -1,7 +1,7 @@
 const CONFIG = {
-    SPAWN_COMMAND: ';pokemon',
-    FISH_COMMAND: ';fish',
-    BATTLE_COMMAND: ';battle ',
+    SPAWN_COMMAND: [';p', ';p r o g r a m', ';p r o p e r t y', ';p h o t o', ';p o w e r s h e l l', ';p a n'],
+    FISH_COMMAND: [';f', ';f i l t e r', ';f o r m', ';f a n c y', ';f r o m', ';f i g m a'],
+    BATTLE_COMMAND: [';b '],
     BATTLE_MOVE_SELECTION: 'first',
     BATTLE_AUTO_HEAL: true,
     COOLDOWN: {
@@ -12,11 +12,14 @@ const CONFIG = {
     },
     CAPTCHA_BAN_WAIT_MS: 900000,  // Thời gian chờ khi bị ban captcha trước khi resume (ms)
     STALE_CAPTCHA_SKIP_MS: 20000, // Bỏ qua captcha cũ trong khoảng thời gian này sau khi hết ban (ms) — 20s đủ 2 lần spawn đẩy captcha ra khỏi slice(-5)
-    LOG_FILE: './pokemeow.log',
+    AUTO_SOLVE_CAPTCHA_DELAY: 3000,       // Thời gian delay cơ bản sau AI predict trước khi gõ captcha (ms), nhân với Cooldown Variance
+    LOG_FILE: './poke.log',
     WEBHOOK_URL: '',              // URL webhook Discord để gửi thông báo
     DISCORD_NOTIFY: true,         // Bật/tắt gửi thông báo lên Discord
     TELEGRAM_NOTIFY: true,        // Bật/tắt gửi thông báo lên Telegram
     TELEGRAM_CAPTCHA_AUTO: true,  // Tự động nhận mã captcha qua reply Telegram
+    AUTO_CAPTCHA: true,           // Tự động giải captcha bằng AI
+    AUTO_CAPTCHA_MAX_ATTEMPTS: 2, // Số lần tối đa AI được phép thử giải captcha
     TELEGRAM_BOT_TOKEN: '',       // Token bot Telegram
     TELEGRAM_CHAT_ID: '',         // Chat ID Telegram để gửi/nhận captcha
     TYPO_CHANCE: 0.04,            // Xác suất gõ sai (0-1) để giả lập hành vi người dùng

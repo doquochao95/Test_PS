@@ -1,0 +1,7 @@
+ultralytics
+flask
+pillow
+opencv-python
+requests
+telethon
+python-dotenv

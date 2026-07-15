@@ -14,7 +14,6 @@ contextBridge.exposeInMainWorld('api', {
     botSwapBatch: (idx, entries) => ipcRenderer.invoke('bot-swap-batch', idx, entries),
     botToggleSwap: (idx, val) => ipcRenderer.invoke('bot-toggle-swap', idx, val),
     botStop: (idx) => ipcRenderer.invoke('bot-stop', idx),
-    botResume: (idx) => ipcRenderer.invoke('bot-resume', idx),
     botWake: (idx) => ipcRenderer.invoke('bot-wake', idx),
     botBreak: (idx) => ipcRenderer.invoke('bot-break', idx),
     botStatus: () => ipcRenderer.invoke('bot-status'),
@@ -43,5 +42,5 @@ contextBridge.exposeInMainWorld('api', {
     testDiscord: (opts) => ipcRenderer.invoke('test-discord', opts),
     testTelegram: (opts) => ipcRenderer.invoke('test-telegram', opts),
     testTelegramCaptcha: (opts) => ipcRenderer.invoke('test-telegram-captcha', opts),
-    testPopup: (opts) => ipcRenderer.invoke('test-popup', opts),
+    checkAiServer: () => ipcRenderer.invoke('check-ai-server'),
 });

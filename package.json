@@ -1,5 +1,5 @@
 {
-  "name": "pokemeow-bot",
+  "name": "poke-bot",
   "version": "1.0.0",
   "main": "src/main/main.js",
   "scripts": {
@@ -8,8 +8,8 @@
     "gen-token-ui": "electron tools/gen-token-ui.js"
   },
   "build": {
-    "appId": "com.pokemeow.bot",
-    "productName": "PokeMeow Bot",
+    "appId": "com.poke.bot",
+    "productName": "Poke Bot",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -37,7 +37,7 @@
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": "PokeMeow Discord Bot Automation",
+  "description": "Discord Bot Automation",
   "devDependencies": {
     "electron": "^41.7.1",
     "electron-builder": "^25.1.8"
