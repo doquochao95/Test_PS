@@ -37,7 +37,7 @@ Dự án hiện tại được chia làm 2 tiến trình chạy song song:
 
 ## 2. Hướng dẫn cài đặt lần đầu
 
-Yêu cầu: Máy tính cần cài đặt sẵn Python (3.9 - 3.11).
+Yêu cầu: Máy tính cần cài đặt sẵn Python (3.13).
 
 1. Mở Terminal / PowerShell và trỏ vào thư mục `python_ai`:
    ```bash
@@ -45,9 +45,9 @@ Yêu cầu: Máy tính cần cài đặt sẵn Python (3.9 - 3.11).
    ```
 2. Cài đặt các thư viện cần thiết (khuyến nghị dùng môi trường ảo - virtualenv):
    ```bash
-   pip install -r requirements.txt
+   python -m pip install -r requirements.txt
    ```
-   *(Lưu ý: Vì máy bạn có GPU NVIDIA, hãy đảm bảo bạn cài đặt PyTorch phiên bản hỗ trợ CUDA (ví dụ: `pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu118`) để model chạy mượt và nhanh hơn bản CPU).*
+   *(Lưu ý: Vì máy bạn có GPU NVIDIA, hãy đảm bảo bạn cài đặt PyTorch phiên bản hỗ trợ CUDA (ví dụ: `python -m pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu124`) để model chạy mượt và nhanh hơn bản CPU).*
 
 ## 3. Gán nhãn (Labeling) và Huấn luyện (Train) mô hình ban đầu
 
@@ -84,6 +84,10 @@ Sau khi đã có ảnh trong `dataset/images/` và file nhãn `.txt` tương ứ
 1. Dùng dòng lệnh ultralytics để train:
    ```bash
    yolo task=detect mode=train model=yolov8s.pt data=dataset\your_dataset_config.yaml epochs=300 imgsz=320 patience=50 hsv_h=0.05 hsv_s=0.8 hsv_v=0.6 mosaic=1.0 mixup=0.2 copy_paste=0.1 erasing=0.4 device=0
+   ```
+   Retrain:
+   ```bash
+   yolo task=detect mode=train model=best.pt data=dataset\your_dataset_config.yaml epochs=300 imgsz=320 patience=0 hsv_h=0.05 hsv_s=0.8 hsv_v=0.6 mosaic=1.0 mixup=0.2 copy_paste=0.1 erasing=0.4 device=0
    ```
    *(Tham số `device=0` nghĩa là dùng GPU đầu tiên. Nếu chỉ dùng CPU thì đổi thành `device=cpu`).*
 2. Sau khi train xong, copy file trọng số tốt nhất (`runs/detect/train/weights/best.pt`) ra thư mục gốc `python_ai/`.

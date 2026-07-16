@@ -1,10 +1,10 @@
 task: detect
 mode: train
-model: yolov8s.pt
+model: best.pt
 data: dataset\your_dataset_config.yaml
 epochs: 300
 time: null
-patience: 50
+patience: 0
 batch: 16
 imgsz: 320
 save: true
