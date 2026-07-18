@@ -81,7 +81,7 @@ function predict(imageBase64) {
                 pendingReject = null;
                 rej(new Error('Prediction timeout'));
             }
-        }, 20000);
+        }, 30000);
     });
 }
 

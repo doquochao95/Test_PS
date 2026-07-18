@@ -976,26 +976,13 @@ class BotInstance {
         this.lastCaptchaImageUrl = await this.getCaptchaImageUrl();
         if (!this.lastCaptchaImageUrl) this.log('[CAPTCHA] Không tìm thấy URL ảnh captcha từ Discord embed, fallback screenshot...');
         const buf = await this.fetchCaptchaImage(this.lastCaptchaImageUrl);
-        if (buf && this.aiCaptchaAttempts < CONFIG.AUTO_CAPTCHA_MAX_ATTEMPTS) {
-            if (await this.runAiCaptcha(buf)) return;
-        }
-
-        // AI thất bại (hết lượt hoặc lỗi) → mới gửi thông báo
-        if (this.aiCaptchaAttempts >= CONFIG.AUTO_CAPTCHA_MAX_ATTEMPTS) {
-            await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!', this.profile.discordUserId);
-            if (this.onCaptcha) this.onCaptcha();
-            if (CONFIG.TELEGRAM_NOTIFY && CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID) {
-                if (buf) {
-                    await sendCaptchaToTelegram(buf, this.profile.name, this.profile.discordUserId);
-                } else {
-                    this.log('[CAPTCHA] ⚠️ Không có ảnh captcha (cả URL và screenshot đều fail), gửi text fallback');
-                    await sendTelegram('🚨 CAPTCHA DETECTED! Reply mã captcha vào đây!', this.profile.name);
-                }
-            } else {
-                this.log('[CAPTCHA] ⚠️ Telegram notify disabled hoặc thiếu token/chatId, gửi text fallback...');
-                await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!', this.profile.name);
+        if (buf && CONFIG.AUTO_CAPTCHA) {
+            for (let i = 0; i < 2; i++) {
+                if (await this.runAiCaptcha(buf)) return;
+                await delay(500);
             }
         }
+        await this.manualCaptchaSolve(buf)
     }
 
     // ── Sidebar collapse ────────────────────────────────────────────────
@@ -1142,18 +1129,25 @@ class BotInstance {
                 this.log('[CAPTCHA] Captcha mới xuất hiện, gửi lại ảnh lên Telegram...');
                 await sendTelegram('❌ Captcha sai! Nhập mã captcha mới bên dưới:', this.profile.name);
             }
-            let buf = null;
-            try {
-                const res = await fetch(newUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
-                buf = Buffer.from(await res.arrayBuffer());
-            } catch (e) {
-                this.log('[CAPTCHA] Lỗi tải ảnh URL, fallback screenshot:', e.message);
-            }
-            if (!buf) buf = await this.captureScreenshot();
-            if (buf) await sendCaptchaToTelegram(buf, this.profile.name, this.profile.discordUserId);
+            const buf = await this.fetchCaptchaImage(newUrl);
+            if (buf) await this.manualCaptchaSolve(buf);
         }
     }
-
+    async manualCaptchaSolve(buf) {
+        await sendWebhook('🚨 **CAPTCHA DETECTED!** Bot đã tắt hết auto mode. Vui lòng giải captcha!', this.profile.discordUserId);
+        if (this.onCaptcha) this.onCaptcha();
+        if (CONFIG.TELEGRAM_NOTIFY && CONFIG.TELEGRAM_BOT_TOKEN && CONFIG.TELEGRAM_CHAT_ID) {
+            if (buf) {
+                await sendCaptchaToTelegram(buf, this.profile.name, this.profile.discordUserId);
+            } else {
+                this.log('[CAPTCHA] ⚠️ Không có ảnh captcha (cả URL và screenshot đều fail), gửi text fallback');
+                await sendTelegram('🚨 CAPTCHA DETECTED! Reply mã captcha vào đây!', this.profile.name);
+            }
+        } else {
+            this.log('[CAPTCHA] ⚠️ Telegram notify disabled hoặc thiếu token/chatId, gửi text fallback...');
+            await sendTelegram('🚨 CAPTCHA DETECTED! Giải captcha trong Discord ngay!', this.profile.name);
+        }
+    }
     async handleCatchResult(label, data, rarity) {
         const isFishing = label === '[F]';
         await delay(rand(500, 1000));
