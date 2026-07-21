@@ -2,20 +2,19 @@ const path = require('path');
 const fs = require('fs');
 const { CONFIG, getMaxBall, getMaxBallByBorderColor, colorByBorder } = require('./config');
 const Stats = require('./stats');
-const { rand, delay } = require('./human-behavior');
 const { sendCatchWebhook, sendTelegramCatch, sendWebhook, sendTelegram, sendCaptchaToTelegram } = require('./notifier');
 const { isDev } = require('./token');
 const aiWorker = require('./ai-worker');
+const { DiscordBotBase } = require('./bot-base');
 
 const FISHES_PATH = isDev()
     ? path.join(__dirname, '..', '..', 'fishes.json')
     : path.join(process.resourcesPath, 'app.asar.unpacked', 'fishes.json');
 const fishes = JSON.parse(fs.readFileSync(FISHES_PATH, 'utf-8'));
 
-class BotInstance {
+class PokeBotInstance extends DiscordBotBase {
     constructor(wc, profile) {
-        this.wc = wc;
-        this.profile = profile;
+        super(wc, profile, 'poke');
         this.state = {
             autoSpawn: false, autoFish: false, autoBattle: false, autoSwap: false, isRunning: false,
             lastSpawn: 0, lastFish: 0, lastBattle: 0, lastSwap: 0, banServedAt: 0,
@@ -24,9 +23,7 @@ class BotInstance {
             sidebarReady: false, sidebarCollapsed: false,
             battleInProgress: false, paused: false,
         };
-        const tag = profile.discordUserId;
-        this.stats = new Stats(tag);
-        this.loopRunning = false;
+        this.stats = new Stats(profile.discordUserId);
         this.messageChanged = false;
         this.savedState = null;
         this.savedPauseState = null;
@@ -41,15 +38,6 @@ class BotInstance {
         this._swapCount = 0;
         this._swapTotal = 0;
         this.shopQty = { 1: 100, 2: 50, 3: 10, 4: 1 };
-
-        const logDir = path.dirname(CONFIG.LOG_FILE);
-        fs.mkdirSync(logDir, { recursive: true });
-        const logFile = path.resolve(logDir, `poke_${tag}.log`);
-        this._logStream = fs.createWriteStream(logFile, { flags: 'a' });
-    }
-
-    ts() {
-        return new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     }
 
     log(...args) {
@@ -62,12 +50,6 @@ class BotInstance {
         try { this._logStream.write(msg + '\n'); } catch { }
     }
 
-    async exec(code) {
-        try {
-            return await this.wc.executeJavaScript(code);
-        } catch { return null; }
-    }
-
     async click(selector) {
         return this.exec(`document.querySelector(${JSON.stringify(selector)})?.click()`);
     }
@@ -76,62 +58,12 @@ class BotInstance {
         const start = Date.now();
         while (Date.now() - start < timeout) {
             if (await this.exec(`!!document.querySelector(${JSON.stringify(selector)})`)) return true;
-            await delay(200);
+            await this.delay(200);
         }
         return false;
     }
 
     // ── Human behavior ──────────────────────────────────────────────────
-
-    gaussianRandom(mean, std, min, max) {
-        let u = 0, v = 0;
-        while (u === 0) u = Math.random();
-        while (v === 0) v = Math.random();
-        const val = Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v) * std + mean;
-        return Math.max(min || 50, Math.min(max || 1000, Math.round(val)));
-    }
-
-    async humanType(text) {
-        for (let i = 0; i < text.length; i++) {
-            if (this.state.paused) {
-                return;
-            }
-            const ch = text[i];
-            if (Math.random() < CONFIG.TYPO_CHANCE) {
-                const typo = 'abcdefghijklmnopqrstuvwxyz0123456789'[rand(0, 35)];
-                await this.exec(`(() => {
-                    const el = document.querySelector('[role="textbox"]');
-                    if (!el) return;
-                    el.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(typo)}, code: 'Key${typo.toUpperCase()}', bubbles: true }));
-                    el.dispatchEvent(new KeyboardEvent('keypress', { key: ${JSON.stringify(typo)}, code: 'Key${typo.toUpperCase()}', bubbles: true }));
-                    el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: ${JSON.stringify(typo)}, bubbles: true, cancelable: true }));
-                    el.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: ${JSON.stringify(typo)}, bubbles: true, cancelable: true }));
-                    el.dispatchEvent(new KeyboardEvent('keyup', { key: ${JSON.stringify(typo)}, code: 'Key${typo.toUpperCase()}', bubbles: true }));
-                })()`);
-                await delay(this.gaussianRandom(CONFIG.HUMAN_TYPE_MEAN, CONFIG.HUMAN_TYPE_STD, CONFIG.HUMAN_TYPE_MIN, CONFIG.HUMAN_TYPE_MAX));
-                await delay(rand(200, 500));
-                await this.exec(`(() => {
-                    const el = document.querySelector('[role="textbox"]');
-                    if (!el) return;
-                    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', keyCode: 8, which: 8, bubbles: true }));
-                    el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
-                    el.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
-                    el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Backspace', code: 'Backspace', keyCode: 8, which: 8, bubbles: true }));
-                })()`);
-                await delay(rand(100, 300));
-            }
-            await this.exec(`(() => {
-                const el = document.querySelector('[role="textbox"]');
-                if (!el) return;
-                el.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(ch)}, code: 'Key${ch.toUpperCase()}', bubbles: true }));
-                el.dispatchEvent(new KeyboardEvent('keypress', { key: ${JSON.stringify(ch)}, code: 'Key${ch.toUpperCase()}', bubbles: true }));
-                el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: ${JSON.stringify(ch)}, bubbles: true, cancelable: true }));
-                el.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: ${JSON.stringify(ch)}, bubbles: true, cancelable: true }));
-                el.dispatchEvent(new KeyboardEvent('keyup', { key: ${JSON.stringify(ch)}, code: 'Key${ch.toUpperCase()}', bubbles: true }));
-            })()`);
-            await delay(this.gaussianRandom(CONFIG.HUMAN_TYPE_MEAN, CONFIG.HUMAN_TYPE_STD, CONFIG.HUMAN_TYPE_MIN, CONFIG.HUMAN_TYPE_MAX));
-        }
-    }
 
     async randomScroll() {
         if (Math.random() > 0.3) return;
@@ -139,34 +71,34 @@ class BotInstance {
             const c = document.querySelector('[class*="scroller"]');
             if (c) c.scrollBy(0, (Math.random() - 0.5) * 100);
         })()`);
-        await delay(rand(200, 500));
+        await this.delay(this.rand(200, 500));
     }
 
     async humanMouseClick(rect, ball) {
         if (!rect) return false;
-        const tx = Math.round(rect.x + rand(5, Math.max(10, rect.w - 5)));
-        const ty = Math.round(rect.y + rand(5, Math.max(10, rect.h - 5)));
+        const tx = Math.round(rect.x + this.rand(5, Math.max(10, rect.w - 5)));
+        const ty = Math.round(rect.y + this.rand(5, Math.max(10, rect.h - 5)));
         await this.exec(`(() => {
             const el = document.elementFromPoint(${tx}, ${ty});
             if (!el) return false;
             el.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: ${tx}, clientY: ${ty} }));
             return true;
         })()`);
-        await delay(rand(200, 800));
+        await this.delay(this.rand(200, 800));
         await this.exec(`(() => {
             const el = document.elementFromPoint(${tx}, ${ty});
             if (!el) return false;
             el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: ${tx}, clientY: ${ty}, button: 0, buttons: 1 }));
             return true;
         })()`);
-        await delay(rand(30, 80));
+        await this.delay(this.rand(30, 80));
         await this.exec(`(() => {
             const el = document.elementFromPoint(${tx}, ${ty});
             if (!el) return false;
             el.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, clientX: ${tx}, clientY: ${ty}, button: 0 }));
             return true;
         })()`);
-        await delay(rand(50, 150));
+        await this.delay(this.rand(50, 150));
         if (ball) {
             await this.exec(`(() => {
                 const msgs = document.querySelectorAll('[role="article"]');
@@ -180,16 +112,9 @@ class BotInstance {
         return true;
     }
 
-    async naturalPause() {
-        if (Math.random() > CONFIG.NATURAL_PAUSE_CHANCE) return;
-        const duration = rand(CONFIG.NATURAL_PAUSE_MIN, CONFIG.NATURAL_PAUSE_MAX);
-        this.log(`[BREAK] ⏸️ Tạm dừng ${(duration / 1000).toFixed(0)}s (hành vi tự nhiên)...`);
-        await delay(duration);
-    }
-
     // ── Discord DOM helpers ─────────────────────────────────────────────
 
-    async getLastEmbed() {
+    async getLastEmbedSkipNonEmbed() {
         return this.exec(`(() => {
             const msgs = document.querySelectorAll('[role="article"]');
             const msg = msgs[msgs.length - 1];
@@ -249,7 +174,7 @@ class BotInstance {
         })()`);
     }
 
-    async getLastMessageText() {
+    async getLastMessages(n) {
         return this.exec(`(() => {
             const msgs = document.querySelectorAll('[role="article"]');
             const msg = msgs[msgs.length - 1];
@@ -325,19 +250,6 @@ class BotInstance {
         return data.footer.split('\n')[0].trim();
     }
 
-    // ── Rate limit ──────────────────────────────────────────────────────
-
-    async handleRateLimit(label, command) {
-        const lastText = await this.getLastMessageText();
-        if (!lastText || !/please wait/i.test(lastText)) return false;
-        const m = lastText.match(/please wait.*?(\d+)\s*seconds?/i);
-        const sec = m ? parseInt(m[1], 10) : 4;
-        this.log(`${label} ⏳ Rate limit, chờ ${sec}s rồi gửi lại...`);
-        await delay((sec + 0.5) * 1000);
-        await this.clearAndType(command);
-        return true;
-    }
-
     // ── Catching ────────────────────────────────────────────────────────
 
     async getBtnRect(ball) {
@@ -375,7 +287,7 @@ class BotInstance {
         let result = await this.findAndClickBall(allowed);
         if (result) return result;
         for (let retry = 0; retry < 4; retry++) {
-            await delay(600);
+            await this.delay(600);
             result = await this.findAndClickBall(allowed);
             if (result) return result;
         }
@@ -399,15 +311,15 @@ class BotInstance {
                 await this.humanMouseClick(data);
                 return true;
             }
-            await delay(500);
+            await this.delay(500);
         }
         return false;
     }
 
     async waitForFishPoke() {
-        const maxCycles = rand(30, 50);
+        const maxCycles = this.rand(30, 50);
         for (let j = 0; j < maxCycles; j++) {
-            await delay(rand(400, 700));
+            await this.delay(this.rand(400, 700));
             const poke = await this.getLastEmbedSkipNonEmbed();
             if (!poke || !poke.author) continue;
             if (poke.full.toLowerCase().includes('got away')) return { type: 'gone' };
@@ -420,7 +332,7 @@ class BotInstance {
 
     async checkCatchResult(label, isFishing, borderLeftColor) {
         for (let j = 0; j < 20; j++) {
-            await delay(rand(400, 700));
+            await this.delay(this.rand(400, 700));
             const data = await this.getLastEmbedSkipNonEmbed();
             if (!data) continue;
             const full = data.full;
@@ -646,7 +558,7 @@ class BotInstance {
 
     async waitBattleEnd() {
         for (let i = 0; i < 120; i++) {
-            await delay(rand(800, 1200));
+            await this.delay(this.rand(800, 1200));
             const text = await this.getLastMessageText();
             if (!text) continue;
             const lower = text.toLowerCase();
@@ -687,15 +599,15 @@ class BotInstance {
             return;
         }
         for (let r = 0; r < 6; r++) {
-            await delay(500);
+            await this.delay(500);
             if (await this.handleRateLimit('[B]', cmd)) break;
             if (await this.getLastEmbed()) break;
         }
-        await delay(rand(2000, 4000));
+        await this.delay(this.rand(2000, 4000));
 
         for (let cycle = 0; cycle < 60; cycle++) {
             if (this.state.paused) break;
-            await delay(rand(800, 1200));
+            await this.delay(this.rand(800, 1200));
             if (this.state.paused) break;
 
             const battleStatus = await this.isBattleActive();
@@ -779,7 +691,7 @@ class BotInstance {
             }
 
             if (hasFight) {
-                await delay(rand(500, 1000));
+                await this.delay(this.rand(500, 1000));
                 const clicked = await this.clickBattleButton('Fight');
                 if (clicked) this.log(`[B] 👊 Chọn Fight`);
                 continue;
@@ -791,13 +703,13 @@ class BotInstance {
                 let moveIdx;
                 if (strategy === 'first') moveIdx = 0;
                 else if (strategy === 'last') moveIdx = moveBtns.length - 1;
-                else moveIdx = rand(0, moveBtns.length - 1);
+                else moveIdx = this.rand(0, moveBtns.length - 1);
 
                 if (moveBtns[moveIdx]) {
-                    await delay(rand(500, 1000));
+                    await this.delay(this.rand(500, 1000));
                     const clicked = await this.clickBattleButton(moveBtns[moveIdx].text.trim());
                     if (clicked) this.log(`[B] ⚡ Dùng move ${moveBtns[moveIdx].text.trim()}`);
-                    await delay(rand(2000, 4000));
+                    await this.delay(this.rand(2000, 4000));
                 }
                 continue;
             }
@@ -805,7 +717,7 @@ class BotInstance {
             if (needsSwitch) {
                 const switchable = buttons.filter(b => b.isPoke);
                 if (switchable.length > 0) {
-                    await delay(rand(500, 1000));
+                    await this.delay(this.rand(500, 1000));
                     const clicked = await this.clickBattleButton(switchable[0].text.trim());
                     if (clicked) this.log(`[B] 🔄 Đã switch Pokémon`);
                 }
@@ -813,7 +725,7 @@ class BotInstance {
             }
 
             if (hasBack) {
-                await delay(rand(300, 800));
+                await this.delay(this.rand(300, 800));
                 await this.clickBattleButton('Back');
                 continue;
             }
@@ -832,13 +744,13 @@ class BotInstance {
                     const strategy = CONFIG.BATTLE_MOVE_SELECTION;
                     if (strategy === 'first') moveIdx = 0;
                     else if (strategy === 'last') moveIdx = namedMoveButtons.length - 1;
-                    else moveIdx = rand(0, namedMoveButtons.length - 1);
+                    else moveIdx = this.rand(0, namedMoveButtons.length - 1);
                 }
 
-                await delay(rand(500, 1000));
+                await this.delay(this.rand(500, 1000));
                 const clicked = await this.clickBattleButton(namedMoveButtons[moveIdx].text.trim());
                 if (clicked) this.log(`[B] ⚡ Dùng move ${namedMoveButtons[moveIdx].text.trim()}`);
-                await delay(rand(2000, 4000));
+                await this.delay(this.rand(2000, 4000));
                 continue;
             }
 
@@ -875,52 +787,13 @@ class BotInstance {
 
     // ── Input ───────────────────────────────────────────────────────────
 
-    async clearTextbox() {
-        const len = await this.exec(`document.querySelector('[role="textbox"]')?.textContent?.length || 0`);
-        for (let i = 0; i < len; i++) {
-            await this.exec(`(() => {
-                const el = document.querySelector('[role="textbox"]');
-                if (!el) return;
-                el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', code: 'Backspace', keyCode: 8, which: 8, bubbles: true }));
-                el.dispatchEvent(new InputEvent('beforeinput', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
-                el.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward', bubbles: true, cancelable: true }));
-                el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Backspace', code: 'Backspace', keyCode: 8, which: 8, bubbles: true }));
-            })()`);
-            await delay(rand(40, 80));
-        }
-    }
-
-    async clearAndType(text) {
-        this._pendingRemaining = null;
-        await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
-        await delay(rand(200, 600));
-        for (let attempt = 0; attempt < 3; attempt++) {
-            if (this.state.paused) return;
-            await this.clearTextbox();
-            if (this.state.paused) return;
-            await this.humanType(text);
-            if (this.state.paused) return;
-            await delay(rand(200, 500));
-            const got = await this.exec(`document.querySelector('[role="textbox"]')?.textContent?.trim() || ''`);
-            if (got === text) break;
-        }
-        if (this.state.paused) return;
-        await this.exec(`(() => {
-            const el = document.querySelector('[role="textbox"]');
-            if (!el) return;
-            el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-            el.dispatchEvent(new KeyboardEvent('keypress', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-            el.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
-        })()`);
-    }
-
     async typeInChat(text) {
         await this.exec(`document.querySelector('[role="textbox"]')?.click()`);
-        await delay(rand(200, 600));
+        await this.delay(this.rand(200, 600));
         for (let attempt = 0; attempt < 3; attempt++) {
             await this.clearTextbox();
             await this.humanType(text);
-            await delay(rand(200, 600));
+            await this.delay(this.rand(200, 600));
             const got = await this.exec(`document.querySelector('[role="textbox"]')?.textContent?.trim() || ''`);
             if (got === text) break;
         }
@@ -948,7 +821,7 @@ class BotInstance {
 
     async captureScreenshot() {
         try {
-            await delay(500);
+            await this.delay(500);
             const image = await this.wc.capturePage();
             return image.toPNG();
         } catch (e) {
@@ -976,46 +849,8 @@ class BotInstance {
         this.lastCaptchaImageUrl = await this.getCaptchaImageUrl();
         if (!this.lastCaptchaImageUrl) this.log('[CAPTCHA] Không tìm thấy URL ảnh captcha từ Discord embed, fallback screenshot...');
         const buf = await this.fetchCaptchaImage(this.lastCaptchaImageUrl);
-        if (buf && CONFIG.AUTO_CAPTCHA) {
-            for (let i = 0; i < 2; i++) {
-                if (await this.runAiCaptcha(buf)) return;
-                await delay(500);
-            }
-        }
+        if (await this.runAiCaptcha(buf)) return;
         await this.manualCaptchaSolve(buf)
-    }
-
-    // ── Sidebar collapse ────────────────────────────────────────────────
-
-    async injectSidebarCollapse() {
-        const result = await this.exec(`(() => {
-            if (!document.querySelector('.sdc-style')) {
-                const style = document.createElement('style');
-                style.className = 'sdc-style';
-                style.textContent = '.sdc-sidebar{transition:width .3s ease,min-width .3s ease,flex-basis .3s ease!important;overflow:hidden!important}.sdc-sidebar.sdc-collapsed{width:0!important;min-width:0!important;flex-basis:0!important;padding:0!important}';
-                document.head.appendChild(style);
-            }
-
-            let elements = document.querySelectorAll('.sdc-sidebar');
-            if (elements.length === 0) {
-                const sidebar = document.querySelector('nav[class*="sidebar_"], aside[class*="sidebar_"], div[class*="sidebar_"]');
-                if (!sidebar) return 'no-sidebar';
-
-                const wrapper = sidebar.querySelector('[class*="wrapper_"]');
-                const sidebarList = sidebar.querySelector('[class*="sidebarList_"]');
-                const panels = sidebar.querySelector('[class*="panels_"]');
-                const sep = document.querySelector('div[role="separator"][aria-orientation="vertical"][aria-label="Resize Sidebar"]');
-                elements = [wrapper, sidebarList, panels, sep].filter(Boolean);
-                elements.forEach(el => el.classList.add('sdc-sidebar'));
-            }
-
-            const collapsed = elements[0].classList.contains('sdc-collapsed');
-            elements.forEach(el => el.classList.toggle('sdc-collapsed', !collapsed));
-            return collapsed ? 'expanded' : 'collapsed';
-        })()`);
-        if (result === 'collapsed' || result === 'expanded') {
-            this.state.sidebarCollapsed = result === 'collapsed';
-        }
     }
 
     // ── Core action loops ───────────────────────────────────────────────
@@ -1025,14 +860,6 @@ class BotInstance {
         this.state.cooldownMultiplier += (Math.random() - 0.48) * 0.05;
         this.state.cooldownMultiplier = Math.max(0.6, Math.min(2.0, this.state.cooldownMultiplier));
         return Math.round(base * variance * this.state.cooldownMultiplier);
-    }
-
-    async safeDelay(ms) {
-        const step = 500;
-        for (let passed = 0; passed < ms; passed += step) {
-            if (this.state.browserClosed) return;
-            await delay(Math.min(step, ms - passed));
-        }
     }
 
     async idleHandler(restoreState = true) {
@@ -1068,7 +895,7 @@ class BotInstance {
             this.log(`⏳ Chờ ${CONFIG.CAPTCHA_BAN_WAIT_MS / 1000}s để hết ban...`);
             const prevSaved = this.savedState;
             this.savedState = null;
-            await delay(CONFIG.CAPTCHA_BAN_WAIT_MS);
+            await this.delay(CONFIG.CAPTCHA_BAN_WAIT_MS);
             if (restoreState) {
                 this.state.autoSpawn = prevSaved.autoSpawn;
                 this.state.autoFish = prevSaved.autoFish;
@@ -1117,7 +944,8 @@ class BotInstance {
             if (remaining > 0) {
                 this.log(`[AI] ❌ AI nhập sai, còn ${remaining} lượt thử...`);
                 const buf = await this.fetchCaptchaImage(newUrl);
-                await this.runAiCaptcha(buf);
+                if (await this.runAiCaptcha(buf)) return;
+                await this.manualCaptchaSolve(buf)
                 return;
             } else {
                 this.log('[AI] ❌ AI hết lượt thử, chuyển sang chế độ manual.');
@@ -1130,7 +958,7 @@ class BotInstance {
                 await sendTelegram('❌ Captcha sai! Nhập mã captcha mới bên dưới:', this.profile.name);
             }
             const buf = await this.fetchCaptchaImage(newUrl);
-            if (buf) await this.manualCaptchaSolve(buf);
+            await this.manualCaptchaSolve(buf);
         }
     }
     async manualCaptchaSolve(buf) {
@@ -1150,7 +978,7 @@ class BotInstance {
     }
     async handleCatchResult(label, data, rarity) {
         const isFishing = label === '[F]';
-        await delay(rand(500, 1000));
+        await this.delay(this.rand(500, 1000));
         const used = await this.tryCatch(rarity, isFishing, data?.pokeName, data?.borderLeftColor);
         if (used) {
             await this.checkCatchResult(label, isFishing, data?.borderLeftColor);
@@ -1163,8 +991,8 @@ class BotInstance {
         if (!Array.isArray(arr)) return arr;
         const cache = this._cmdCache[key] || (this._cmdCache[key] = {});
         if (!cache.cmd || cache.uses >= cache.limit) {
-            cache.cmd = arr[rand(0, arr.length - 1)];
-            cache.limit = rand(20, 40);
+            cache.cmd = arr[this.rand(0, arr.length - 1)];
+            cache.limit = this.rand(20, 40);
             cache.uses = 0;
         }
         cache.uses++;
@@ -1187,17 +1015,20 @@ class BotInstance {
         if (!buf || !CONFIG.AUTO_CAPTCHA) return false;
         try {
             const b64 = buf.toString('base64');
-            const data = await aiWorker.predict(b64);
-            if (data && data.predicted) {
-                this.log(`[AI] Dự đoán CAPTCHA là: ${data.predicted}`);
-                this._lastAiCaptchaBuf = buf;
-                this._lastAiPrediction = data.predicted;
-                const variance = CONFIG.COOLDOWN_VARIANCE_MIN + Math.random() * (CONFIG.COOLDOWN_VARIANCE_MAX - CONFIG.COOLDOWN_VARIANCE_MIN);
-                const delayMs = Math.round(CONFIG.AUTO_SOLVE_CAPTCHA_DELAY * variance);
-                await delay(delayMs);
-                this._solvedByAI = true;
-                await this.typeCode(data.predicted, 'AI');
-                return true;
+            for (let i = 0; i < 2; i++) {
+                const data = await aiWorker.predict(b64);
+                if (data && data.predicted) {
+                    this.log(`[AI] Dự đoán CAPTCHA là: ${data.predicted}`);
+                    this._lastAiCaptchaBuf = buf;
+                    this._lastAiPrediction = data.predicted;
+                    const variance = CONFIG.COOLDOWN_VARIANCE_MIN + Math.random() * (CONFIG.COOLDOWN_VARIANCE_MAX - CONFIG.COOLDOWN_VARIANCE_MIN);
+                    const delayMs = Math.round(CONFIG.AUTO_SOLVE_CAPTCHA_DELAY * variance);
+                    await this.delay(delayMs);
+                    this._solvedByAI = true;
+                    await this.typeCode(data.predicted, 'AI');
+                    return true;
+                }
+                await this.delay(500);
             }
         } catch (e) {
             this.log(`[AI] Lỗi AI worker: ${e.message}`);
@@ -1213,11 +1044,11 @@ class BotInstance {
         if (this.state.paused) return;
         await this.randomScroll();
 
-        const maxCycles = rand(40, 80);
+        const maxCycles = this.rand(40, 80);
         let found = false;
         for (let i = 0; i < maxCycles; i++) {
-            if (i > 0 && i % 15 === 0) await delay(rand(1500, 4000));
-            await delay(rand(400, 700));
+            if (i > 0 && i % 15 === 0) await this.delay(this.rand(1500, 4000));
+            await this.delay(this.rand(400, 700));
             const data = await this.getLastEmbed();
             if (!data) {
                 if (await this.handleRateLimit('[S]', spawnCmd)) {
@@ -1230,7 +1061,7 @@ class BotInstance {
             }
             const banWait = await this.checkForBan();
             if (banWait === 0) { this.log('[S] ✅ Ban đã hết, tiếp tục...'); found = true; break; }
-            if (banWait) { this.log('[S] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...'); await delay(banWait + 2000); found = true; break; }
+            if (banWait) { this.log('[S] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...'); await this.delay(banWait + 2000); found = true; break; }
             if (data.full.toLowerCase().includes('daily catch limit')) {
                 this.log('[S] ⛔ Đã đạt giới hạn bắt trong ngày, tắt spawn...');
                 this.state.autoSpawn = false;
@@ -1255,11 +1086,11 @@ class BotInstance {
         if (this.state.paused) return;
         await this.randomScroll();
 
-        const maxCycles = rand(40, 80);
+        const maxCycles = this.rand(40, 80);
         let found = false;
         for (let i = 0; i < maxCycles; i++) {
-            if (i > 0 && i % 15 === 0) await delay(rand(1500, 4000));
-            await delay(rand(400, 700));
+            if (i > 0 && i % 15 === 0) await this.delay(this.rand(1500, 4000));
+            await this.delay(this.rand(400, 700));
             const data = await this.getLastEmbed();
             if (!data) {
                 if (await this.handleRateLimit('[F]', fishCmd)) {
@@ -1272,7 +1103,7 @@ class BotInstance {
             }
             const banWait = await this.checkForBan();
             if (banWait === 0) { this.log('[F] ✅ Ban đã hết, tiếp tục...'); found = true; break; }
-            if (banWait) { this.log('[F] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...'); await delay(banWait + 2000); found = true; break; }
+            if (banWait) { this.log('[F] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...'); await this.delay(banWait + 2000); found = true; break; }
 
             if (data.full.toLowerCase().includes('got away')) {
                 this.log('[F] 😞 Pokémon đã thoát!');
@@ -1331,11 +1162,11 @@ class BotInstance {
         if (this.state.paused) return;
         await this.randomScroll();
 
-        const maxCycles = rand(40, 80);
+        const maxCycles = this.rand(40, 80);
         let found = false;
         for (let i = 0; i < maxCycles; i++) {
-            if (i > 0 && i % 15 === 0) await delay(rand(1500, 4000));
-            await delay(rand(400, 700));
+            if (i > 0 && i % 15 === 0) await this.delay(this.rand(1500, 4000));
+            await this.delay(this.rand(400, 700));
 
             const data = await this.getLastEmbed();
             if (!data) {
@@ -1351,7 +1182,7 @@ class BotInstance {
 
             const banWait = await this.checkForBan();
             if (banWait === 0) { this.log('[SWAP] ✅ Ban đã hết, tiếp tục...'); found = true; break; }
-            if (banWait) { this.log('[SWAP] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...'); await delay(banWait + 2000); found = true; break; }
+            if (banWait) { this.log('[SWAP] ⛔ Đang bị ban, chờ ' + Math.ceil(banWait / 1000) + 's...'); await this.delay(banWait + 2000); found = true; break; }
 
             if (/do not own|you don't have/i.test(data.full)) {
                 this.log(`[SWAP] ⛔ Không sở hữu ${entry.id}, bỏ qua...`);
@@ -1399,11 +1230,11 @@ class BotInstance {
             return;
         }
         for (let r = 0; r < 6; r++) {
-            await delay(500);
+            await this.delay(500);
             if (await this.handleRateLimit('[CMD]', cmd)) break;
             if (await this.getLastEmbed()) break;
         }
-        await delay(rand(3000, 6000));
+        await this.delay(this.rand(3000, 6000));
         if (cmd === ';egg hatch') {
             await this.checkEggHatchResult();
         }
@@ -1449,14 +1280,14 @@ class BotInstance {
                         this.state.cooldownMultiplier = 1;
                         this.state.breakCancelled = false;
                     } else {
-                        await delay(1000);
+                        await this.delay(1000);
                     }
                     continue;
                 }
 
                 const sessionElapsed = now - this.state.sessionStart;
-                if (CONFIG.AUTO_BREAK && sessionElapsed > rand(CONFIG.SESSION_BREAK_MIN, CONFIG.SESSION_BREAK_MAX)) {
-                    const breakMs = rand(CONFIG.SESSION_BREAK_DURATION_MIN, CONFIG.SESSION_BREAK_DURATION_MAX);
+                if (CONFIG.AUTO_BREAK && sessionElapsed > this.rand(CONFIG.SESSION_BREAK_MIN, CONFIG.SESSION_BREAK_MAX)) {
+                    const breakMs = this.rand(CONFIG.SESSION_BREAK_DURATION_MIN, CONFIG.SESSION_BREAK_DURATION_MAX);
                     this.log(`[BREAK] 😴 Nghỉ giải lao ${(breakMs / 1000).toFixed(0)}s...`);
                     this.state.breakCancelled = false;
                     this.state.breakUntil = Date.now() + breakMs;
@@ -1477,7 +1308,7 @@ class BotInstance {
                     if (now - this.state.lastSwap >= this.getDynamicCooldown(CONFIG.COOLDOWN.swap)) {
                         if (Math.random() < CONFIG.SKIP_CYCLE_CHANCE) {
                             this.state.lastSwap = now;
-                            await this.safeDelay(rand(3000, 8000));
+                            await this.safeDelay(this.rand(3000, 8000));
                             continue;
                         }
                         this.state.isRunning = true;
@@ -1494,14 +1325,14 @@ class BotInstance {
 
                 if (!this.state.autoSpawn && !this.state.autoFish && !this.state.autoBattle && !this.state.autoSwap) {
                     await this.idleHandler();
-                    await this.safeDelay(rand(800, 1500));
+                    await this.safeDelay(this.rand(800, 1500));
                     continue;
                 }
                 if (this.state.autoSpawn && !this.state.isRunning) {
                     if (now - this.state.lastSpawn >= this.getDynamicCooldown(CONFIG.COOLDOWN.spawn)) {
                         if (Math.random() < CONFIG.SKIP_CYCLE_CHANCE) {
                             this.state.lastSpawn = now;
-                            await this.safeDelay(rand(3000, 8000));
+                            await this.safeDelay(this.rand(3000, 8000));
                             continue;
                         }
                         this.state.isRunning = true;
@@ -1520,7 +1351,7 @@ class BotInstance {
                     if (now - this.state.lastFish >= this.getDynamicCooldown(CONFIG.COOLDOWN.fish)) {
                         if (Math.random() < CONFIG.SKIP_CYCLE_CHANCE) {
                             this.state.lastFish = now;
-                            await this.safeDelay(rand(3000, 8000));
+                            await this.safeDelay(this.rand(3000, 8000));
                             continue;
                         }
                         this.state.isRunning = true;
@@ -1539,7 +1370,7 @@ class BotInstance {
                     if (now - this.state.lastBattle >= this.getDynamicCooldown(CONFIG.COOLDOWN.battle)) {
                         if (Math.random() < CONFIG.SKIP_CYCLE_CHANCE) {
                             this.state.lastBattle = now;
-                            await this.safeDelay(rand(3000, 8000));
+                            await this.safeDelay(this.rand(3000, 8000));
                             continue;
                         }
                         this.state.isRunning = true;
@@ -1555,7 +1386,7 @@ class BotInstance {
                 }
 
                 await this.checkCaptcha();
-                await this.safeDelay(rand(500, 1000));
+                await this.safeDelay(this.rand(500, 1000));
             } catch (err) {
                 if (this.state.browserClosed) break;
                 console.error(`[${this.profile.name}] Lỗi:`, err.message);
@@ -1564,33 +1395,9 @@ class BotInstance {
         this.loopRunning = false;
     }
 
-    async startBot() {
-        if (this.loopRunning) return;
-        this.loopRunning = true;
-        this.state.sessionStart = Date.now();
-        this.runBot();
-    }
-
-    startSidebarCheck() {
-        if (this._sidebarCheck) return;
-        this._sidebarCheck = setInterval(async () => {
-            try {
-                this.state.sidebarReady = !!(await this.exec(`(() => {
-                    if (document.querySelector('.sdc-sidebar')) return true;
-                    return !!(document.querySelector('nav[class*="sidebar_"], aside[class*="sidebar_"], div[class*="sidebar_"]'));
-                })()`));
-            } catch { }
-        }, 5000);
-    }
-
-    stopSidebarCheck() {
-        clearInterval(this._sidebarCheck);
-        this._sidebarCheck = null;
-    }
-
     break() {
         if (this.state.inBreak) return;
-        const breakMs = rand(CONFIG.SESSION_BREAK_DURATION_MIN, CONFIG.SESSION_BREAK_DURATION_MAX);
+        const breakMs = this.rand(CONFIG.SESSION_BREAK_DURATION_MIN, CONFIG.SESSION_BREAK_DURATION_MAX);
         this.log(`[BREAK] 😴 Nghỉ giải lao thủ công ${(breakMs / 1000).toFixed(0)}s...`);
         this.state.breakCancelled = false;
         this.state.breakUntil = Date.now() + breakMs;
@@ -1738,4 +1545,4 @@ class BotInstance {
     }
 }
 
-module.exports = { BotInstance };
+module.exports = { PokeBotInstance };

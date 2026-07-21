@@ -51,13 +51,13 @@ function saveProfiles() {
 }
 
 app.commandLine.appendSwitch('disable-site-isolation-trials');
-const { BotInstance } = require('./bot');
+const { PokeBotInstance } = require('./poke');
 
 const globalLogBuffer = [];
 
 let mainWin = null;
 let loginWin = null;
-const botMap = {}; // idx → { bot: BotInstance }
+const botMap = {}; // idx → { bot: PokeBotInstance }
 
 function createMainWindow() {
     mainWin = new BrowserWindow({
@@ -164,8 +164,8 @@ ipcMain.handle('register-webview', (e, idx, wcId) => {
         return;
     }
 
-    console.log(`[MAIN] register-webview(${idx}): creating BotInstance for ${profile.name}`);
-    const bot = new BotInstance(wc, profile);
+    console.log(`[MAIN] register-webview(${idx}): creating PokeBotInstance for ${profile.name}`);
+    const bot = new PokeBotInstance(wc, profile);
     bot.onCaptcha = () => {
         if (mainWin) {
             mainWin.show();

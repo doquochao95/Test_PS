@@ -1,5 +1,4 @@
 const { CONFIG } = require('./config');
-const { log } = require('./human-behavior');
 
 let sharedLogBuffer = null;
 function setLogBuffer(buf) { sharedLogBuffer = buf; }
