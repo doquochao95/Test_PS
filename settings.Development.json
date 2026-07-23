@@ -30,7 +30,7 @@
     "lockScreenEnabled": false,
     "discordNotify": true,
     "telegramNotify": true,
-    "autoBreak": true,
+    "autoBreak": false,
     "battleAutoHeal": true,
     "autoCaptcha": true,
     "autoCaptchaMaxAttempts": 3

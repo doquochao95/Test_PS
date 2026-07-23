@@ -35,6 +35,7 @@ async function extractUsernameFromWebview(wc) {
 let profiles = JSON.parse(fs.readFileSync(PROFILES_PATH, 'utf8')).map(p => ({
     discordUserId: p.discordUserId,
     name: p.discordUserId,
+    botType: p.botType || 'poke',
 }));
 let profilesFetchPromise = Promise.resolve();
 
@@ -46,18 +47,19 @@ function rebuildUserIdToIdx() {
 rebuildUserIdToIdx();
 
 function saveProfiles() {
-    const clean = profiles.map(p => ({ discordUserId: p.discordUserId }));
+    const clean = profiles.map(p => ({ discordUserId: p.discordUserId, botType: p.botType || 'poke' }));
     fs.writeFileSync(PROFILES_PATH, JSON.stringify(clean, null, 4), 'utf8');
 }
 
 app.commandLine.appendSwitch('disable-site-isolation-trials');
 const { PokeBotInstance } = require('./poke');
+const { XolaBotInstance } = require('./xola');
 
 const globalLogBuffer = [];
 
 let mainWin = null;
 let loginWin = null;
-const botMap = {}; // idx → { bot: PokeBotInstance }
+const botMap = {}; // idx → { bot: PokeBotInstance | XolaBotInstance }
 
 function createMainWindow() {
     mainWin = new BrowserWindow({
@@ -110,7 +112,7 @@ ipcMain.handle('get-profiles', async () => {
 });
 
 ipcMain.handle('add-profile', (e, profile) => {
-    const newProfile = { name: profile.discordUserId, discordUserId: profile.discordUserId };
+    const newProfile = { name: profile.discordUserId, discordUserId: profile.discordUserId, botType: 'poke' };
     profiles.push(newProfile);
     saveProfiles();
     rebuildUserIdToIdx();
@@ -142,10 +144,19 @@ ipcMain.handle('delete-profile', (e, idx) => {
 });
 
 ipcMain.handle('set-battle-config', (e, idx, battleType, battleTarget) => {
+    if (profiles[idx] && profiles[idx].botType === 'xola') return;
     if (profiles[idx]) {
         profiles[idx].battleType = battleType;
         profiles[idx].battleTarget = battleTarget;
     }
+});
+
+ipcMain.handle('update-bot-type', (e, idx, botType) => {
+    if (profiles[idx]) {
+        profiles[idx].botType = botType;
+        saveProfiles();
+    }
+    return profiles;
 });
 
 ipcMain.handle('register-webview', (e, idx, wcId) => {
@@ -164,8 +175,9 @@ ipcMain.handle('register-webview', (e, idx, wcId) => {
         return;
     }
 
-    console.log(`[MAIN] register-webview(${idx}): creating PokeBotInstance for ${profile.name}`);
-    const bot = new PokeBotInstance(wc, profile);
+    const isXola = profile.botType === 'xola';
+    console.log(`[MAIN] register-webview(${idx}): creating ${isXola ? 'XolaBotInstance' : 'PokeBotInstance'} for ${profile.name}`);
+    const bot = isXola ? new XolaBotInstance(wc, profile) : new PokeBotInstance(wc, profile);
     bot.onCaptcha = () => {
         if (mainWin) {
             mainWin.show();
@@ -221,28 +233,46 @@ ipcMain.handle('unregister-webview', (e, idx) => {
 
 ipcMain.handle('bot-toggle-spawn', (e, idx, val) => {
     const entry = botMap[idx];
-    if (entry) entry.bot.toggleSpawn(val);
+    if (entry && entry.bot.toggleSpawn) entry.bot.toggleSpawn(val);
 });
 
 ipcMain.handle('bot-toggle-fish', (e, idx, val) => {
     const entry = botMap[idx];
-    if (entry) entry.bot.toggleFish(val);
+    if (entry && entry.bot.toggleFish) entry.bot.toggleFish(val);
 });
 
 ipcMain.handle('bot-toggle-battle', (e, idx, val) => {
     const entry = botMap[idx];
-    if (entry) entry.bot.toggleBattle(val);
+    if (entry && entry.bot.toggleBattle) entry.bot.toggleBattle(val);
+});
+
+ipcMain.handle('bot-toggle-npc', (e, idx, target) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot && entry.bot.toggleAutoNpc) return entry.bot.toggleAutoNpc(target);
+    return 'ignored';
+});
+
+ipcMain.handle('bot-toggle-gift', (e, idx) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot && entry.bot.toggleAutoGift) return entry.bot.toggleAutoGift();
+    return 'ignored';
+});
+
+ipcMain.handle('bot-toggle-boss', (e, idx) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot && entry.bot.toggleBossMode) return entry.bot.toggleBossMode();
+    return 'ignored';
 });
 
 ipcMain.handle('bot-command', (e, idx, cmd) => {
     const entry = botMap[idx];
-    if (entry && entry.bot) return entry.bot.enqueueCommand(cmd);
+    if (entry && entry.bot && entry.bot.enqueueCommand) return entry.bot.enqueueCommand(cmd);
     return 'ignored';
 });
 
 ipcMain.handle('bot-toggle-shop-buy', (e, idx, ballId, qty) => {
     const entry = botMap[idx];
-    if (entry && entry.bot) {
+    if (entry && entry.bot && entry.bot.toggleShopBuy) {
         entry.bot.shopQty[ballId] = qty;
         return entry.bot.toggleShopBuy(ballId, qty);
     }
@@ -251,12 +281,12 @@ ipcMain.handle('bot-toggle-shop-buy', (e, idx, ballId, qty) => {
 
 ipcMain.handle('update-shop-qty', (e, idx, ballId, qty) => {
     const entry = botMap[idx];
-    if (entry && entry.bot) entry.bot.shopQty[ballId] = qty;
+    if (entry && entry.bot && entry.bot.shopQty) entry.bot.shopQty[ballId] = qty;
 });
 
 ipcMain.handle('bot-swap-batch', (e, idx, entries) => {
     const entry = botMap[idx];
-    if (entry && entry.bot) {
+    if (entry && entry.bot && entry.bot.toggleSwap) {
         entry.bot.state.swapBatchEntries = entries;
         entry.bot._swapCount = 0;
         entry.bot._swapTotal = 0;
@@ -267,7 +297,7 @@ ipcMain.handle('bot-swap-batch', (e, idx, entries) => {
 
 ipcMain.handle('bot-toggle-swap', (e, idx, val) => {
     const entry = botMap[idx];
-    if (entry && entry.bot) {
+    if (entry && entry.bot && entry.bot.toggleSwap) {
         entry.bot.toggleSwap(val);
         return entry.bot.state.autoSwap ? 'added' : 'removed';
     }
@@ -302,17 +332,17 @@ ipcMain.handle('bot-status', () => {
 
 ipcMain.handle('bot-wake', (e, idx) => {
     const entry = botMap[idx];
-    if (entry) entry.bot.wake();
+    if (entry && entry.bot.wake) entry.bot.wake();
 });
 
 ipcMain.handle('bot-break', (e, idx) => {
     const entry = botMap[idx];
-    if (entry) entry.bot.break();
+    if (entry && entry.bot.break) entry.bot.break();
 });
 
 ipcMain.handle('inject-sidebar', (e, idx) => {
     const entry = botMap[idx];
-    if (entry) entry.bot.injectSidebarCollapse();
+    if (entry && entry.bot.injectSidebarCollapse) entry.bot.injectSidebarCollapse();
 });
 
 ipcMain.handle('log-message', (e, profileName, message) => {

@@ -99,6 +99,10 @@ function buildProfileCards() {
             <div class="p-top">
                 <span class="p-name">${p.name}</span>
                 <span class="p-status" id="pstatus-${i}"></span>
+                <select id="bottype-${i}" onchange="onBotTypeChange(${i})" style="flex:none;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;outline:none;padding:1px 2px;margin-left:4px">
+                    <option value="poke" ${p.botType === 'poke' ? 'selected' : ''}>Poke</option>
+                    <option value="xola" ${p.botType === 'xola' ? 'selected' : ''}>Xỏ Lá</option>
+                </select>
                 <span style="margin-left:auto;display:flex;align-items:center;gap:2px;flex:none">
                     <button id="sidebar-${i}" onclick="injectSidebar(${i})" title="Thu gọn/mở sidebar Discord" disabled style="flex:none;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 4px;white-space:nowrap">⋮ Sidebar</button>
                     <button id="hide-${i}" onclick="toggleHide(${i})" title="Ẩn/Hiện webview" disabled style="flex:none;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 4px;white-space:nowrap">👁 Hide</button>
@@ -111,6 +115,9 @@ function buildProfileCards() {
                 <div class="p-btns-row">
                     <button id="startstop-${i}" onclick="toggleStartStop(${i})" title="Start/Stop">▶ Start</button>
                     <button id="restart-${i}" onclick="restartBot(${i})" title="Khởi động lại" disabled>🔄 Restart</button>
+                </div>
+                <div id="pokebtns-${i}" class="poke-btns" ${p.botType === 'xola' ? 'style="display:none"' : ''}>
+                <div class="p-btns-row">
                     <button id="spawn-${i}" onclick="toggleSpawn(${i})" title="Bật/tắt tự động Spawn" disabled>🌿 Spawn</button>
                     <button id="fish-${i}" onclick="toggleFish(${i})" title="Bật/tắt tự động Fish" disabled>🎣 Fish</button>
                     <button id="break-${i}" onclick="toggleBreak(${i})" title="Chủ động nghỉ / Thoát break sớm">☕ Break</button>
@@ -177,6 +184,17 @@ function buildProfileCards() {
                 <div class="p-btns-row">
                     <button id="batchswap-${i}" onclick="toggleSwap(${i})" title="Bật/tắt tự động Swap theo danh sách" disabled style="display:flex;align-items:center;justify-content:center;gap:2px"><img src="icons/swap.svg" style="width:12px;height:12px">Batch Swap</button>
                     <textarea id="swapinput-${i}" placeholder="Paste swap list..." style="flex:2;min-width:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;outline:none;padding:2px 3px;resize:none;height:22px;overflow-y:auto"></textarea>
+                </div>
+                </div>
+                <div id="xolabtns-${i}" class="xola-btns" ${p.botType === 'poke' ? 'style="display:none"' : ''}>
+                <div class="p-btns-row">
+                    <input id="npcinput-${i}" type="text" placeholder="Tên NPC..." style="flex:1;min-width:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;outline:none;padding:2px 3px">
+                    <button id="npcbtn-${i}" onclick="sendNPC(${i})" title="Bật/tắt auto NPC" disabled style="display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">🤖 NPC</button>
+                </div>
+                <div class="p-btns-row">
+                    <button id="bossbtn-${i}" onclick="toggleBoss(${i})" title="Bật/tắt chế độ Boss (cooldown 0-9-12)" disabled style="flex:1;display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">👑 Boss</button>
+                    <button id="giftbtn-${i}" onclick="toggleGift(${i})" title="Bật/tắt auto nhận quà" disabled style="flex:1;display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">🎁 Gift</button>
+                </div>
                 </div>
             </div>
         `;
@@ -269,6 +287,44 @@ async function restartBot(idx) {
     await window.api.unregisterWebview(idx);
     removeWebview(idx);
     setTimeout(() => createWebview(idx), 500);
+}
+
+async function onBotTypeChange(idx) {
+    const sel = document.getElementById(`bottype-${idx}`);
+    const type = sel ? sel.value : 'poke';
+    const pokeBtns = document.getElementById(`pokebtns-${idx}`);
+    const xolaBtns = document.getElementById(`xolabtns-${idx}`);
+    if (pokeBtns) pokeBtns.style.display = type === 'poke' ? '' : 'none';
+    if (xolaBtns) xolaBtns.style.display = type === 'xola' ? '' : 'none';
+    if (profiles[idx]) profiles[idx].botType = type;
+    await window.api.updateBotType(idx, type);
+}
+
+async function sendNPC(idx) {
+    const input = document.getElementById(`npcinput-${idx}`);
+    const name = input ? input.value.trim() : '';
+    if (!name) return;
+    const result = await window.api.botToggleNpc(idx, name);
+    const btn = document.getElementById(`npcbtn-${idx}`);
+    if (result === 'added' && btn) { btn.style.background = '#1a5a2e'; btn.style.borderColor = '#2a7a3e'; }
+    else if (result === 'removed' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
+    pollStatus();
+}
+
+async function toggleBoss(idx) {
+    const result = await window.api.botToggleBoss(idx);
+    const btn = document.getElementById(`bossbtn-${idx}`);
+    if (result === 'boss-on' && btn) { btn.style.background = '#5a1a2e'; btn.style.borderColor = '#7a2a3e'; }
+    else if (result === 'boss-off' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
+    pollStatus();
+}
+
+async function toggleGift(idx) {
+    const result = await window.api.botToggleGift(idx);
+    const btn = document.getElementById(`giftbtn-${idx}`);
+    if (result === 'added' && btn) { btn.style.background = '#1a5a2e'; btn.style.borderColor = '#2a7a3e'; }
+    else if (result === 'removed' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
+    pollStatus();
 }
 
 function cmdBtnId(idx, cmd) {
@@ -419,6 +475,9 @@ async function pollStatus() {
         const sidebarBtn = document.getElementById(`sidebar-${i}`);
         const releasedupBtn = document.getElementById(`releaseduplicate-${i}`);
         const marketviewBtn = document.getElementById(`marketview-${i}`);
+        const npcBtn = document.getElementById(`npcbtn-${i}`);
+        const bossBtn = document.getElementById(`bossbtn-${i}`);
+        const giftBtn = document.getElementById(`giftbtn-${i}`);
         const pstatusEl = document.getElementById(`pstatus-${i}`);
 
         if (!s.hasView) {
@@ -457,6 +516,11 @@ async function pollStatus() {
             if (sidebarBtn) sidebarBtn.disabled = true;
             if (releasedupBtn) releasedupBtn.disabled = true;
             if (marketviewBtn) marketviewBtn.disabled = true;
+            if (npcBtn) { npcBtn.disabled = true; npcBtn.style.background = '#0f3460'; npcBtn.style.borderColor = '#1a1a4e'; }
+            if (bossBtn) { bossBtn.disabled = true; bossBtn.style.background = '#0f3460'; bossBtn.style.borderColor = '#1a1a4e'; }
+            if (giftBtn) { giftBtn.disabled = true; giftBtn.style.background = '#0f3460'; giftBtn.style.borderColor = '#1a1a4e'; }
+            const npcInput = document.getElementById(`npcinput-${i}`);
+            if (npcInput) npcInput.disabled = true;
             const hideBtn = document.getElementById(`hide-${i}`);
             if (hideBtn) { hideBtn.disabled = true; hideBtn.textContent = '👁 Hide'; hideBtn.style.background = '#0f3460'; hideBtn.style.borderColor = '#1a1a4e'; }
             const devBtn = document.getElementById(`devtools-${i}`);
@@ -527,6 +591,23 @@ async function pollStatus() {
             marketviewBtn.style.background = hasMarketCmd ? '#1a5a2e' : '#0f3460';
             marketviewBtn.style.borderColor = hasMarketCmd ? '#2a7a3e' : '#1a1a4e';
         }
+        if (npcBtn) {
+            npcBtn.disabled = false;
+            npcBtn.style.background = s.autoNpc ? '#1a5a2e' : '#0f3460';
+            npcBtn.style.borderColor = s.autoNpc ? '#2a7a3e' : '#1a1a4e';
+        }
+        if (giftBtn) {
+            giftBtn.disabled = false;
+            giftBtn.style.background = s.autoGift ? '#1a5a2e' : '#0f3460';
+            giftBtn.style.borderColor = s.autoGift ? '#2a7a3e' : '#1a1a4e';
+        }
+        if (bossBtn) {
+            bossBtn.disabled = false;
+            bossBtn.style.background = s.autoBoss ? '#5a1a2e' : '#0f3460';
+            bossBtn.style.borderColor = s.autoBoss ? '#7a2a3e' : '#1a1a4e';
+        }
+        const npcInput = document.getElementById(`npcinput-${i}`);
+        if (npcInput) npcInput.disabled = false;
 
         if (questBtn) { questBtn.disabled = false; questBtn.style.background = isCmdActive(';quest') ? '#1a5a2e' : '#0f3460'; questBtn.style.borderColor = isCmdActive(';quest') ? '#2a7a3e' : '#1a1a4e'; }
         if (shopBtn) { shopBtn.disabled = false; shopBtn.style.background = isCmdActive(';shop') ? '#1a5a2e' : '#0f3460'; shopBtn.style.borderColor = isCmdActive(';shop') ? '#2a7a3e' : '#1a1a4e'; }
