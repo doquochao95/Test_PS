@@ -188,7 +188,11 @@ function buildProfileCards() {
                 </div>
                 <div id="xolabtns-${i}" class="xola-btns" ${p.botType === 'poke' ? 'style="display:none"' : ''}>
                 <div class="p-btns-row">
-                    <input id="npcinput-${i}" type="text" placeholder="Tên NPC..." style="flex:1;min-width:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;outline:none;padding:2px 3px">
+                    <input id="npcinput-${i}" type="text" placeholder="Tên NPC..." oninput="updateNpcTarget(${i})" style="flex:1;min-width:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;outline:none;padding:2px 3px">
+                    <input id="cd1-${i}" type="number" min="0" value="0" oninput="updateCooldowns(${i})" style="width:28px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD button 1">
+                    <input id="cd2-${i}" type="number" min="0" value="3" oninput="updateCooldowns(${i})" style="width:28px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD button 2">
+                    <input id="cd3-${i}" type="number" min="0" value="4" oninput="updateCooldowns(${i})" style="width:28px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD button 3">
+                    <input id="cd4-${i}" type="number" min="0" value="3" oninput="updateCooldowns(${i})" style="width:28px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD button 4">
                     <button id="npcbtn-${i}" onclick="sendNPC(${i})" title="Bật/tắt auto NPC" disabled style="display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">🤖 NPC</button>
                 </div>
                 <div class="p-btns-row">
@@ -300,10 +304,29 @@ async function onBotTypeChange(idx) {
     await window.api.updateBotType(idx, type);
 }
 
+async function updateNpcTarget(idx) {
+    const input = document.getElementById(`npcinput-${idx}`);
+    const name = input ? input.value.trim() : '';
+    if (name) await window.api.botUpdateNpcTarget(idx, name);
+}
+
+async function updateCooldowns(idx) {
+    const cds = [1, 2, 3, 4].map(i => {
+        const el = document.getElementById(`cd${i}-${idx}`);
+        return parseInt(el?.value, 10) || 0;
+    });
+    await window.api.botNpcCooldowns(idx, cds);
+}
+
 async function sendNPC(idx) {
     const input = document.getElementById(`npcinput-${idx}`);
     const name = input ? input.value.trim() : '';
     if (!name) return;
+    const cds = [1, 2, 3, 4].map(i => {
+        const el = document.getElementById(`cd${i}-${idx}`);
+        return parseInt(el?.value, 10) || 0;
+    });
+    await window.api.botNpcCooldowns(idx, cds);
     const result = await window.api.botToggleNpc(idx, name);
     const btn = document.getElementById(`npcbtn-${idx}`);
     if (result === 'added' && btn) { btn.style.background = '#1a5a2e'; btn.style.borderColor = '#2a7a3e'; }
@@ -521,6 +544,10 @@ async function pollStatus() {
             if (giftBtn) { giftBtn.disabled = true; giftBtn.style.background = '#0f3460'; giftBtn.style.borderColor = '#1a1a4e'; }
             const npcInput = document.getElementById(`npcinput-${i}`);
             if (npcInput) npcInput.disabled = true;
+            [1, 2, 3, 4].forEach(j => {
+                const cdEl = document.getElementById(`cd${j}-${i}`);
+                if (cdEl) cdEl.disabled = true;
+            });
             const hideBtn = document.getElementById(`hide-${i}`);
             if (hideBtn) { hideBtn.disabled = true; hideBtn.textContent = '👁 Hide'; hideBtn.style.background = '#0f3460'; hideBtn.style.borderColor = '#1a1a4e'; }
             const devBtn = document.getElementById(`devtools-${i}`);
@@ -608,6 +635,10 @@ async function pollStatus() {
         }
         const npcInput = document.getElementById(`npcinput-${i}`);
         if (npcInput) npcInput.disabled = false;
+        [1, 2, 3, 4].forEach(j => {
+            const cdEl = document.getElementById(`cd${j}-${i}`);
+            if (cdEl) cdEl.disabled = false;
+        });
 
         if (questBtn) { questBtn.disabled = false; questBtn.style.background = isCmdActive(';quest') ? '#1a5a2e' : '#0f3460'; questBtn.style.borderColor = isCmdActive(';quest') ? '#2a7a3e' : '#1a1a4e'; }
         if (shopBtn) { shopBtn.disabled = false; shopBtn.style.background = isCmdActive(';shop') ? '#1a5a2e' : '#0f3460'; shopBtn.style.borderColor = isCmdActive(';shop') ? '#2a7a3e' : '#1a1a4e'; }

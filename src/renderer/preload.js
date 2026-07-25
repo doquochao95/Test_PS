@@ -10,6 +10,8 @@ contextBridge.exposeInMainWorld('api', {
     botToggleNpc: (idx, target) => ipcRenderer.invoke('bot-toggle-npc', idx, target),
     botToggleGift: (idx) => ipcRenderer.invoke('bot-toggle-gift', idx),
     botToggleBoss: (idx) => ipcRenderer.invoke('bot-toggle-boss', idx),
+    botNpcCooldowns: (idx, arr) => ipcRenderer.invoke('bot-npc-cooldowns', idx, arr),
+    botUpdateNpcTarget: (idx, name) => ipcRenderer.invoke('bot-update-npc-target', idx, name),
     setBattleConfig: (idx, type, target) => ipcRenderer.invoke('set-battle-config', idx, type, target),
     botCommand: (idx, cmd) => ipcRenderer.invoke('bot-command', idx, cmd),
     botToggleShopBuy: (idx, ballId, qty) => ipcRenderer.invoke('bot-toggle-shop-buy', idx, ballId, qty),

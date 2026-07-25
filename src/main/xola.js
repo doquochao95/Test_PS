@@ -10,8 +10,9 @@ class XolaBotInstance extends DiscordBotBase {
             sidebarReady: false, sidebarCollapsed: false,
             currentAction: '',
         };
-        this.npcTarget = '';
+        this.npcSequence = null;
         this.bossMode = false;
+        this.npcCooldowns = [0, 3, 4, 3];
         this.onCaptcha = null;
         this._interruptedAction = null;
         this.savedPauseState = null;
@@ -26,7 +27,47 @@ class XolaBotInstance extends DiscordBotBase {
         try { this._logStream.write(msg + '\n'); } catch { }
     }
 
-    async clickNpcButton() {
+    parsePlayerHealth(text) {
+        let m = text.match(/Trạng Thái(.+?)\s+(\d+)\s*\/\s*(\d+)/);
+        if (m) return { name: m[1].trim(), level: '?', hp: parseInt(m[2]), maxHp: parseInt(m[3]) };
+        m = text.match(/\n\s*(.+?)\s*Lv\.(\d+)\s*\n\s*(\d+)\s*\/\s*(\d+)/);
+        if (m) return { name: m[1].trim(), level: m[2], hp: parseInt(m[3]), maxHp: parseInt(m[4]) };
+        return null;
+    }
+
+    renderHealthBar(hp, maxHp) {
+        const total = 8;
+        const filled = maxHp > 0 ? Math.floor(total * hp / maxHp) : 0;
+        const empty = total - filled;
+        return '🟩'.repeat(filled) + '⬜'.repeat(empty);
+    }
+
+    logInitialHealth(embed) {
+        const info = this.parsePlayerHealth(embed?.full || '');
+        if (!info || !info.maxHp) return;
+        const bar = this.renderHealthBar(info.hp, info.maxHp);
+        this.log(`💪 ${info.name} Lv.${info.level}`);
+        this.log(`❤️ ${info.hp}/${info.maxHp} ${bar}`);
+    }
+
+    logHealthUpdate(info) {
+        if (!info || !info.maxHp) return;
+        const pct = Math.floor(100 * info.hp / info.maxHp);
+        const bar = this.renderHealthBar(info.hp, info.maxHp);
+        this.log(`${info.name} ${info.hp}/${info.maxHp} (${pct}%)`);
+        this.log(bar);
+    }
+
+    parseNpcSequence(input) {
+        if (!input) return null;
+        const seq = input.match(/(\d+)\((\d+)\)/g);
+        if (seq) return seq.map(s => { const [, i, c] = s.match(/(\d+)\((\d+)\)/); return { npcId: parseInt(i), count: parseInt(c) }; });
+        const n = parseInt(input);
+        if (!isNaN(n)) return [{ npcId: n, count: Infinity }];
+        return null;
+    }
+
+    async clickNpcButton(needHeal) {
         if (this.state.autoBoss) {
             return this.exec(`(() => {
                 const msgs = document.querySelectorAll('[role="article"]');
@@ -48,24 +89,26 @@ class XolaBotInstance extends DiscordBotBase {
                 return -1;
             })()`);
         }
-        const cdValues = [0, 3, 4];
-        const cdJson = JSON.stringify(cdValues);
+        const needHealFlag = !!needHeal;
+        const cdValues = JSON.stringify(this.npcCooldowns);
         return this.exec(`(() => {
             const msgs = document.querySelectorAll('[role="article"]');
             const msg = msgs[msgs.length - 1];
             if (!msg) return null;
             const allBtns = msg.querySelectorAll('button');
             if (allBtns.length < 3) return null;
-            if (!msg._npcCds) msg._npcCds = [0, 0, 0];
+            if (!msg._npcCds) msg._npcCds = [0, 0, 0, 0];
             const cds = msg._npcCds;
-            const order = [2, 1, 0];
-            const cdValues = ${cdJson};
+            const needHeal = ${needHealFlag};
+            const order = needHeal && allBtns.length >= 4 ? [3, 2, 1, 0] : [2, 1, 0];
+            const cdValues = ${cdValues};
             for (const idx of order) {
-                if (allBtns[idx].disabled) return -1;
+                if (idx !== 3 && allBtns[idx].disabled) return -1;
+                if (allBtns[idx]?.disabled) continue;
                 if (cds[idx] > 0) continue;
                 allBtns[idx].click();
                 cds[idx] = cdValues[idx];
-                for (let i = 0; i < 3; i++) {
+                for (let i = 0; i < cds.length; i++) {
                     if (cds[i] > 0) cds[i] = Math.max(0, cds[i] - 1);
                 }
                 return idx;
@@ -74,20 +117,17 @@ class XolaBotInstance extends DiscordBotBase {
         })()`);
     }
 
-    async execNpc() {
-        if (this.state.autoBoss) {
-            await this.execBoss();
-            return;
-        }
-        if (!this.npcTarget) return;
-        this.log(`[NPC] Đang gửi !npc ${this.npcTarget}`);
-        const cmd = `!npc ${this.npcTarget}`;
+    async _singleNpcBattle(npcId) {
+        this.log(`[NPC] 🤺 !npc ${npcId}`);
+        const cmd = `!npc ${npcId}`;
+        if (!this.state.autoNpc) return 'paused';
         await this.clearAndType(cmd);
-        if (this.state.paused) return;
+        if (!this.state.autoNpc || this.state.paused) return 'paused';
         const maxCycles = this.rand(40, 80);
         let embed = null;
         for (let i = 0; i < maxCycles; i++) {
-            if (this.state.paused) break;
+            if (!this.state.autoNpc) { this._battleHpInit = false; return 'paused'; }
+            if (this.state.paused) { this._battleHpInit = false; return 'paused'; }
             if (i > 0 && i % 15 === 0) await this.delay(this.rand(1500, 4000));
             await this.delay(this.rand(400, 700));
             embed = await this.getLastEmbed();
@@ -96,34 +136,93 @@ class XolaBotInstance extends DiscordBotBase {
         }
         if (!embed) {
             this.log(`[NPC] ⚠️ Bot không phản hồi kịp thời.`);
-            return;
+            this._battleHpInit = false;
+            return 'timeout';
         }
         this.log(`[NPC] ✅ Đã tìm thấy embed, bắt đầu click...`);
         await this.exec(`(() => {
             const msgs = document.querySelectorAll('[role="article"]');
             const msg = msgs[msgs.length - 1];
-            if (msg) { msg._npcCds = [0, 0, 0]; msg._bossCds = [0, 0, 0]; }
+            if (msg) { msg._npcCds = [0, 0, 0, 0]; msg._bossCds = [0, 0, 0]; }
         })()`);
         const battleTimeout = 120000;
         const startTime = Date.now();
-        const btnNames = ['1', '2', '3'];
+        const btnNames = ['1', '2', '3', '4'];
+        let lastInfo = null;
+        let result = null;
         while (Date.now() - startTime < battleTimeout) {
-            if (this.state.paused) break;
+            if (this.state.paused) { this._battleHpInit = false; return 'paused'; }
             const embed = await this.getLastEmbed();
             const text = embed?.full || '';
-            if (/💀\s*Thất\s*Bại/i.test(text)) {
-                this.log(`[NPC] ❌ Thất bại!`);
-                break;
-            }
-            if (/kẾt\s*quẢ\s*trẬn\s*ĐẤU/i.test(text)) {
+            if (/thắng\s*NPC/i.test(text)) {
                 this.log(`[NPC] 🏆 Chiến thắng!`);
+                result = 'win';
                 break;
             }
-            const clicked = await this.clickNpcButton();
+            if (/thua\s*NPC/i.test(text)) {
+                this.log(`[NPC] ❌ Thất bại!`);
+                result = 'lose';
+                break;
+            }
+            const info = this.parsePlayerHealth(text);
+            if (info && info.maxHp > 0) {
+                lastInfo = info;
+                if (!this._battleHpInit) {
+                    this._battleHpInit = true;
+                    this.logInitialHealth(embed);
+                }
+            }
+            const needHeal = lastInfo && (lastInfo.hp / lastInfo.maxHp) < 0.6;
+            const clicked = await this.clickNpcButton(needHeal);
             await this.delay(this.rand(500, 1000));
             if (clicked === null || clicked === -1)
                 continue;
             this.log(`[NPC] ✅ Click button ${btnNames[clicked]}`);
+            if (lastInfo) {
+                const freshEmbed = await this.getLastEmbed();
+                const freshInfo = this.parsePlayerHealth(freshEmbed?.full || '');
+                if (freshInfo && freshInfo.maxHp > 0) lastInfo = freshInfo;
+                this.logHealthUpdate(lastInfo);
+            }
+        }
+        this._battleHpInit = false;
+        return result || 'timeout';
+    }
+
+    async execNpc() {
+        if (this.state.autoBoss) {
+            await this.execBoss();
+            return;
+        }
+        if (!this.npcSequence || this.npcSequence.length === 0) return;
+        const entries = [...this.npcSequence];
+        const infinite = entries.some(e => e.count === Infinity);
+        for (let ei = 0; ei < entries.length; ei++) {
+            const entry = entries[ei];
+            let remaining = entry.count;
+            while (remaining > 0) {
+                if (!this.state.autoNpc) return;
+                const tag = remaining < Infinity ? ` (còn ${remaining})` : '';
+                this.log(`[NPC] 🤺 NPC ${entry.npcId}${tag}`);
+                const res = await this._singleNpcBattle(entry.npcId);
+                if (res === 'paused') return;
+                if (res === 'timeout') break;
+                if (infinite) break;
+                remaining--;
+                if (remaining > 0) {
+                    await this.safeDelay(this.rand(110000, 130000));
+                    if (!this.state.autoNpc) return;
+                }
+            }
+            if (infinite) break;
+            if (ei < entries.length - 1) {
+                await this.safeDelay(this.rand(110000, 130000));
+                if (!this.state.autoNpc) return;
+            }
+        }
+        if (!infinite) {
+            this.log(`[NPC] ✅ Hoàn thành sequence!`);
+            this.state.autoNpc = false;
         }
     }
 
@@ -146,12 +245,12 @@ class XolaBotInstance extends DiscordBotBase {
             if (this.state.paused) break;
             const embed = await this.getLastEmbed();
             const text = embed?.full || '';
-            if (/💀\s*Thất\s*Bại/i.test(text)) {
-                this.log(`[BOSS] ❌ Thất bại!`);
+            if (/thắng\s*NPC/i.test(text)) {
+                this.log(`[BOSS] 🏆 Chiến thắng!`);
                 break;
             }
-            if (/kẾt\s*quẢ\s*trẬn\s*ĐẤU/i.test(text)) {
-                this.log(`[BOSS] 🏆 Chiến thắng!`);
+            if (/thua\s*NPC/i.test(text)) {
+                this.log(`[BOSS] ❌ Thất bại!`);
                 break;
             }
             const clicked = await this.clickNpcButton();
@@ -163,8 +262,14 @@ class XolaBotInstance extends DiscordBotBase {
     }
 
     toggleAutoNpc(target) {
-        if (!target && !this.npcTarget) return 'ignored';
-        if (target) this.npcTarget = target;
+        if (target) {
+            const seq = this.parseNpcSequence(target);
+            if (!seq) return 'ignored';
+            this.npcSequence = seq;
+            const detail = seq.map(e => e.count === Infinity ? `${e.npcId}` : `${e.npcId}(${e.count})`).join(',');
+            this.log(`[NPC] Sequence: ${detail}`);
+        }
+        if (!this.npcSequence) return 'ignored';
         this.state.autoNpc = !this.state.autoNpc;
         this.state.inBreak = false;
         this.log(`[NPC] Auto NPC: ${this.state.autoNpc ? 'BẬT' : 'TẮT'}`);
@@ -180,6 +285,12 @@ class XolaBotInstance extends DiscordBotBase {
         if (this.state.autoBoss && !this.loopRunning) this.startBot();
         if (!this.state.autoBoss && !this.state.autoNpc && !this.state.autoGift && this.loopRunning) this.stop();
         return this.state.autoBoss ? 'boss-on' : 'boss-off';
+    }
+
+    updateNpcCooldowns(arr) {
+        if (!Array.isArray(arr) || arr.length < 4) return;
+        this.npcCooldowns = arr.map(v => Math.max(0, Math.floor(Number(v) || 0)));
+        this.log(`[NPC] Cooldowns: ${this.npcCooldowns.join(', ')}`);
     }
 
     async startGiftDetector() {
@@ -300,7 +411,7 @@ class XolaBotInstance extends DiscordBotBase {
                     await this.safeDelay(this.rand(3000, 5000));
                     continue;
                 }
-                if (this.state.autoNpc && !this.state.isRunning && this.npcTarget) {
+                if (this.state.autoNpc && !this.state.isRunning && this.npcSequence) {
                     const npcCooldown = 120000;
                     if (now - this.state.lastNpc >= npcCooldown) {
                         this.state.isRunning = true;
@@ -341,7 +452,7 @@ class XolaBotInstance extends DiscordBotBase {
 
     handlePause() {
         if (!this.savedPauseState) {
-            this.savedPauseState = { autoNpc: this.state.autoNpc, autoBoss: this.state.autoBoss, autoGift: this.state.autoGift, npcTarget: this.npcTarget };
+            this.savedPauseState = { autoNpc: this.state.autoNpc, autoBoss: this.state.autoBoss, autoGift: this.state.autoGift, npcSequence: this.npcSequence ? [...this.npcSequence] : null };
         }
         if (this.state.currentAction && !this._interruptedAction) {
             this._interruptedAction = this.state.currentAction;
@@ -360,7 +471,7 @@ class XolaBotInstance extends DiscordBotBase {
             this.state.autoNpc = this.savedPauseState.autoNpc || false;
             this.state.autoBoss = this.savedPauseState.autoBoss || false;
             this.state.autoGift = this.savedPauseState.autoGift || false;
-            this.npcTarget = this.savedPauseState.npcTarget || '';
+            this.npcSequence = this.savedPauseState.npcSequence ? [...this.savedPauseState.npcSequence] : null;
             this.state.paused = false;
             const resumeAction = this._interruptedAction || '';
             this.log(`[PAUSE] ▶ Resumed: NPC ${this.state.autoNpc ? 'ON' : 'OFF'} | Gift ${this.state.autoGift ? 'ON' : 'OFF'}${resumeAction ? ` (tiếp tục ${resumeAction})` : ''}`);

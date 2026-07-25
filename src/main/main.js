@@ -264,6 +264,16 @@ ipcMain.handle('bot-toggle-boss', (e, idx) => {
     return 'ignored';
 });
 
+ipcMain.handle('bot-npc-cooldowns', (e, idx, arr) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot && entry.bot.updateNpcCooldowns) entry.bot.updateNpcCooldowns(arr);
+});
+
+ipcMain.handle('bot-update-npc-target', (e, idx, name) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot) entry.bot.npcTarget = name;
+});
+
 ipcMain.handle('bot-command', (e, idx, cmd) => {
     const entry = botMap[idx];
     if (entry && entry.bot && entry.bot.enqueueCommand) return entry.bot.enqueueCommand(cmd);
