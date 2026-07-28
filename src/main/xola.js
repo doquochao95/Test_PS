@@ -296,42 +296,49 @@ class XolaBotInstance extends DiscordBotBase {
     async startGiftDetector() {
         return this.exec(`(() => {
             if (window._giftDetector) return false;
+            window.__giftLog = window.__giftLog || [];
+            const glog = (...args) => window.__giftLog.push(args.join(' '));
             const processedKeys = new Set();
-            const getKey = (msg) => msg.getAttribute('data-list-item-id') || msg.textContent?.slice(0, 200) || '';
-            const tryProcess = (msg) => {
+            const checkAndClaim = (msg) => {
                 if (!msg || msg.nodeType !== 1) return false;
                 if (!/rơi trang bị/i.test(msg.textContent || '')) return false;
                 const embed = msg.querySelector('article[class*="embedFull"]');
                 if (!embed) return false;
-                const key = getKey(msg);
+                const key = msg.getAttribute('data-list-item-id') || msg.textContent?.slice(0, 200) || '';
                 if (processedKeys.has(key)) return false;
                 const buttons = msg.querySelectorAll('button');
                 if (buttons.length === 0) return false;
                 const btn = buttons[0];
-                const btnText = btn.textContent?.trim() || '';
-                if (/lụm bởi/i.test(btnText)) {
-                    processedKeys.add(key);
-                    return true;
-                }
-                btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
-                btn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }));
+                processedKeys.add(key);
+                glog('Phát hiện gift, đang click...');
                 btn.click();
+                const spam = setInterval(() => {
+                    const text = btn.textContent?.trim() || '';
+                    const match = text.match(/lụm bởi\s*(.+)/i);
+                    if (match) {
+                        clearInterval(spam);
+                        glog('Gift đã được lụm bởi ' + match[1].trim());
+                        return;
+                    }
+                    if (!document.contains(btn)) { clearInterval(spam); return; }
+                    btn.click();
+                }, 5);
                 return true;
             };
-            const scanAll = () => {
-                const msgs = document.querySelectorAll('[role="article"]');
-                for (const msg of msgs) tryProcess(msg);
-            };
-            window._giftObserver = new MutationObserver(() => {
-                if (window._scanRaf) return;
-                window._scanRaf = requestAnimationFrame(() => {
-                    window._scanRaf = null;
-                    scanAll();
-                });
+            window._giftObserver = new MutationObserver((mutations) => {
+                for (const mut of mutations) {
+                    for (const node of mut.addedNodes) {
+                        if (node.nodeType === 1) {
+                            if (node.matches?.('[role="article"]')) checkAndClaim(node);
+                            else if (node.querySelector) {
+                                node.querySelectorAll('[role="article"]').forEach(checkAndClaim);
+                            }
+                        }
+                    }
+                }
             });
-            window._giftObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
-            scanAll();
-            window._giftInterval = setInterval(scanAll, 3000);
+            window._giftObserver.observe(document.body, { childList: true, subtree: true });
+            document.querySelectorAll('[role="article"]').forEach(checkAndClaim);
             window._giftDetector = true;
             return true;
         })()`);
@@ -339,8 +346,6 @@ class XolaBotInstance extends DiscordBotBase {
 
     async stopGiftDetector() {
         return this.exec(`(() => {
-            if (window._giftInterval) { clearInterval(window._giftInterval); window._giftInterval = null; }
-            if (window._scanRaf) { cancelAnimationFrame(window._scanRaf); window._scanRaf = null; }
             if (window._giftObserver) { window._giftObserver.disconnect(); window._giftObserver = null; }
             window._giftDetector = false;
             return true;
@@ -394,8 +399,14 @@ class XolaBotInstance extends DiscordBotBase {
                     } finally { this.state.isRunning = false; this.state.currentAction = ''; }
                     continue;
                 }
-                if (this.state.autoGift && now - this._lastGiftCheck >= 10000) {
+                if (this.state.autoGift && now - this._lastGiftCheck >= 500) {
                     this._lastGiftCheck = now;
+                    const logs = await this.exec(`(() => {
+                        const q = window.__giftLog || [];
+                        window.__giftLog = [];
+                        return q.join('\\n');
+                    })()`);
+                    if (logs) for (const line of logs.split('\n')) this.log('[GIFT] ' + line);
                     const hasDetector = await this.exec('!!window._giftDetector');
                     if (!hasDetector) {
                         this.log('[GIFT] Đang khởi động lại gift detector...');
@@ -417,11 +428,9 @@ class XolaBotInstance extends DiscordBotBase {
                         this.state.isRunning = true;
                         this.state.currentAction = 'npc';
                         try {
-                            await this.naturalPause();
                             await this.execNpc();
                             if (!this.state.paused) this.state.lastNpc = Date.now();
                         } finally { this.state.isRunning = false; this.state.currentAction = ''; }
-                        await this.naturalPause();
                         continue;
                     }
                 }
