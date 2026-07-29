@@ -299,18 +299,22 @@ class XolaBotInstance extends DiscordBotBase {
             window.__giftLog = window.__giftLog || [];
             const glog = (...args) => window.__giftLog.push(args.join(' '));
             const processedKeys = new Set();
-            const checkAndClaim = (msg) => {
+            const tryClaim = (msg) => {
                 if (!msg || msg.nodeType !== 1) return false;
                 if (!/rơi trang bị/i.test(msg.textContent || '')) return false;
                 const embed = msg.querySelector('article[class*="embedFull"]');
                 if (!embed) return false;
                 const key = msg.getAttribute('data-list-item-id') || msg.textContent?.slice(0, 200) || '';
-                if (processedKeys.has(key)) return false;
+                if (processedKeys.has(key)) return true;
                 const buttons = msg.querySelectorAll('button');
                 if (buttons.length === 0) return false;
                 const btn = buttons[0];
                 processedKeys.add(key);
                 glog('Phát hiện gift, đang click...');
+                btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+                btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+                btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+                btn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }));
                 btn.click();
                 const spam = setInterval(() => {
                     const text = btn.textContent?.trim() || '';
@@ -321,6 +325,10 @@ class XolaBotInstance extends DiscordBotBase {
                         return;
                     }
                     if (!document.contains(btn)) { clearInterval(spam); return; }
+                    btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+                    btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+                    btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+                    btn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }));
                     btn.click();
                 }, 5);
                 return true;
@@ -329,16 +337,19 @@ class XolaBotInstance extends DiscordBotBase {
                 for (const mut of mutations) {
                     for (const node of mut.addedNodes) {
                         if (node.nodeType === 1) {
-                            if (node.matches?.('[role="article"]')) checkAndClaim(node);
-                            else if (node.querySelector) {
-                                node.querySelectorAll('[role="article"]').forEach(checkAndClaim);
-                            }
+                            const article = (node.matches?.('[role="article"]') ? node : null)
+                                || (node.closest ? node.closest('[role="article"]') : null)
+                                || (node.querySelector ? node.querySelector('[role="article"]') : null);
+                            if (article) tryClaim(article);
                         }
                     }
                 }
             });
             window._giftObserver.observe(document.body, { childList: true, subtree: true });
-            document.querySelectorAll('[role="article"]').forEach(checkAndClaim);
+            document.querySelectorAll('[role="article"]').forEach(tryClaim);
+            window._giftPoll = setInterval(() => {
+                document.querySelectorAll('[role="article"]').forEach(tryClaim);
+            }, 50);
             window._giftDetector = true;
             return true;
         })()`);
@@ -346,6 +357,7 @@ class XolaBotInstance extends DiscordBotBase {
 
     async stopGiftDetector() {
         return this.exec(`(() => {
+            if (window._giftPoll) { clearInterval(window._giftPoll); window._giftPoll = null; }
             if (window._giftObserver) { window._giftObserver.disconnect(); window._giftObserver = null; }
             window._giftDetector = false;
             return true;
