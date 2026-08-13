@@ -1296,4 +1296,13 @@ async function saveSettings() {
     closeSettingsModal();
 }
 
+// Scroll ngang khu vực Controller → Profiles bằng con lăn chuột (mặc định wheel scroll dọc)
+document.getElementById('section-profiles')?.addEventListener('wheel', (e) => {
+    if (!e.deltaY) return;
+    const body = e.currentTarget.querySelector('.section-body');
+    if (!body) return;
+    e.preventDefault();
+    body.scrollLeft += e.deltaY;
+}, { passive: false });
+
 init();

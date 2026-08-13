@@ -164,7 +164,22 @@ class DiscordBotBase {
                     if (did.indexOf(${uuid}) >= 0) { msg = msgs[i]; break; }
                 }
             }
-            if (!msg) msg = msgs[msgs.length - 1];
+            if (!msg) {
+                // Message bound (mid) không còn trong DOM — thường do đổi kênh/server. Đừng fallback sang embed
+                // cuối của kênh mới (bắt nhầm), dùng WS queue lưu theo message id (luôn đúng channel).
+                if (${uuid}) {
+                    const parts = String(${uuid}).split('-');
+                    const q = window._xolaQueue || {};
+                    let e = q[${uuid}];
+                    if (!e && parts.length > 1 && q[parts[parts.length - 1]]) e = q[parts[parts.length - 1]];
+                    if (e) {
+                        return { mid: ${uuid}, content: e.content || '', footer: '', full: e.full || '', author: '', pokeName: '', imageUrl: '', borderLeftColor: '' };
+                    }
+                    return null;
+                }
+                // Không có mid — bắt embed cuối trong DOM (kênh đang xem), dùng cho bước tìm embed ban đầu
+                msg = msgs[msgs.length - 1];
+            }
             if (!msg) return null;
             const embed = msg.querySelector('article[class*="embedFull"]');
             if (!embed) return null;

@@ -355,6 +355,7 @@ class XolaBotInstance extends DiscordBotBase {
         let stallCount = 0;
         while (Date.now() - startTime < battleTimeout) {
             if (this.state.paused) { this._battleHpInit = false; return 'paused'; }
+            if (!this.state.autoNpc) { this._battleHpInit = false; return 'paused'; }
             // GATE: sau khi click, BẮT BUỘC embed được cập nhật (version tăng + content đổi + skill đã click vào CD) mới click tiếp
             if (waitVersion !== null) {
                 // Interaction failed / skill đang CD bị reject: game KHÔNG update embed (lượt không tiêu) → đừng chờ,
@@ -551,6 +552,7 @@ class XolaBotInstance extends DiscordBotBase {
         const btnNames = ['1', '2', '3'];
         while (Date.now() - startTime < battleTimeout) {
             if (this.state.paused) break;
+            if (!this.state.autoBoss) break;
             const embed = await this.getLastEmbed();
             const text = embed?.full || '';
             if (/thắng\s*NPC/i.test(text)) {
@@ -886,7 +888,7 @@ class XolaBotInstance extends DiscordBotBase {
         this._towerBossWait = false;
         await this.startTowerDetector();
         this._towerMsgId = null;
-        await this.exec(`(() => { window._towerCmdId = null; window._towerBoundMid = null; return true; })()`);
+        await this.exec(`(() => { window._towerCmdId = null; window._towerChannelId = null; window._towerGuildId = null; window._towerBoundMid = null; return true; })()`);
 
         // Gõ !luanhoi để bắt đầu
         if (!this.state.autoTower) return;
@@ -1443,6 +1445,8 @@ class XolaBotInstance extends DiscordBotBase {
             window._towerDetector = true;
             window._towerQueue = window._towerQueue || [];
             window._towerCmdId = null;
+            window._towerChannelId = null;
+            window._towerGuildId = null;
             // Lấy user id hiện tại (chính mình) để nhận diện tin !luanhoi mình gửi
             try {
                 if (typeof webpackChunkdiscord_app != 'undefined') {
@@ -1474,7 +1478,11 @@ class XolaBotInstance extends DiscordBotBase {
                 var text = '';
                 if (msg.content) text += msg.content + ' ';
                 if (msg.content && window._towerSelfId && msg.author && String(msg.author.id) === String(window._towerSelfId) && /^!luanhoi/i.test(msg.content.trim())) {
+                    // Bind channel của lệnh !luanhoi — chỉ theo dõi tháp ở đúng kênh/server này, tránh bắt nhầm
+                    // embed tower của người khác ở server khác sau khi đổi kênh (WS gửi message từ mọi server)
                     window._towerCmdId = msg.id;
+                    if (msg.channel_id != null) window._towerChannelId = String(msg.channel_id);
+                    if (msg.guild_id != null) window._towerGuildId = String(msg.guild_id);
                     return false;
                 }
                 if (msg.embeds && msg.embeds.length) {
@@ -1494,6 +1502,9 @@ class XolaBotInstance extends DiscordBotBase {
 
             function handleTowerMsg(msg) {
                 if (!msg || !msg.id) return;
+                // Đã bind kênh chạy tháp → bỏ qua mọi message từ kênh/server khác (đặc biệt sau khi đổi kênh)
+                if (window._towerChannelId && msg.channel_id && String(msg.channel_id) !== window._towerChannelId) return;
+                if (window._towerChannelId && !msg.channel_id && window._towerGuildId && msg.guild_id && String(msg.guild_id) !== window._towerGuildId) return;
                 if (!towerMatch(msg)) return;
                 var embedsText = '';
                 if (msg.embeds && msg.embeds.length) {
@@ -1590,6 +1601,9 @@ class XolaBotInstance extends DiscordBotBase {
             }
             window._towerDetector = false;
             window._towerQueue = [];
+            window._towerCmdId = null;
+            window._towerChannelId = null;
+            window._towerGuildId = null;
             return true;
         })()`);
     }
