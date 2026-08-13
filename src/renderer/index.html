@@ -79,6 +79,20 @@ body {
   height: 0 !important;
   border-top-width: 0;
 }
+/* Thu gọn controller: ẩn toàn bộ panel (left-panel + header/search của log), chỉ để #log-area nổi thành
+   panel trong suốt 50% phía trên webview, giữ nguyên kích thước/vị trí — text không đổi */
+#bottom-bar.controller-collapsed #left-panel { display: none; }
+#bottom-bar.controller-collapsed #section-log .section-header { display: none; }
+#bottom-bar.controller-collapsed #log-search-row { display: none; }
+#bottom-bar.controller-collapsed #section-log .section-body { padding: 0; }
+#bottom-bar.controller-collapsed #log-area {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  background: rgba(10, 10, 26, 0.5);
+  border: 1px solid rgba(26, 26, 62, 0.5);
+}
 
 .section {
   display: flex; flex-direction: column;
@@ -351,7 +365,7 @@ body {
   <div id="section-log" class="section">
     <div class="section-header">Log</div>
     <div class="section-body">
-      <div style="display:flex;gap:4px;margin-bottom:2px;flex-shrink:0">
+      <div id="log-search-row" style="display:flex;gap:4px;margin-bottom:2px;flex-shrink:0">
         <input id="log-search" type="text" placeholder="Search..." oninput="onLogSearch()" style="flex:1;background:#0a0a1a;border:1px solid #1a1a3e;color:#aaa;padding:1px 6px;border-radius:3px;font:12px monospace;outline:none">
         <span id="log-search-count" style="color:#556688;font:11px monospace;line-height:20px;white-space:nowrap"></span>
       </div>

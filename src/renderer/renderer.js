@@ -1062,11 +1062,31 @@ function maximize() { window.api.maximize(); }
 function hideWin() { window.api.hide(); }
 
 let controllerOpen = localStorage.getItem('controllerOpen') !== '0';
+let logOverlayWidth = 0;
+let logOverlayHeight = 0;
+function captureLogOverlaySize() {
+  const area = document.getElementById('log-area');
+  if (!area) return;
+  if (area.offsetWidth > 0) {
+    logOverlayWidth = area.offsetWidth;
+    logOverlayHeight = area.offsetHeight;
+  }
+}
+function applyLogOverlaySize() {
+  const area = document.getElementById('log-area');
+  if (!area) return;
+  if (logOverlayWidth > 0) area.style.width = logOverlayWidth + 'px';
+  if (logOverlayHeight > 0) area.style.height = logOverlayHeight + 'px';
+}
 function toggleController() {
   controllerOpen = !controllerOpen;
   localStorage.setItem('controllerOpen', controllerOpen ? '1' : '0');
   const bb = document.getElementById('bottom-bar');
   const btn = document.getElementById('btn-controller');
+  if (!controllerOpen) {
+    captureLogOverlaySize();
+    applyLogOverlaySize();
+  }
   bb.classList.toggle('controller-collapsed', !controllerOpen);
   btn.textContent = controllerOpen ? '▼' : '▲';
   btn.title = controllerOpen ? 'Thu gọn controller' : 'Mở controller';
@@ -1075,6 +1095,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const bb = document.getElementById('bottom-bar');
   const btn = document.getElementById('btn-controller');
   if (bb && btn) {
+    if (!controllerOpen) {
+      captureLogOverlaySize();
+      applyLogOverlaySize();
+    }
     bb.classList.toggle('controller-collapsed', !controllerOpen);
     btn.textContent = controllerOpen ? '▼' : '▲';
   }
