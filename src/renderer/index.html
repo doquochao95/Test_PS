@@ -79,12 +79,10 @@ body {
   height: 0 !important;
   border-top-width: 0;
 }
-/* Thu gọn controller: ẩn toàn bộ panel (left-panel + header/search của log), chỉ để #log-area nổi thành
-   panel trong suốt 50% phía trên webview, giữ nguyên kích thước/vị trí — text không đổi */
-#bottom-bar.controller-collapsed #left-panel { display: none; }
-#bottom-bar.controller-collapsed #section-log .section-header { display: none; }
-#bottom-bar.controller-collapsed #log-search-row { display: none; }
-#bottom-bar.controller-collapsed #section-log .section-body { padding: 0; }
+/* Fade ẩn/hiện #log-area khi thu gọn/mở controller */
+@keyframes logFadeInBar { from { opacity: 0; } to { opacity: 1; } }
+@keyframes logFadeInOverlay { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+#log-area { animation: logFadeInBar .45s ease; }
 #bottom-bar.controller-collapsed #log-area {
   position: fixed;
   right: 0;
@@ -92,7 +90,14 @@ body {
   z-index: 30;
   background: rgba(10, 10, 26, 0.5);
   border: 1px solid rgba(26, 26, 62, 0.5);
+  animation: logFadeInOverlay .45s ease;
 }
+/* Thu gọn controller: ẩn toàn bộ panel (left-panel + header/search của log), chỉ để #log-area nổi thành
+   panel trong suốt 50% phía trên webview, giữ nguyên kích thước/vị trí — text không đổi */
+#bottom-bar.controller-collapsed #left-panel { display: none; }
+#bottom-bar.controller-collapsed #section-log .section-header { display: none; }
+#bottom-bar.controller-collapsed #log-search-row { display: none; }
+#bottom-bar.controller-collapsed #section-log .section-body { padding: 0; }
 
 .section {
   display: flex; flex-direction: column;
