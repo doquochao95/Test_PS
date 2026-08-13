@@ -138,13 +138,37 @@ class DiscordBotBase {
         })()`);
     }
 
-    async getLastEmbed() {
+    async getLastEmbed(mid) {
+        const uuid = JSON.stringify(mid || '');
         return this.exec(`(() => {
+            function textWithAlt(root) {
+                // Emoji Discord render bằng <img alt="..."> — textContent sẽ bỏ hết emoji, nên gom alt + text node + <br>
+                let out = '';
+                (function walk(n) {
+                    if (!n) return;
+                    if (n.nodeType === 3) { out += n.nodeValue; return; }
+                    if (n.nodeType !== 1) return;
+                    const tag = n.tagName;
+                    if (tag === 'IMG') { out += n.getAttribute('alt') || ''; return; }
+                    if (tag === 'BR') { out += '\\n'; return; }
+                    const cc = n.childNodes;
+                    for (let c = 0; c < cc.length; c++) walk(cc[c]);
+                })(root);
+                return out;
+            }
             const msgs = document.querySelectorAll('[role="article"]');
-            const msg = msgs[msgs.length - 1];
+            let msg = null;
+            if (${uuid}) {
+                for (let i = msgs.length - 1; i >= 0; i--) {
+                    const did = msgs[i].getAttribute('data-list-item-id') || '';
+                    if (did.indexOf(${uuid}) >= 0) { msg = msgs[i]; break; }
+                }
+            }
+            if (!msg) msg = msgs[msgs.length - 1];
             if (!msg) return null;
             const embed = msg.querySelector('article[class*="embedFull"]');
             if (!embed) return null;
+            const mid = msg.getAttribute('data-list-item-id') || '';
             const desc = embed.querySelector('[class*="embedDescription"]');
             const author = embed.querySelector('[class*="embedAuthorName"]');
             const footer = embed.querySelector('[class*="embedFooterText"]');
@@ -156,11 +180,12 @@ class DiscordBotBase {
             }
             const computed = window.getComputedStyle(embed);
             return {
-                content: desc?.textContent || '',
-                footer: footer?.textContent || '',
-                full: embed.textContent,
-                author: author?.textContent || '',
-                pokeName: nameEl?.textContent?.trim() || '',
+                mid,
+                content: desc ? textWithAlt(desc) : '',
+                footer: footer ? textWithAlt(footer) : '',
+                full: textWithAlt(embed),
+                author: author ? textWithAlt(author) : '',
+                pokeName: nameEl ? textWithAlt(nameEl).trim() : '',
                 imageUrl,
                 borderLeftColor: computed.borderLeftColor || '',
             };

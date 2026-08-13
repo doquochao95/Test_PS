@@ -188,16 +188,29 @@ function buildProfileCards() {
                 </div>
                 <div id="xolabtns-${i}" class="xola-btns" ${p.botType === 'poke' ? 'style="display:none"' : ''}>
                 <div class="p-btns-row">
-                    <input id="npcinput-${i}" type="text" placeholder="Tên NPC..." oninput="updateNpcTarget(${i})" style="flex:1;min-width:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;outline:none;padding:2px 3px">
-                    <input id="cd1-${i}" type="number" min="0" value="0" oninput="updateCooldowns(${i})" style="width:28px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD button 1">
-                    <input id="cd2-${i}" type="number" min="0" value="3" oninput="updateCooldowns(${i})" style="width:28px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD button 2">
-                    <input id="cd3-${i}" type="number" min="0" value="4" oninput="updateCooldowns(${i})" style="width:28px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD button 3">
-                    <input id="cd4-${i}" type="number" min="0" value="3" oninput="updateCooldowns(${i})" style="width:28px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD button 4">
+                    <input id="npcinput-${i}" type="text" placeholder="Tên NPC..." oninput="updateNpcTarget(${i})" style="width:70px;flex:0 0 70px;min-width:0;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;outline:none;padding:2px 3px">
+                    <input id="npcdelay-${i}" type="number" min="0" value="60" oninput="updateNpcDelay(${i})" style="width:60px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Giây delay giữa các lần (mặc định 60)">
                     <button id="npcbtn-${i}" onclick="sendNPC(${i})" title="Bật/tắt auto NPC" disabled style="display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">🤖 NPC</button>
                 </div>
                 <div class="p-btns-row">
-                    <button id="bossbtn-${i}" onclick="toggleBoss(${i})" title="Bật/tắt chế độ Boss (cooldown 0-9-12)" disabled style="flex:1;display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">👑 Boss</button>
+                    <input id="bcd1-${i}" type="number" min="0" value="0" oninput="updateBossCooldowns(${i})" style="width:40px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD skill 1">
+                    <input id="bcd2-${i}" type="number" min="0" value="9" oninput="updateBossCooldowns(${i})" style="width:40px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD skill 2">
+                    <input id="bcd3-${i}" type="number" min="0" value="12" oninput="updateBossCooldowns(${i})" style="width:40px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD skill 3">
+                    <input id="bcd4-${i}" type="number" min="0" oninput="updateBossCooldowns(${i})" style="width:40px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD skill 4">
+                    <input id="bcd5-${i}" type="number" min="0" oninput="updateBossCooldowns(${i})" style="width:40px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD skill 5">
+                    <input id="bcd6-${i}" type="number" min="0" oninput="updateBossCooldowns(${i})" style="width:40px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD skill 6">
+                    <input id="bcd7-${i}" type="number" min="0" oninput="updateBossCooldowns(${i})" style="width:40px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD skill 7">
+                    <input id="bcd8-${i}" type="number" min="0" oninput="updateBossCooldowns(${i})" style="width:40px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD skill 8">
+                    <button id="bossbtn-${i}" onclick="toggleBoss(${i})" title="Bật/tắt chế độ Boss (cooldown 0-9-12)" disabled style="display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">👑 Boss</button>
+                </div>
+                <div class="p-btns-row">
                     <button id="giftbtn-${i}" onclick="toggleGift(${i})" title="Bật/tắt auto nhận quà" disabled style="flex:1;display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">🎁 Gift</button>
+                    <button id="quizbtn-${i}" onclick="toggleQuiz(${i})" title="Bật/tắt auto trả lời Câu Hỏi Nhanh" disabled style="flex:1;display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">❓ Quiz</button>
+                </div>
+                <div class="p-btns-row">
+                    <span title="Tầng tối đa cần vượt (bội số 10) — hạ boss tầng này xong sẽ tự Rút lui" style="font-size:10px;color:#888;line-height:22px">🏰 Tối đa</span>
+                    <input id="tms-${i}" type="number" min="10" step="10" value="20" oninput="updateTowerMaxStage(${i})" style="width:55px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Tầng tối đa cần vượt (bội số 10)">
+                    <button id="towerbtn-${i}" onclick="toggleTower(${i})" title="Bật/tắt chế độ Luân Hồi Tháp" disabled style="display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">🏰 Tower</button>
                 </div>
                 </div>
             </div>
@@ -310,28 +323,37 @@ async function updateNpcTarget(idx) {
     if (name) await window.api.botUpdateNpcTarget(idx, name);
 }
 
-async function updateCooldowns(idx) {
-    const cds = [1, 2, 3, 4].map(i => {
-        const el = document.getElementById(`cd${i}-${idx}`);
-        return parseInt(el?.value, 10) || 0;
+function readCds(prefix, idx) {
+    return [1, 2, 3, 4, 5, 6, 7, 8].map(i => {
+        const el = document.getElementById(`${prefix}${i}-${idx}`);
+        const v = el ? el.value.trim() : '';
+        if (v === '') return NaN;
+        return parseInt(v, 10) || 0;
     });
-    await window.api.botNpcCooldowns(idx, cds);
+}
+
+async function updateNpcDelay(idx) {
+    const el = document.getElementById(`npcdelay-${idx}`);
+    if (!el) return;
+    await window.api.botNpcDelay(idx, parseFloat(el.value) || 60);
 }
 
 async function sendNPC(idx) {
     const input = document.getElementById(`npcinput-${idx}`);
     const name = input ? input.value.trim() : '';
     if (!name) return;
-    const cds = [1, 2, 3, 4].map(i => {
-        const el = document.getElementById(`cd${i}-${idx}`);
-        return parseInt(el?.value, 10) || 0;
-    });
-    await window.api.botNpcCooldowns(idx, cds);
+    const delayEl = document.getElementById(`npcdelay-${idx}`);
+    if (delayEl) await window.api.botNpcDelay(idx, parseFloat(delayEl.value) || 60);
     const result = await window.api.botToggleNpc(idx, name);
     const btn = document.getElementById(`npcbtn-${idx}`);
     if (result === 'added' && btn) { btn.style.background = '#1a5a2e'; btn.style.borderColor = '#2a7a3e'; }
     else if (result === 'removed' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
     pollStatus();
+}
+
+async function updateBossCooldowns(idx) {
+    const cds = readCds('bcd', idx);
+    await window.api.botBossCooldowns(idx, cds);
 }
 
 async function toggleBoss(idx) {
@@ -342,9 +364,31 @@ async function toggleBoss(idx) {
     pollStatus();
 }
 
+async function updateTowerMaxStage(idx) {
+    const el = document.getElementById(`tms-${idx}`);
+    if (!el) return;
+    await window.api.botTowerMaxStage(idx, parseInt(el.value, 10) || 20);
+}
+
+async function toggleTower(idx) {
+    const result = await window.api.botToggleTower(idx);
+    const btn = document.getElementById(`towerbtn-${idx}`);
+    if (result === 'tower-on' && btn) { btn.style.background = '#5a1a2e'; btn.style.borderColor = '#7a2a3e'; }
+    else if (result === 'tower-off' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
+    pollStatus();
+}
+
 async function toggleGift(idx) {
     const result = await window.api.botToggleGift(idx);
     const btn = document.getElementById(`giftbtn-${idx}`);
+    if (result === 'added' && btn) { btn.style.background = '#1a5a2e'; btn.style.borderColor = '#2a7a3e'; }
+    else if (result === 'removed' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
+    pollStatus();
+}
+
+async function toggleQuiz(idx) {
+    const result = await window.api.botToggleQuiz(idx);
+    const btn = document.getElementById(`quizbtn-${idx}`);
     if (result === 'added' && btn) { btn.style.background = '#1a5a2e'; btn.style.borderColor = '#2a7a3e'; }
     else if (result === 'removed' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
     pollStatus();
@@ -501,6 +545,8 @@ async function pollStatus() {
         const npcBtn = document.getElementById(`npcbtn-${i}`);
         const bossBtn = document.getElementById(`bossbtn-${i}`);
         const giftBtn = document.getElementById(`giftbtn-${i}`);
+        const quizBtn = document.getElementById(`quizbtn-${i}`);
+        const towerBtn = document.getElementById(`towerbtn-${i}`);
         const pstatusEl = document.getElementById(`pstatus-${i}`);
 
         if (!s.hasView) {
@@ -542,12 +588,16 @@ async function pollStatus() {
             if (npcBtn) { npcBtn.disabled = true; npcBtn.style.background = '#0f3460'; npcBtn.style.borderColor = '#1a1a4e'; }
             if (bossBtn) { bossBtn.disabled = true; bossBtn.style.background = '#0f3460'; bossBtn.style.borderColor = '#1a1a4e'; }
             if (giftBtn) { giftBtn.disabled = true; giftBtn.style.background = '#0f3460'; giftBtn.style.borderColor = '#1a1a4e'; }
+            if (quizBtn) { quizBtn.disabled = true; quizBtn.style.background = '#0f3460'; quizBtn.style.borderColor = '#1a1a4e'; }
+            if (towerBtn) { towerBtn.disabled = true; towerBtn.style.background = '#0f3460'; towerBtn.style.borderColor = '#1a1a4e'; }
             const npcInput = document.getElementById(`npcinput-${i}`);
             if (npcInput) npcInput.disabled = true;
             [1, 2, 3, 4].forEach(j => {
                 const cdEl = document.getElementById(`cd${j}-${i}`);
                 if (cdEl) cdEl.disabled = true;
             });
+            const tmsEl = document.getElementById(`tms-${i}`);
+            if (tmsEl) tmsEl.disabled = true;
             const hideBtn = document.getElementById(`hide-${i}`);
             if (hideBtn) { hideBtn.disabled = true; hideBtn.textContent = '👁 Hide'; hideBtn.style.background = '#0f3460'; hideBtn.style.borderColor = '#1a1a4e'; }
             const devBtn = document.getElementById(`devtools-${i}`);
@@ -628,17 +678,30 @@ async function pollStatus() {
             giftBtn.style.background = s.autoGift ? '#1a5a2e' : '#0f3460';
             giftBtn.style.borderColor = s.autoGift ? '#2a7a3e' : '#1a1a4e';
         }
+        if (quizBtn) {
+            quizBtn.disabled = false;
+            quizBtn.style.background = s.autoQuiz ? '#1a5a2e' : '#0f3460';
+            quizBtn.style.borderColor = s.autoQuiz ? '#2a7a3e' : '#1a1a4e';
+        }
         if (bossBtn) {
             bossBtn.disabled = false;
             bossBtn.style.background = s.autoBoss ? '#5a1a2e' : '#0f3460';
             bossBtn.style.borderColor = s.autoBoss ? '#7a2a3e' : '#1a1a4e';
         }
+        if (towerBtn) {
+            towerBtn.disabled = false;
+            towerBtn.style.background = s.autoTower ? '#5a1a2e' : '#0f3460';
+            towerBtn.style.borderColor = s.autoTower ? '#7a2a3e' : '#1a1a4e';
+        }
+        const tmsEl = document.getElementById(`tms-${i}`);
+        if (tmsEl && s.towerMaxStage) tmsEl.value = s.towerMaxStage;
         const npcInput = document.getElementById(`npcinput-${i}`);
         if (npcInput) npcInput.disabled = false;
         [1, 2, 3, 4].forEach(j => {
             const cdEl = document.getElementById(`cd${j}-${i}`);
             if (cdEl) cdEl.disabled = false;
         });
+        if (tmsEl) tmsEl.disabled = false;
 
         if (questBtn) { questBtn.disabled = false; questBtn.style.background = isCmdActive(';quest') ? '#1a5a2e' : '#0f3460'; questBtn.style.borderColor = isCmdActive(';quest') ? '#2a7a3e' : '#1a1a4e'; }
         if (shopBtn) { shopBtn.disabled = false; shopBtn.style.background = isCmdActive(';shop') ? '#1a5a2e' : '#0f3460'; shopBtn.style.borderColor = isCmdActive(';shop') ? '#2a7a3e' : '#1a1a4e'; }
@@ -671,6 +734,9 @@ async function pollStatus() {
         else if (s.currentAction === 'fish') { if (pstatusEl) pstatusEl.textContent = '🎣 Fishing'; }
         else if (s.currentAction === 'battle') { if (pstatusEl) pstatusEl.textContent = '⚔️ Battling'; }
         else if (s.currentAction === 'swap') { if (pstatusEl) pstatusEl.textContent = '🔄 Swapping'; }
+        else if (s.currentAction === 'npc') { if (pstatusEl) pstatusEl.textContent = '🤖 NPC'; }
+        else if (s.currentAction === 'boss') { if (pstatusEl) pstatusEl.textContent = '👑 Boss'; }
+        else if (s.currentAction === 'tower') { if (pstatusEl) pstatusEl.textContent = s.towerBossWait ? '🏰 Tower (Đợi)' : '🏰 Tower'; }
         else { if (pstatusEl) pstatusEl.textContent = s.inBreak ? '☕ Break' : '💤 Idle'; }
 
         if (spawnBtn) {
@@ -994,6 +1060,25 @@ async function allRestart() {
 function minimize() { window.api.minimize(); }
 function maximize() { window.api.maximize(); }
 function hideWin() { window.api.hide(); }
+
+let controllerOpen = localStorage.getItem('controllerOpen') !== '0';
+function toggleController() {
+  controllerOpen = !controllerOpen;
+  localStorage.setItem('controllerOpen', controllerOpen ? '1' : '0');
+  const bb = document.getElementById('bottom-bar');
+  const btn = document.getElementById('btn-controller');
+  bb.classList.toggle('controller-collapsed', !controllerOpen);
+  btn.textContent = controllerOpen ? '▼' : '▲';
+  btn.title = controllerOpen ? 'Thu gọn controller' : 'Mở controller';
+}
+document.addEventListener('DOMContentLoaded', () => {
+  const bb = document.getElementById('bottom-bar');
+  const btn = document.getElementById('btn-controller');
+  if (bb && btn) {
+    bb.classList.toggle('controller-collapsed', !controllerOpen);
+    btn.textContent = controllerOpen ? '▼' : '▲';
+  }
+});
 
 // ── Profile CRUD ──
 

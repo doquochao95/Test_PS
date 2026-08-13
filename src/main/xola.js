@@ -1,10 +1,22 @@
 const { DiscordBotBase } = require('./bot-base');
+const path = require('path');
+const fs = require('fs');
+const { isDev } = require('./token');
+
+const QUIZ_PATH = isDev()
+    ? path.join(__dirname, '..', '..', 'quiz.json')
+    : path.join(process.resourcesPath, 'app.asar.unpacked', 'quiz.json');
+
+function loadQuizDB() {
+    try { return JSON.parse(fs.readFileSync(QUIZ_PATH, 'utf8')); } catch { return {}; }
+}
 
 class XolaBotInstance extends DiscordBotBase {
     constructor(wc, profile) {
         super(wc, profile, 'xola');
         this.state = {
-            autoNpc: false, autoBoss: false, autoGift: false, isRunning: false, lastNpc: 0,
+            autoNpc: false, autoBoss: false, autoGift: false, autoTower: false, autoQuiz: false,
+            isRunning: false, lastNpc: 0,
             paused: false, browserClosed: false, inBreak: false,
             sessionStart: Date.now(), breakUntil: 0,
             sidebarReady: false, sidebarCollapsed: false,
@@ -12,12 +24,26 @@ class XolaBotInstance extends DiscordBotBase {
         };
         this.npcSequence = null;
         this.bossMode = false;
-        this.npcCooldowns = [0, 3, 4, 3];
+        this.bossCooldowns = [0, 9, 12, null, null, null, null, null];
+        this.towerCooldowns = [0, 2, 2, 2, null, null, null, null];
+        this.towerMaxStage = 20;
+        this.npcDelay = 60;
+        this.towerSkill1Delay = 700;
+        this._towerCds = new Array(8).fill(0);
         this.onCaptcha = null;
         this._interruptedAction = null;
         this.savedPauseState = null;
         this.savedState = null;
         this._lastGiftCheck = 0;
+        this._towerBossWait = false;
+        this._towerMsgId = null;
+        this._npcMsgId = null;
+        this._npcLastText = '';
+        this._lastStatusText = '';
+        this._npcRejected = [];
+        this._quizPending = {};
+        this._lastQuizCheck = 0;
+        this._quizDB = loadQuizDB();
     }
 
     log(...args) {
@@ -27,8 +53,66 @@ class XolaBotInstance extends DiscordBotBase {
         try { this._logStream.write(msg + '\n'); } catch { }
     }
 
+    _normalizeQuiz(s) {
+        return String(s || '')
+            .replace(/\*\*/g, '').replace(/`/g, '')
+            .replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}\u{20E3}\u{1F1E6}-\u{1F1FF}]/gu, '')
+            .toLowerCase().replace(/\s+/g, ' ').trim();
+    }
+
+    _reloadQuizDB() {
+        try {
+            const fresh = JSON.parse(fs.readFileSync(QUIZ_PATH, 'utf8'));
+            if (fresh && typeof fresh === 'object') this._quizDB = fresh;
+        } catch { }
+    }
+
+    getQuizAnswer(question) {
+        this._reloadQuizDB();
+        const q = String(question || '').trim();
+        if (!q) return null;
+        if (this._quizDB[q]) return this._quizDB[q];
+        const nq = this._normalizeQuiz(q);
+        for (const k in this._quizDB) {
+            if (this._normalizeQuiz(k) === nq) return this._quizDB[k];
+        }
+        return null;
+    }
+
+    saveQuizAnswer(question, answer) {
+        const q = String(question || '').trim();
+        const a = String(answer || '').trim();
+        if (!q || !a) return false;
+        this._reloadQuizDB();
+        let key = q;
+        const nq = this._normalizeQuiz(q);
+        for (const k in this._quizDB) {
+            if (this._normalizeQuiz(k) === nq) { key = k; break; }
+        }
+        if (this._quizDB[key] === a) return false;
+        this._quizDB[key] = a;
+        try {
+            fs.writeFileSync(QUIZ_PATH, JSON.stringify(this._quizDB, null, 4), 'utf8');
+        } catch (e) {
+            this.log(`[QUIZ] ⚠️ Không ghi CSDL quiz: ${e.message}`);
+        }
+        return true;
+    }
+
+    _towerCleanText(text) {
+        // WS payload đưa field value dưới dạng markdown: "**Thích Độ Kiếp** `10654/11497` (92%)"
+        // → backtick/bold quanh HP phá regex \d+/\d+; DOM path đã sạch sẵn nên hàm này là no-op ở đó
+        if (!text) return '';
+        return String(text)
+            .replace(/\*\*([\s\S]*?)\*\*/g, '$1')
+            .replace(/`([\s\S]*?)`/g, '$1')
+            .replace(/\r/g, '');
+    }
+
     parsePlayerHealth(text) {
-        let m = text.match(/Trạng Thái(.+?)\s+(\d+)\s*\/\s*(\d+)/);
+        text = this._towerCleanText(text);
+        // Embed real: "📊 Trạng Thái" trên 1 dòng, "Tên 5112/5112 (100%)" ở dòng kế → dùng [\s\S]+? để qua newline
+        let m = text.match(/Trạng Thái([\s\S]+?)\s+(\d+)\s*\/\s*(\d+)/);
         if (m) return { name: m[1].trim(), level: '?', hp: parseInt(m[2]), maxHp: parseInt(m[3]) };
         m = text.match(/\n\s*(.+?)\s*Lv\.(\d+)\s*\n\s*(\d+)\s*\/\s*(\d+)/);
         if (m) return { name: m[1].trim(), level: m[2], hp: parseInt(m[3]), maxHp: parseInt(m[4]) };
@@ -37,25 +121,56 @@ class XolaBotInstance extends DiscordBotBase {
 
     renderHealthBar(hp, maxHp) {
         const total = 8;
-        const filled = maxHp > 0 ? Math.floor(total * hp / maxHp) : 0;
+        let filled = 0;
+        if (maxHp > 0 && hp > 0) filled = Math.floor(total * hp / maxHp);
+        filled = Math.max(0, Math.min(total, filled));
         const empty = total - filled;
         return '🟩'.repeat(filled) + '⬜'.repeat(empty);
     }
 
-    logInitialHealth(embed) {
-        const info = this.parsePlayerHealth(embed?.full || '');
-        if (!info || !info.maxHp) return;
-        const bar = this.renderHealthBar(info.hp, info.maxHp);
-        this.log(`💪 ${info.name} Lv.${info.level}`);
-        this.log(`❤️ ${info.hp}/${info.maxHp} ${bar}`);
+    _towerParseCdStatus(text) {
+        if (!text) return '';
+        text = this._towerCleanText(text);
+        // Dòng status thật của player nằm ngay sau dòng HP "hp/max (xx%)" trong field "Trạng Thái":
+        // "🟩...  🗡️✅ 🌊⏳2 🔥✅" — bắt cặp icon+trạng thái bất kể skill nào, giữ icon đi kèm
+        const m = text.match(/Trạng Thái[\s\S]*?\d+\s*\/\s*\d+(?:\s*\([^)]*\))?[^\S\r\n]*\r?\n[^\S\r\n]*((?:🟩|⬜)+)[^\S\r\n]*([^\r\n]*)/);
+        if (!m) return '';
+        const line = m[2].replace(/\s+/g, '');
+        const pairs = [];
+        const re = /([^✅❌🔒⏳0-9]+?)((?:⏳[0-9]+)|✅|❌|🔒)/gu;
+        let mm;
+        while ((mm = re.exec(line)) !== null) pairs.push(mm[1] + mm[2]);
+        return pairs.join(' ');
     }
 
-    logHealthUpdate(info) {
+    _towerRealCdsFromText(text) {
+        // Parse CD thật từ dòng status embed: "🟩... 🗡️⏳2 ☠️✅ 🔮✅"
+        // Spec: idx0 = Kiếm Cơ Bản (luôn 0), idx1+ map THEO THỨ TỰ status 🗡️→1, ☠️→2, 🔮→3...
+        text = this._towerCleanText(text);
+        const m = text.match(/Trạng Thái[\s\S]*?\d+\s*\/\s*\d+(?:\s*\([^)]*\))?[^\S\r\n]*\r?\n[^\S\r\n]*((?:🟩|⬜)+)[^\S\r\n]*([^\r\n]*)/);
+        const out = [0];
+        if (m) {
+            const line = m[2].replace(/\s+/g, '');
+            const re = /([^✅❌🔒⏳0-9]+?)((?:⏳[0-9]+)|✅|❌|🔒)/gu;
+            let mm;
+            while ((mm = re.exec(line)) !== null) {
+                out.push(/⏳[0-9]+/.test(mm[2]) ? parseInt(mm[2].replace('⏳', '')) : 0);
+            }
+        }
+        return out;
+    }
+
+    logStatus(embed) {
+        const text = embed?.full || '';
+        const info = this.parsePlayerHealth(text);
         if (!info || !info.maxHp) return;
-        const pct = Math.floor(100 * info.hp / info.maxHp);
         const bar = this.renderHealthBar(info.hp, info.maxHp);
-        this.log(`${info.name} ${info.hp}/${info.maxHp} (${pct}%)`);
-        this.log(bar);
+        const cdStatus = this._towerParseCdStatus(text);
+        const line = `❤️ ${info.hp}/${info.maxHp} ${bar}${cdStatus ? ' ' + cdStatus : ''}`;
+        // Dedupe theo dòng status ĐÃ RENDER — 2 embed khác text nhưng render giống (turn/footer đổi, status không đổi) → không in lại
+        if (line === this._lastStatusLine) return;
+        this._lastStatusLine = line;
+        this.log(line);
     }
 
     parseNpcSequence(input) {
@@ -69,51 +184,134 @@ class XolaBotInstance extends DiscordBotBase {
 
     async clickNpcButton(needHeal) {
         if (this.state.autoBoss) {
+            const bossCds = JSON.stringify(this.bossCooldowns);
             return this.exec(`(() => {
+                if (!window.__xolaBossSkill) {
+                    window.__xolaBossSkill = {
+                        bySeconds: function(allBtns, order, state, cdSecs) {
+                            var now = Date.now();
+                            for (var i = 0; i < order.length; i++) {
+                                var idx = order[i];
+                                if (cdSecs[idx] == null) continue;
+                                if (!allBtns[idx]) continue;
+                                if (allBtns[idx].disabled) return -1;
+                                if (now - state[idx] < cdSecs[idx] * 1000) continue;
+                                allBtns[idx].click();
+                                state[idx] = now;
+                                return idx;
+                            }
+                            return -1;
+                        },
+                        byCooldown: function(allBtns, order, cds, cdValues, healIdx) {
+                            var hi = healIdx == null ? -1 : healIdx;
+                            for (var i = 0; i < order.length; i++) {
+                                var idx = order[i];
+                                if (cdValues[idx] == null) continue;
+                                if (!allBtns[idx]) continue;
+                                if (idx !== hi && allBtns[idx].disabled) return -1;
+                                if (allBtns[idx].disabled) continue;
+                                if (cds[idx] > 0) continue;
+                                allBtns[idx].click();
+                                cds[idx] = cdValues[idx];
+                                for (var j = 0; j < cds.length; j++) if (cds[j] > 0) cds[j] = Math.max(0, cds[j] - 1);
+                                return idx;
+                            }
+                            return -1;
+                        }
+                    };
+                }
                 const msgs = document.querySelectorAll('[role="article"]');
                 const msg = msgs[msgs.length - 1];
                 if (!msg) return null;
                 const allBtns = msg.querySelectorAll('button');
-                if (allBtns.length < 3) return null;
-                if (!msg._bossCds) msg._bossCds = [0, 0, 0];
-                const order = [2, 1, 0];
-                const cdSecs = [0, 9, 12];
-                const now = Date.now();
-                for (const idx of order) {
-                    if (allBtns[idx].disabled) return -1;
-                    if (now - msg._bossCds[idx] < cdSecs[idx] * 1000) continue;
-                    allBtns[idx].click();
-                    msg._bossCds[idx] = now;
-                    return idx;
-                }
-                return -1;
+                const cdSecs = ${bossCds};
+                if (!msg._bossCds || msg._bossCds.length < cdSecs.length) msg._bossCds = new Array(cdSecs.length).fill(0);
+                const order = [];
+                for (let oi = cdSecs.length - 1; oi >= 0; oi--) order.push(oi);
+                return window.__xolaBossSkill.bySeconds(allBtns, order, msg._bossCds, cdSecs);
             })()`);
         }
         const needHealFlag = !!needHeal;
-        const cdValues = JSON.stringify(this.npcCooldowns);
-        return this.exec(`(() => {
+        // CD đọc từ chính embed đã chờ game xử lý (sau delay 2.5-4s ở loop) — giống cách lấy status
+        const text = String(this._npcLastText || '');
+        const realCds = this._towerRealCdsFromText(text);
+        // Embed đầu tiên khi mới vào trận chưa có dòng status CD nhưng vẫn có button skill
+        // → mặc định coi tất cả skill sẵn sàng (battle vừa bắt đầu), auto click skill mạnh nhất (idx 2)
+        const cds = (Array.isArray(realCds) && realCds.length >= 2) ? realCds : [0, 0, 0, 0];
+        const cdsArgs = JSON.stringify(cds);
+        const targetMid = JSON.stringify(this._npcMsgId || '');
+        return this.exec(`(async () => {
+            if (!window.__xolaNpcSkill) {
+                window.__xolaNpcSkill = {
+                    bySeconds: function(allBtns, order, state, cdSecs) {
+                        var now = Date.now();
+                        for (var i = 0; i < order.length; i++) {
+                            var idx = order[i];
+                            if (cdSecs[idx] == null) continue;
+                            if (!allBtns[idx]) continue;
+                            if (allBtns[idx].disabled) return -1;
+                            if (now - state[idx] < cdSecs[idx] * 1000) continue;
+                            allBtns[idx].click();
+                            state[idx] = now;
+                            return idx;
+                        }
+                        return -1;
+                    },
+                    byCooldownStatic: async function(allBtns, order, cds, cdValues, healIdx, rejected) {
+                        var hi = healIdx == null ? -1 : healIdx;
+                        for (var i = 0; i < order.length; i++) {
+                            var idx = order[i];
+                            if (rejected && rejected.indexOf(idx) >= 0) continue;
+                            if (cdValues[idx] == null) continue;
+                            if (!allBtns[idx]) continue;
+                            if (idx !== hi && allBtns[idx].disabled) return -1;
+                            if (allBtns[idx].disabled) continue;
+                            if (cds[idx] > 0) continue;
+                            await new Promise(r => setTimeout(r, ${this.rand(800, 1500)}));
+                            allBtns[idx].click();
+                            return idx;
+                        }
+                        return -1;
+                    },
+                    byCooldown: function(allBtns, order, cds, cdValues, healIdx) {
+                        var hi = healIdx == null ? -1 : healIdx;
+                        for (var i = 0; i < order.length; i++) {
+                            var idx = order[i];
+                            if (cdValues[idx] == null) continue;
+                            if (!allBtns[idx]) continue;
+                            if (idx !== hi && allBtns[idx].disabled) return -1;
+                            if (allBtns[idx].disabled) continue;
+                            if (cds[idx] > 0) continue;
+                            allBtns[idx].click();
+                            cdValues[idx] = 0;
+                            for (var j = 0; j < cdValues.length; j++) if (cdValues[j] > 0) cdValues[j] = Math.max(0, cdValues[j] - 1);
+                            return idx;
+                        }
+                        return -1;
+                    }
+                };
+            }
             const msgs = document.querySelectorAll('[role="article"]');
-            const msg = msgs[msgs.length - 1];
+            let msg = null;
+            if (${targetMid}) {
+                for (let i = msgs.length - 1; i >= 0; i--) {
+                    const did = msgs[i].getAttribute('data-list-item-id') || '';
+                    if (did.indexOf(${targetMid}) >= 0) { msg = msgs[i]; break; }
+                }
+            }
+            if (!msg) msg = msgs[msgs.length - 1];
             if (!msg) return null;
             const allBtns = msg.querySelectorAll('button');
-            if (allBtns.length < 3) return null;
-            if (!msg._npcCds) msg._npcCds = [0, 0, 0, 0];
-            const cds = msg._npcCds;
             const needHeal = ${needHealFlag};
-            const order = needHeal && allBtns.length >= 4 ? [3, 2, 1, 0] : [2, 1, 0];
-            const cdValues = ${cdValues};
-            for (const idx of order) {
-                if (idx !== 3 && allBtns[idx].disabled) return -1;
-                if (allBtns[idx]?.disabled) continue;
-                if (cds[idx] > 0) continue;
-                allBtns[idx].click();
-                cds[idx] = cdValues[idx];
-                for (let i = 0; i < cds.length; i++) {
-                    if (cds[i] > 0) cds[i] = Math.max(0, cds[i] - 1);
-                }
-                return idx;
-            }
-            return -1;
+            const cds = ${cdsArgs};
+            const cdValues = ${cdsArgs};
+            const rejected = ${JSON.stringify(this._npcRejected || [])};
+            // Hộ Thuẫn (index 3) chỉ dùng khi HP thấp — loại khỏi vòng xoay khi HP đầy (giống tower)
+            const healIdx = allBtns.length >= 4 ? 3 : -1;
+            const order = [];
+            if (needHeal && healIdx >= 0) order.push(healIdx);
+            for (let oi = cdValues.length - 1; oi >= 0; oi--) if (oi !== healIdx) order.push(oi);
+            return window.__xolaNpcSkill.byCooldownStatic(allBtns, order, cds, cdValues, healIdx, rejected);
         })()`);
     }
 
@@ -123,6 +321,7 @@ class XolaBotInstance extends DiscordBotBase {
         if (!this.state.autoNpc) return 'paused';
         await this.clearAndType(cmd);
         if (!this.state.autoNpc || this.state.paused) return 'paused';
+        await this.startEmbedWatcher();
         const maxCycles = this.rand(40, 80);
         let embed = null;
         for (let i = 0; i < maxCycles; i++) {
@@ -139,51 +338,160 @@ class XolaBotInstance extends DiscordBotBase {
             this._battleHpInit = false;
             return 'timeout';
         }
+        this._npcMsgId = embed.mid || '';
+        this._lastStatusText = '';
+        this._npcRejected = [];
+        this.state.lastNpc = Date.now();
         this.log(`[NPC] ✅ Đã tìm thấy embed, bắt đầu click...`);
-        await this.exec(`(() => {
-            const msgs = document.querySelectorAll('[role="article"]');
-            const msg = msgs[msgs.length - 1];
-            if (msg) { msg._npcCds = [0, 0, 0, 0]; msg._bossCds = [0, 0, 0]; }
-        })()`);
         const battleTimeout = 120000;
         const startTime = Date.now();
         const btnNames = ['1', '2', '3', '4'];
         let lastInfo = null;
         let result = null;
+        let pendingText = '';
+        let waitVersion = null;
+        let waitText = '';
+        let waitSkill = -1;
+        let stallCount = 0;
         while (Date.now() - startTime < battleTimeout) {
             if (this.state.paused) { this._battleHpInit = false; return 'paused'; }
-            const embed = await this.getLastEmbed();
+            // GATE: sau khi click, BẮT BUỘC embed được cập nhật (version tăng + content đổi + skill đã click vào CD) mới click tiếp
+            if (waitVersion !== null) {
+                // Interaction failed / skill đang CD bị reject: game KHÔNG update embed (lượt không tiêu) → đừng chờ,
+                // reset gate để vòng lặp chạy lại (check status CD → click skill khác)
+                const echoFail = await this._checkNpcEcho();
+                const domFail = await this.exec(`(() => {
+                    const msgs = document.querySelectorAll('[role="article"]');
+                    for (var i = msgs.length - 1; i >= 0; i--) {
+                        const s = (msgs[i].textContent || '').toLowerCase();
+                        if (/this interaction failed|không thể thực hiện|thao tác thất bại/i.test(s)) return true;
+                    }
+                    return false;
+                })()`);
+                const rejectedEcho = echoFail && echoFail.some(c => /đang hồi|Còn\s*\d+\s*turn|chưa sẵn sàng|chưa hết/i.test(c));
+                if (rejectedEcho || domFail) {
+                    if (waitSkill >= 0 && !this._npcRejected.includes(waitSkill)) this._npcRejected.push(waitSkill);
+                    this.log(`[NPC] ⚠️ Skill ${waitSkill >= 0 ? btnNames[waitSkill] : '?'} bị reject (${rejectedEcho ? 'đang CD' : 'interaction failed'}) — chạy lại vòng check CD → click skill khác`);
+                    waitVersion = null;
+                    waitText = '';
+                    waitSkill = -1;
+                    pendingText = '';
+                    continue;
+                }
+                // Kết quả trận = EDIT chính embed battle (cùng message_id) thành "KẾT QUẢ TRẬN ĐẤU"
+                // → không còn "Trạng Thái"/CD nữa, cdOk luôn false. Nếu text mới là kết quả thì nhả gate NGAY.
+                const isResultText = s => /thắng\s*NPC|thua\s*NPC|KẾT QUẢ TRẬN ĐẤU/i.test(s || '');
+                const upd = await this._waitEmbedUpdate(this._npcMsgId, waitVersion, 10000);
+                if (!upd) {
+                    // Timeout — đọc DOM bản mới nhất; nếu thật sự đổi và skill vào CD thì dùng, không thì chờ tiếp
+                    const be = await this.getLastEmbed(this._npcMsgId);
+                    const t = be?.full || '';
+                    const freshCds = this._towerRealCdsFromText(t);
+                    const cdOk = waitSkill < 1 || (freshCds[waitSkill] || 0) > 0;
+                    if (t && t !== waitText && (cdOk || isResultText(t))) {
+                        pendingText = t;
+                        waitVersion = null;
+                        waitText = '';
+                        waitSkill = -1;
+                        stallCount = 0;
+                    } else {
+                        // Text không đổi / skill chưa vào CD sau nhiều update liên tiếp → click KHÔNG có phản hồi
+                        // (skill bị reject im lặng hoặc game không nhận). Đừng chờ vô hạn — đẩy skill vào reject,
+                        // reset gate để vòng lặp chạy lại, click skill khác.
+                        if (t === waitText) {
+                            stallCount++;
+                            if (stallCount >= 3 && waitSkill >= 0 && !this._npcRejected.includes(waitSkill)) {
+                                this._npcRejected.push(waitSkill);
+                                this.log(`[NPC] ⚠️ Skill ${btnNames[waitSkill]} không được game phản hồi sau khi click (${stallCount} lần) — đưa vào reject, click skill khác`);
+                                waitVersion = null;
+                                waitText = '';
+                                waitSkill = -1;
+                                stallCount = 0;
+                                continue;
+                            }
+                        }
+                        waitVersion = await this._embedVersion(this._npcMsgId);
+                    }
+                    continue;
+                }
+                const freshCds = this._towerRealCdsFromText(upd.full || '');
+                const cdOk = waitSkill < 1 || (freshCds[waitSkill] || 0) > 0;
+                if (upd.full && upd.full !== waitText && (cdOk || isResultText(upd.full))) {
+                    pendingText = upd.full;
+                    waitVersion = null;
+                    waitText = '';
+                    waitSkill = -1;
+                    stallCount = 0;
+                } else {
+                    // Update chưa phản ánh việc click (content giống / skill chưa vào CD) — tiến version, chờ update kế tiếp.
+                    // Nếu text vẫn y hệt sau nhiều update liên tiếp → click không được game phản hồi → reject skill, thử skill khác.
+                    const sameText = upd.full === waitText;
+                    if (sameText) {
+                        stallCount++;
+                        if (stallCount >= 3 && waitSkill >= 0 && !this._npcRejected.includes(waitSkill)) {
+                            this._npcRejected.push(waitSkill);
+                            this.log(`[NPC] ⚠️ Skill ${btnNames[waitSkill]} không được game phản hồi sau khi click (${stallCount} update giống) — đưa vào reject, click skill khác`);
+                            waitVersion = null;
+                            waitText = '';
+                            waitSkill = -1;
+                            stallCount = 0;
+                            continue;
+                        }
+                    }
+                    waitVersion = upd.n;
+                    continue;
+                }
+            }
+            // Dùng embed bản WS mới nhất nếu có (sau khi game xử lý lượt), không re-read DOM
+            const embed = pendingText
+                ? { full: pendingText }
+                : await this.getLastEmbed(this._npcMsgId);
             const text = embed?.full || '';
-            if (/thắng\s*NPC/i.test(text)) {
+            pendingText = '';
+            // Kết quả thắng/thua là MESSAGE TEXT mới (không phải embed battle reply) → đọc DOM tin cuối để phát hiện ngay
+            const domText = await this.getLastMessageText() || '';
+            if (/thắng\s*NPC/i.test(text) || /thắng\s*NPC/i.test(domText)) {
                 this.log(`[NPC] 🏆 Chiến thắng!`);
                 result = 'win';
                 break;
             }
-            if (/thua\s*NPC/i.test(text)) {
+            if (/thua\s*NPC/i.test(text) || /thua\s*NPC/i.test(domText)) {
                 this.log(`[NPC] ❌ Thất bại!`);
                 result = 'lose';
                 break;
             }
             const info = this.parsePlayerHealth(text);
-            if (info && info.maxHp > 0) {
-                lastInfo = info;
-                if (!this._battleHpInit) {
-                    this._battleHpInit = true;
-                    this.logInitialHealth(embed);
-                }
-            }
-            const needHeal = lastInfo && (lastInfo.hp / lastInfo.maxHp) < 0.6;
+            if (info && info.maxHp > 0) lastInfo = info;
+            // Log status trước mỗi lần click — dedupe tự động nếu text không đổi
+            this.logStatus(embed);
+            const needHeal = lastInfo && (lastInfo.hp / lastInfo.maxHp) < 0.8;
+            this._npcLastText = text;
+            const prevVersion = await this._embedVersion(this._npcMsgId);
             const clicked = await this.clickNpcButton(needHeal);
-            await this.delay(this.rand(500, 1000));
-            if (clicked === null || clicked === -1)
+            if (clicked === null || clicked === -1) {
+                // Không click được (đang CD / không có button) — chờ game cập nhật embed qua WS, không delay cố định
+                await this._checkNpcEcho();
+                const cdRes = await this._waitEmbedUpdate(this._npcMsgId, prevVersion, 15000);
+                if (cdRes && cdRes.full && cdRes.full !== text) {
+                    pendingText = cdRes.full;
+                    waitVersion = null;
+                    waitText = '';
+                    waitSkill = -1;
+                } else {
+                    // Vẫn chưa có update — gate sẽ chờ tiếp, không click lại
+                    waitVersion = prevVersion;
+                    waitText = text;
+                    waitSkill = -1;
+                }
                 continue;
-            this.log(`[NPC] ✅ Click button ${btnNames[clicked]}`);
-            if (lastInfo) {
-                const freshEmbed = await this.getLastEmbed();
-                const freshInfo = this.parsePlayerHealth(freshEmbed?.full || '');
-                if (freshInfo && freshInfo.maxHp > 0) lastInfo = freshInfo;
-                this.logHealthUpdate(lastInfo);
             }
+            this.log(`[NPC] ✅ Click button ${btnNames[clicked]}`);
+            await this._checkNpcEcho();
+            // Lấy version SAU khi click (trước click có thể đã có update do game tick) —
+            // gate đầu vòng chờ version tăng + content đổi + skill vừa click vào CD mới cho click tiếp
+            waitVersion = await this._embedVersion(this._npcMsgId);
+            waitText = text;
+            waitSkill = clicked;
         }
         this._battleHpInit = false;
         return result || 'timeout';
@@ -210,13 +518,13 @@ class XolaBotInstance extends DiscordBotBase {
                 if (infinite) break;
                 remaining--;
                 if (remaining > 0) {
-                    await this.safeDelay(this.rand(110000, 130000));
+                    await this.safeDelay(this.npcDelay * 1000);
                     if (!this.state.autoNpc) return;
                 }
             }
             if (infinite) break;
             if (ei < entries.length - 1) {
-                await this.safeDelay(this.rand(110000, 130000));
+                await this.safeDelay(this.npcDelay * 1000);
                 if (!this.state.autoNpc) return;
             }
         }
@@ -236,7 +544,7 @@ class XolaBotInstance extends DiscordBotBase {
         await this.exec(`(() => {
             const msgs = document.querySelectorAll('[role="article"]');
             const msg = msgs[msgs.length - 1];
-            if (msg) { msg._npcCds = [0, 0, 0]; msg._bossCds = [0, 0, 0]; }
+            if (msg) { msg._npcCds = new Array(8).fill(0); msg._bossCds = new Array(8).fill(0); }
         })()`);
         const battleTimeout = 120000;
         const startTime = Date.now();
@@ -287,51 +595,831 @@ class XolaBotInstance extends DiscordBotBase {
         return this.state.autoBoss ? 'boss-on' : 'boss-off';
     }
 
-    updateNpcCooldowns(arr) {
-        if (!Array.isArray(arr) || arr.length < 4) return;
-        this.npcCooldowns = arr.map(v => Math.max(0, Math.floor(Number(v) || 0)));
-        this.log(`[NPC] Cooldowns: ${this.npcCooldowns.join(', ')}`);
+    updateNpcDelay(sec) {
+        const n = Number(sec);
+        const v = Number.isFinite(n) && n >= 0 ? Math.floor(n) : 60;
+        this.npcDelay = v;
+        this.log(`[NPC] Delay giữa các lần: ${v}s`);
     }
 
+    updateBossCooldowns(arr) {
+        if (!Array.isArray(arr)) return;
+        const out = [];
+        for (let i = 0; i < 8; i++) {
+            const v = arr[i];
+            if (v === null || v === undefined || (typeof v === 'number' && Number.isNaN(v))) out.push(null);
+            else out.push(Math.max(0, Math.floor(Number(v) || 0)));
+        }
+        this.bossCooldowns = out;
+        this.log(`[BOSS] Cooldowns: ${this.bossCooldowns.map(v => v === null ? '-' : v).join(', ')}`);
+    }
+
+    updateTowerMaxStage(value) {
+        let v = parseInt(value, 10);
+        if (Number.isNaN(v) || v <= 0) v = 20;
+        if (v % 10 !== 0) v = Math.max(10, Math.round(v / 10) * 10);
+        this.towerMaxStage = v;
+        this.log(`[TOWER] maxStage (tầng tối đa): ${this.towerMaxStage}`);
+    }
+
+    _towerParseFloor(text) {
+        if (!text) return 0;
+        const m = text.match(/Tầng\s*(\d+)/i);
+        return m ? parseInt(m[1], 10) : 0;
+    }
+
+    async toggleTowerMode() {
+        this.state.autoTower = !this.state.autoTower;
+        this.state.inBreak = false;
+        this._towerBossWait = false;
+        this.log(`[TOWER] Auto Tower: ${this.state.autoTower ? 'BẬT' : 'TẮT'}`);
+        if (this.state.autoTower) {
+            await this.startTowerDetector();
+            this._towerMsgId = null;
+            this._npcMsgId = null;
+            this._npcLastText = '';
+            if (!this.loopRunning) this.startBot();
+        } else {
+            await this.stopTowerDetector();
+            if (!this.state.autoNpc && !this.state.autoBoss && !this.state.autoGift && this.loopRunning) this.stop();
+        }
+        return this.state.autoTower ? 'tower-on' : 'tower-off';
+    }
+
+    async clickTowerButton(needHeal) {
+        const cdValues = JSON.stringify(this.towerCooldowns);
+        const cdsState = JSON.stringify(this._towerCds || new Array(8).fill(0));
+        const needHealFlag = !!needHeal;
+        const targetMid = JSON.stringify(this._towerMsgId || '');
+        return this.exec(`(async () => {
+            if (!window.__xolaSkill) {
+                window.__xolaSkill = {
+                    bySeconds: function(allBtns, order, state, cdSecs) {
+                        var now = Date.now();
+                        for (var i = 0; i < order.length; i++) {
+                            var idx = order[i];
+                            if (cdSecs[idx] == null) continue;
+                            if (!allBtns[idx]) continue;
+                            if (allBtns[idx].disabled) return -1;
+                            if (now - state[idx] < cdSecs[idx] * 1000) continue;
+                            allBtns[idx].click();
+                            state[idx] = now;
+                            return idx;
+                        }
+                        return -1;
+                    },
+                    byCooldown: function(allBtns, order, cds, cdValues, healIdx) {
+                        var hi = healIdx == null ? -1 : healIdx;
+                        for (var i = 0; i < order.length; i++) {
+                            var idx = order[i];
+                            if (cdValues[idx] == null) continue;
+                            if (!allBtns[idx]) continue;
+                            if (idx !== hi && allBtns[idx].disabled) return -1;
+                            if (allBtns[idx].disabled) continue;
+                            if (cds[idx] > 0) continue;
+                            allBtns[idx].click();
+                            cds[idx] = cdValues[idx];
+                            for (var j = 0; j < cds.length; j++) if (cds[j] > 0) cds[j] = Math.max(0, cds[j] - 1);
+                            return idx;
+                        }
+                        return -1;
+                    },
+                    byCooldownStatic: async function(allBtns, order, cds, cdValues, healIdx) {
+                        var hi = healIdx == null ? -1 : healIdx;
+                        for (var i = 0; i < order.length; i++) {
+                            var idx = order[i];
+                            if (cdValues[idx] == null) continue;
+                            if (!allBtns[idx]) continue;
+                            if (idx !== hi && allBtns[idx].disabled) return -1;
+                            if (allBtns[idx].disabled) continue;
+                            if (cds[idx] > 0) continue;
+                            if (idx === 1) await new Promise(r => setTimeout(r, ${this.towerSkill1Delay}));
+                            allBtns[idx].click();
+                            cds[idx] = cdValues[idx];
+                            return idx;
+                        }
+                        return -1;
+                    }
+                };
+            }
+            if (!window.__xolaSkill.byCooldownStatic) {
+                window.__xolaSkill.byCooldownStatic = async function(allBtns, order, cds, cdValues, healIdx) {
+                    var hi = healIdx == null ? -1 : healIdx;
+                    for (var i = 0; i < order.length; i++) {
+                        var idx = order[i];
+                        if (cdValues[idx] == null) continue;
+                        if (!allBtns[idx]) continue;
+                        if (idx !== hi && allBtns[idx].disabled) return -1;
+                        if (allBtns[idx].disabled) continue;
+                        if (cds[idx] > 0) continue;
+                        allBtns[idx].click();
+                        cds[idx] = cdValues[idx];
+                        return idx;
+                    }
+                    return -1;
+                };
+            }
+            const msg = window.__xolaFindMsg ? window.__xolaFindMsg(${targetMid}) : (() => { const m = document.querySelectorAll('[role="article"]'); return m[m.length - 1] || null; })();
+            if (!msg) return null;
+            // Battle quái thường: luôn bỏ button đầu tiên, CD input tương ứng từ button thứ 2
+            const allPhysicalBtns = msg.querySelectorAll('button');
+            const allBtns = [];
+            for (let bi = 1; bi < allPhysicalBtns.length; bi++) allBtns.push(allPhysicalBtns[bi]);
+            const needHeal = ${needHealFlag};
+            const cdValues = ${cdValues};
+            const cds = ${cdsState};
+            // Hộ Thuẫn (index 3) chỉ dùng khi HP thấp — loại khỏi vòng xoay khi HP đầy
+            const healIdx = allBtns.length >= 4 ? 3 : -1;
+            const order = [];
+            if (needHeal && healIdx >= 0) order.push(healIdx);
+            for (let oi = cdValues.length - 1; oi >= 0; oi--) if (oi !== healIdx) order.push(oi);
+            const idx = await window.__xolaSkill.byCooldownStatic(allBtns, order, cds, cdValues, healIdx);
+            return { idx: idx, cds: cds };
+        })()`);
+    }
+
+    async clickTowerBossButton(needHeal) {
+        if (!this.state.autoTower) return -1;
+        const needHealFlag = needHeal ? 'true' : 'false';
+        const cdValues = JSON.stringify(this.towerCooldowns || [0, 0, 0, 0, 0, 0, 0, 0]);
+        const cdsState = JSON.stringify(this._towerCds || new Array(8).fill(0));
+        const targetMid = JSON.stringify(this._towerMsgId || '');
+        return this.exec(`(async () => {
+            const msg = window.__xolaFindMsg ? window.__xolaFindMsg(${targetMid}) : (() => { const m = document.querySelectorAll('[role="article"]'); return m[m.length - 1] || null; })();
+            if (!msg) return -1;
+            const allPhysicalBtns = msg.querySelectorAll('button');
+            if (allPhysicalBtns.length === 0) return -1;
+            
+            // Battle boss: luôn bỏ 2 button đầu tiên, CD input tương ứng từ button thứ 3
+            const allBtns = [];
+            for (var bi = 2; bi < allPhysicalBtns.length; bi++) {
+                allBtns.push(allPhysicalBtns[bi]);
+            }
+            const needHeal = ${needHealFlag};
+            const cdValues = ${cdValues};
+            const cds = ${cdsState};
+            // Hộ Thuẫn (index 3) chỉ dùng khi HP thấp — loại khỏi vòng xoay khi HP đầy
+            const healIdx = allBtns.length >= 4 ? 3 : -1;
+            const order = [];
+            if (needHeal && healIdx >= 0) order.push(healIdx);
+            for (let oi = cdValues.length - 1; oi >= 0; oi--) if (oi !== healIdx) order.push(oi);
+            if (!window.__xolaSkill.byCooldownStatic) {
+                window.__xolaSkill.byCooldownStatic = async function(allBtns, order, cds, cdValues, healIdx) {
+                    var hi = healIdx == null ? -1 : healIdx;
+                    for (var i = 0; i < order.length; i++) {
+                        var idx = order[i];
+                        if (cdValues[idx] == null) continue;
+                        if (!allBtns[idx]) continue;
+                        if (idx !== hi && allBtns[idx].disabled) return -1;
+                        if (allBtns[idx].disabled) continue;
+                        if (cds[idx] > 0) continue;
+                        allBtns[idx].click();
+                        cds[idx] = cdValues[idx];
+                        return idx;
+                    }
+                    return -1;
+                };
+            }
+            const idx = await window.__xolaSkill.byCooldownStatic(allBtns, order, cds, cdValues, healIdx);
+            return { idx: idx, cds: cds };
+        })()`);
+    }
+
+    _towerTickAll() {
+        for (let j = 0; j < this._towerCds.length; j++) if (this._towerCds[j] > 0) this._towerCds[j] = Math.max(0, this._towerCds[j] - 1);
+    }
+
+    async _towerSelectBuff(needHeal) {
+        const targetMid = JSON.stringify(this._towerMsgId || '');
+        const healFlag = needHeal ? 'true' : 'false';
+        const result = await this.exec(`(() => {
+            const msg = window.__xolaFindMsg ? window.__xolaFindMsg(${targetMid}) : (() => { const m = document.querySelectorAll('[role="article"]'); return m[m.length - 1] || null; })();
+            if (!msg) return null;
+            const btns = msg.querySelectorAll('button');
+            if (btns.length < 2) return null;
+
+            // Màn chọn buff rarity: các button có emoji màu hiếm (🟢🔵🟣🟡)
+            // Màn chọn skill: button là tên skill — ưu tiên THEO VỊ TRÍ như battle, không hardcode tên
+            // Detect bằng emoji màu — skill "Kiếm Khí Xung Thiên" chứa "Thiên" nên KHÔNG dùng keyword chữ để phân biệt
+            const buttons = [];
+            for (let i = 0; i < btns.length; i++) {
+                if (btns[i].disabled) continue;
+                buttons.push({ index: i, text: (btns[i].textContent || '').trim() });
+            }
+            if (buttons.length === 0) return null;
+            const isRarity = buttons.some(b => /🟢|🔵|🟣|🟡/.test(b.text));
+            const mode = isRarity ? 'rarity' : 'skill';
+            if (isRarity) {
+                // 🟢 Phàm < 🔵 Linh < 🟣 Huyền < 🟡 Thiên
+                const rarityOrder = [
+                    { re: /🟡/, score: 100 },
+                    { re: /🟣/, score: 90 },
+                    { re: /🔵/, score: 80 },
+                    { re: /🟢/, score: 70 }
+                ];
+                let bestScore = -1;
+                let bestBtnIndex = -1;
+                for (const b of buttons) {
+                    let score = 0;
+                    for (const p of rarityOrder) if (p.re.test(b.text)) score = Math.max(score, p.score);
+                    if (score > bestScore) { bestScore = score; bestBtnIndex = b.index; }
+                }
+                if (bestBtnIndex >= 0) {
+                    btns[bestBtnIndex].click();
+                    return { index: bestBtnIndex, text: buttons.find(b => b.index === bestBtnIndex)?.text || String(bestBtnIndex), available: buttons, mode };
+                }
+                return null;
+            }
+
+            // Chọn skill: bỏ button đầu, còn lại skill 0 1 2 3... như battle:
+            // máu <80% chọn skill 3 (Hộ Thuẫn), còn không ưu tiên 2 → 1 → 0
+            const skillBtns = buttons.slice(1);
+            if (skillBtns.length === 0) return null;
+            const order = [];
+            if (${healFlag} && skillBtns[3]) order.push(3);
+            for (let oi = 2; oi >= 0; oi--) if (skillBtns[oi]) order.push(oi);
+            let bestBtnIndex = -1;
+            for (const oi of order) {
+                if (skillBtns[oi]) { bestBtnIndex = skillBtns[oi].index; break; }
+            }
+            // Fallback: nếu không có skill nào trong 0-3, chọn button đầu còn lại
+            if (bestBtnIndex < 0) bestBtnIndex = skillBtns[0].index;
+            btns[bestBtnIndex].click();
+            return { index: bestBtnIndex, text: buttons.find(b => b.index === bestBtnIndex)?.text || String(bestBtnIndex), available: buttons, mode };
+        })()`);
+        return result;
+    }
+
+    async _towerClickContinueOrEnd(choice) {
+        // choice: 'continue' = click nút đầu (Tiếp tục), 'end' = click nút cuối (Kết thúc / Rút lui)
+        const pickFirst = choice === 'continue';
+        const targetMid = JSON.stringify(this._towerMsgId || '');
+        return this.exec(`(() => {
+            const msg = window.__xolaFindMsg ? window.__xolaFindMsg(${targetMid}) : (() => { const m = document.querySelectorAll('[role="article"]'); return m[m.length - 1] || null; })();
+            if (!msg) return null;
+            const btns = msg.querySelectorAll('button');
+            if (btns.length < 2) return null;
+            const target = ${pickFirst} ? btns[0] : btns[btns.length - 1];
+            if (target && !target.disabled) { target.click(); return true; }
+            return false;
+        })()`);
+    }
+
+    _towerDetectPhase(text) {
+        if (!text) return 'unknown';
+        if (/Kết Thúc Luân Hồi Tháp/i.test(text)) return 'tower-end-win';
+        if (/Ngã Xuống Luân Hồi Tháp/i.test(text)) return 'tower-end-lose';
+        if (/Hạ Gục Boss/i.test(text)) return 'boss-defeated';
+        if (/Đánh Cược Độ Khó/i.test(text) || /Chọn 1 trong 4 hướng/i.test(text) || /Rút Lui/i.test(text)) return 'boss-gamble';
+        if (/Chọn độ khó/i.test(text)) return 'difficulty-select';
+        // Battle = có "📊 Trạng Thái" + HP dạng 100/100. Buff embed có "❤️ 5112/5112" nhưng KHÔNG có "Trạng Thái".
+        const hasHp = /Trạng Thái/i.test(text) && /\d+\s*\/\s*\d+/.test(text);
+        // Boss battle: tiêu đề "💀 BOSS Luân Hồi Tháp" hoặc quái "BOSS T10 - ..." (tránh nhầm với dòng "Thắng boss = ..." trong battle thường)
+        if (hasHp && /💀\s*BOSS|BOSS\s*T\d+/i.test(text)) return 'boss-battle';
+        if (hasHp) return 'battle';
+        if (/Chọn 1 cổng|Càng hiếm buff càng mạnh|Buffs:|Phàm|Huyền/i.test(text)) return 'buff';
+        return 'unknown';
+    }
+
+    async execTower() {
+        this.log(`[TOWER] 🏰 Bắt đầu Luân Hồi Tháp...`);
+        this._towerBossWait = false;
+        await this.startTowerDetector();
+        this._towerMsgId = null;
+        await this.exec(`(() => { window._towerCmdId = null; window._towerBoundMid = null; return true; })()`);
+
+        // Gõ !luanhoi để bắt đầu
+        if (!this.state.autoTower) return;
+        await this.clearAndType('!luanhoi');
+        if (!this.state.autoTower || this.state.paused) return;
+
+        // Đợi embed phản hồi
+        let embed = null;
+        let embedText = '';
+        let msgText = '';
+        for (let i = 0; i < 60; i++) {
+            if (!this.state.autoTower || this.state.paused) return;
+            await this.delay(this.rand(400, 700));
+            const latest = await this._towerLatestState();
+            if (latest) {
+                embed = latest.full ? { full: latest.full } : null;
+                embedText = latest.full || '';
+                msgText = latest.content || '';
+            } else {
+                const be = await this.getLastEmbed();
+                embed = be;
+                embedText = be?.full || '';
+                msgText = await this.getLastMessageText() || '';
+            }
+            if (/hết stamina|!luanhoi_stamina/i.test(embedText + ' ' + msgText)) {
+                this.log(`[TOWER] ⚡ Hết stamina! Dừng Luân Hồi Tháp.`);
+                this.state.autoTower = false;
+                return;
+            }
+            if (embed) break;
+            if (await this.handleRateLimit('[TOWER]', '!luanhoi')) continue;
+        }
+        if (!embed) {
+            const dbg = await this.exec(`(() => {
+                const q = window._towerQueue || [];
+                const last = q.length ? q[q.length - 1] : null;
+                return { selfId: window._towerSelfId || '', cmdId: window._towerCmdId || '', bound: window._towerBoundMid || '', n: q.length, lastReply: last ? (last.reply_to || '') : '', lastMid: last ? last.message_id : '', lastText: last ? (last.full || '').slice(0, 80) : '' };
+            })()`);
+            this.log(`[TOWER] ⚠️ Bot không phản hồi kịp thời. DBG ${JSON.stringify(dbg)}`);
+            return;
+        }
+        this.log(`[TOWER] ✅ Đã nhận embed, bắt đầu vòng lặp tháp...`);
+        // Khởi tạo cooldown rảnh (0) — không reset giữa chừng, CD chỉ theo cdValues input và tick như NPC
+        this._towerCds = new Array(8).fill(0);
+        this.log(`[TOWER] Cooldowns state: ${this._towerCds.join(',')}`);
+
+        // Main tower loop
+        const towerTimeout = 3600000; // 1 hour max
+        const towerStart = Date.now();
+        let lastBuffSig = '';
+
+        while (Date.now() - towerStart < towerTimeout) {
+            if (!this.state.autoTower || this.state.paused) return;
+
+            await this.delay(this.rand(500, 1000));
+
+            // Đọc tin tháp mới nhất từ WS queue — tránh bắt nhầm khi có tin nhắn khác xen vào
+            const latest = await this._towerLatestState();
+            const embedText = latest ? (latest.full || '') : ((await this.getLastEmbed())?.full || '');
+            let msgText = latest ? (latest.content || '') : (await this.getLastMessageText() || '');
+            // Bổ sung từ DOM: nếu tin Kết thúc/Ngã xuống chưa lọt qua WS filter (wording khác) thì lấy luôn
+            const domMsgText = await this.getLastMessageText() || '';
+            if (/Kết Thúc Luân Hồi|Ngã Xuống Luân Hồi/i.test(domMsgText)) msgText = domMsgText;
+
+            // Check non-embed messages first (tower end results)
+            const msgPhase = this._towerDetectPhase(msgText);
+            if (msgPhase === 'tower-end-win') {
+                this.log(`[TOWER] 🏆 Kết Thúc Luân Hồi Tháp! Nhận thưởng.`);
+                // Extract reward info from message
+                const rewardLines = msgText.split('\n').filter(l => /💰|💎|⭐/.test(l));
+                rewardLines.forEach(l => this.log(`[TOWER] ${l.trim()}`));
+                return;
+            }
+            if (msgPhase === 'tower-end-lose') {
+                this.log(`[TOWER] 💀 Ngã Xuống Luân Hồi Tháp!`);
+                const rewardLines = msgText.split('\n').filter(l => /💰|💎|⭐/.test(l));
+                rewardLines.forEach(l => this.log(`[TOWER] ${l.trim()}`));
+                return;
+            }
+
+            const phase = this._towerDetectPhase(embedText);
+
+            // Kết quả thắng/thua của tháp là EDIT chính embed battle (cùng message_id) — content rỗng nên msgText
+            // không bắt được; phase (từ embed full) mới là nguồn đúng. Xử lý cả 2 nhánh để không phải chờ timeout.
+            if (phase === 'tower-end-win') {
+                this.log(`[TOWER] 🏆 Kết Thúc Luân Hồi Tháp! Nhận thưởng.`);
+                const rewardLines = embedText.split('\n').filter(l => /💰|💎|⭐/.test(l));
+                rewardLines.forEach(l => this.log(`[TOWER] ${l.trim()}`));
+                return;
+            }
+            if (phase === 'tower-end-lose') {
+                this.log(`[TOWER] 💀 Ngã Xuống Luân Hồi Tháp!`);
+                const rewardLines = embedText.split('\n').filter(l => /💰|💎|⭐/.test(l));
+                rewardLines.forEach(l => this.log(`[TOWER] ${l.trim()}`));
+                return;
+            }
+
+            if (phase === 'buff') {
+                // GATE: chỉ xử lý khi embed buff MỚI (message_id/version khác màn vừa click) — nếu game chưa đổi
+                // màn (embed vẫn cũ) thì chờ, KHÔNG click buff lại (tránh click liên tục trên cùng màn)
+                const buffSig = latest ? `${latest.message_id || ''}:${latest.n || 0}:${embedText}` : embedText;
+                if (buffSig && buffSig === lastBuffSig) {
+                    await this.delay(this.rand(800, 1500));
+                    continue;
+                }
+                // Chọn buff - ưu tiên phải → trái
+                this.log(`[TOWER] 🌀 Chọn buff...`);
+                const buffInfo = this.parsePlayerHealth(embedText);
+                const buffNeedHeal = !!(buffInfo && buffInfo.maxHp > 0 && (buffInfo.hp / buffInfo.maxHp) < 0.8);
+                const buffResult = await this._towerSelectBuff(buffNeedHeal);
+                if (buffResult && Array.isArray(buffResult.available)) {
+                    const buffNames = buffResult.available.map(b => b.text).join(' | ');
+                    const stepLabel = buffResult.mode === 'rarity' ? 'Chọn buff' : 'Chọn skill';
+                    this.log(`[TOWER] 🌀 ${stepLabel} (${buffResult.mode || '?'}): ${buffNames}`);
+                }
+                if (buffResult && buffResult.index >= 0) {
+                    const stepLabel = buffResult.mode === 'rarity' ? 'buff' : 'skill';
+                    this.log(`[TOWER] ✅ Đã chọn ${stepLabel}: ${buffResult.text || buffResult.index}`);
+                }
+                lastBuffSig = buffSig;
+                await this.delay(this.rand(1500, 3000));
+                continue;
+            }
+
+            if (phase === 'battle' || phase === 'boss-battle') {
+                const isBoss = phase === 'boss-battle';
+                const tag = isBoss ? '💀 BOSS' : '⚔️';
+                this.log(`[TOWER] ${tag} Bắt đầu battle...`);
+
+                // Không reset cooldown giữa các tầng — chỉ khởi tạo CD ở start !luanhoi, CD giữ nguyên qua mọi battle
+
+                const battleTimeout = 180000; // 3 min per battle
+                const battleStart = Date.now();
+                let lastInfo = null;
+                let lastIterClicked = false;
+                let turn = 0;
+
+                while (Date.now() - battleStart < battleTimeout) {
+                    if (!this.state.autoTower || this.state.paused) return;
+
+                    const bLatest = await this._towerBattleState();
+                    const bText = bLatest ? (bLatest.full || '') : ((await this.getLastEmbed())?.full || '');
+                    let bMsgText = bLatest ? (bLatest.content || '') : (await this.getLastMessageText() || '');
+                    const bDomMsgText = await this.getLastMessageText() || '';
+                    if (/Kết Thúc Luân Hồi|Ngã Xuống Luân Hồi/i.test(bDomMsgText)) bMsgText = bDomMsgText;
+                    const bEmbed = bText ? { full: bText } : null;
+
+                    // Check if battle ended — dùng entry MỚI NHẤT trong queue (có thể là embed kết quả/boss riêng),
+                    // còn bText/bLatest ở trên luôn là embed player đang chiến đấu
+                    const endLatest = await this._towerReadLatest();
+                    const endText = endLatest ? (endLatest.full || '') : bText;
+                    // Dùng bMsgText (đã gộp DOM fallback) cho phát hiện KẾT THÚC — tin "Ngã Xuống/Kết Thúc" là tin text
+                    // KHÔNG phải embed battle reply, nên endLatest thường trả embed battle cũ (content rỗng) → bỏ qua
+                    const endContent = bMsgText;
+                    const bPhase = this._towerDetectPhase(endText);
+                    const bMsgPhase = this._towerDetectPhase(endContent);
+
+                    // Dứt điểm: NPC/Boss chết ở lượt trước → KHÔNG tick CD (game giữ nguyên CD qua battle kế).
+                    // Kết quả = EDIT embed battle (cùng message_id) thành "KẾT QUẢ/💀 Ngã Xuống" → bPhase bắt được,
+                    // còn bMsgPhase (content/DOM text) rỗng nên KHÔNG đủ → phải xét cả bPhase.
+                    const battleEnded = bMsgPhase === 'tower-end-win' || bMsgPhase === 'tower-end-lose'
+                        || bPhase === 'tower-end-win' || bPhase === 'tower-end-lose';
+                    if (battleEnded || bPhase === 'buff' || bPhase === 'boss-defeated') {
+                        this.log(`[TOWER] ${isBoss ? 'Boss' : 'NPC'} đã bị dứt điểm`);
+                        if (battleEnded) break;
+                        if (bPhase === 'buff') {
+                            this.log(`[TOWER] ${tag} 🏆 Chiến thắng! Chuyển sang chọn buff.`);
+                        } else {
+                            this.log(`[TOWER] ${tag} 🎉 Hạ gục Boss!`);
+                        }
+                        break;
+                    }
+                    // NPC/Boss vẫn còn sống sau lượt trước → tick CD toàn bộ skill 1 lần (chỉ khi lượt trước thật sự click = game đã tiêu tốn 1 round)
+                    if (lastIterClicked) {
+                        this._towerTickAll();
+                    }
+                    // CD THẬT lấy từ embed ngay trước khi click — cùng snapshot bText (game là nguồn chân lý)
+                    const realCds = this._towerRealCdsFromText(bText);
+                    if (Array.isArray(realCds)) {
+                        for (let ci = 0; ci < this._towerCds.length; ci++) {
+                            if (realCds[ci] !== undefined && realCds[ci] >= 0) this._towerCds[ci] = realCds[ci];
+                        }
+                    }
+                    // Difficulty select (after continue)
+                    if (bPhase === 'difficulty-select') {
+                        this.log(`[TOWER] Chọn độ khó...`);
+                        break;
+                    }
+
+                    // Parse health for heal decision
+                    const info = this.parsePlayerHealth(bText);
+                    if (info && info.maxHp > 0) {
+                        lastInfo = info;
+                        if (!this._towerHpInit) this._towerHpInit = true;
+                    }
+                    // Log status HIỆN TẠI TRƯỚC khi click — logStatus dedupe nếu không đổi, đúng timeline (status trước, click sau)
+                    this.logStatus(bEmbed);
+
+                    const needHeal = lastInfo && (lastInfo.hp / lastInfo.maxHp) < 0.8;
+
+                    // Click skill button
+                    let clicked = -1;
+                    const clickRes = isBoss
+                        ? await this.clickTowerBossButton(needHeal)
+                        : await this.clickTowerButton(needHeal);
+                    if (clickRes && typeof clickRes === 'object') {
+                        clicked = clickRes.idx;
+                        if (Array.isArray(clickRes.cds)) this._towerCds = clickRes.cds;
+                    } else if (clickRes !== null && typeof clickRes === 'number') {
+                        clicked = clickRes;
+                    }
+
+                    await this.delay(this.rand(2500, 4000));
+
+                    if (clicked !== null && clicked !== -1) {
+                        turn++;
+                        this.log(`[TOWER] Turn ${turn}: ✅ Click skill ${clicked}`);
+                        // Cập nhật lastInfo từ bản mới (không log — vòng kế log status trước click)
+                        const fresh = await this._towerBattleState();
+                        const freshFull = fresh ? (fresh.full || '') : '';
+                        const freshInfo = this.parsePlayerHealth(freshFull);
+                        if (freshInfo && freshInfo.maxHp > 0) lastInfo = freshInfo;
+                    }
+                    lastIterClicked = (clicked !== null && clicked !== -1);
+                }
+                this._towerHpInit = false;
+                continue;
+            }
+
+            if (phase === 'boss-defeated' || phase === 'boss-gamble') {
+                this._towerBossWait = true;
+                // Extract tích lũy info
+                const rewardLines = embedText.split('\n').filter(l => /💰|💎|🧩/.test(l));
+                rewardLines.forEach(l => this.log(`[TOWER] ${l.trim()}`));
+
+                const floor = this._towerParseFloor(embedText);
+                const maxStage = this.towerMaxStage || 20;
+
+                // Chờ embed ổn định rồi tự quyết định — không cần user
+                await this.delay(this.rand(1200, 2000));
+
+                if (phase === 'boss-defeated') {
+                    if (maxStage > 0 && floor >= maxStage) {
+                        this.log(`[TOWER] 🏁 Đạt tầng ${floor} >= maxStage ${maxStage} — tự động Rút lui nhận FULL thưởng!`);
+                        await this._towerClickContinueOrEnd('end');
+                    } else {
+                        this.log(`[TOWER] ⏭️ Hạ boss tầng ${floor} (maxStage ${maxStage}) — tự động Tiếp Tục.`);
+                        await this._towerClickContinueOrEnd('continue');
+                    }
+                } else if (phase === 'boss-gamble') {
+                    // Chọn cửa cược — click nút đầu tiên (⬆️) để tiếp tục leo
+                    this.log(`[TOWER] 🎲 Đánh cược độ khó — tự chọn cửa đầu tiên.`);
+                    await this._towerClickContinueOrEnd('continue');
+                    await this.delay(this.rand(1500, 3000));
+                    continue;
+                }
+
+                // Chờ game phản hồi sau khi click
+                const waitStart = Date.now();
+                const waitTimeout = 20000;
+                while (Date.now() - waitStart < waitTimeout) {
+                    if (!this.state.autoTower || this.state.paused) return;
+                    await this.delay(this.rand(1000, 2000));
+                    const newLatest = await this._towerLatestState();
+                    const newText = newLatest ? (newLatest.full || '') : ((await this.getLastEmbed())?.full || '');
+                    let newMsgText = newLatest ? (newLatest.content || '') : (await this.getLastMessageText() || '');
+                    const newDomMsgText = await this.getLastMessageText() || '';
+                    if (/Kết Thúc Luân Hồi|Ngã Xuống Luân Hồi/i.test(newDomMsgText)) newMsgText = newDomMsgText;
+                    const newPhase = this._towerDetectPhase(newText);
+                    const newMsgPhase = this._towerDetectPhase(newMsgText);
+                    if (newMsgPhase === 'tower-end-win' || newMsgPhase === 'tower-end-lose') {
+                        this._towerBossWait = false;
+                        break;
+                    }
+                    if (newPhase !== phase) {
+                        this._towerBossWait = false;
+                        break;
+                    }
+                }
+                this._towerBossWait = false;
+                continue;
+            }
+
+            if (phase === 'difficulty-select') {
+                // Embed chọn độ khó sau khi tiếp tục — click nút cuối (buff mạnh nhất)
+                this.log(`[TOWER] 🎯 Chọn độ khó...`);
+                const diffResult = await this._towerSelectBuff();
+                if (diffResult && diffResult.index >= 0) {
+                    this.log(`[TOWER] ✅ Đã chọn độ khó: ${diffResult.text || diffResult.index}`);
+                }
+                await this.delay(this.rand(1500, 3000));
+                continue;
+            }
+
+            // Unknown phase — wait and retry
+        }
+
+        this.log(`[TOWER] ⏰ Tower timeout — kết thúc.`);
+    }
     async startGiftDetector() {
         return this.exec(`(() => {
             if (window._giftDetector) return false;
-            const processedKeys = new Set();
-            const getKey = (msg) => msg.getAttribute('data-list-item-id') || msg.textContent?.slice(0, 200) || '';
-            const tryProcess = (msg) => {
-                if (!msg || msg.nodeType !== 1) return false;
-                if (!/rơi trang bị/i.test(msg.textContent || '')) return false;
-                const embed = msg.querySelector('article[class*="embedFull"]');
-                if (!embed) return false;
-                const key = getKey(msg);
-                if (processedKeys.has(key)) return false;
-                const buttons = msg.querySelectorAll('button');
-                if (buttons.length === 0) return false;
-                const btn = buttons[0];
-                const btnText = btn.textContent?.trim() || '';
-                if (/lụm bởi/i.test(btnText)) {
-                    processedKeys.add(key);
-                    return true;
+            var _wsClaimed = new Set();
+            var _pending = {};
+            var _pendingCount = 0;
+            function log(m) {
+                var arr = window._giftLogs || (window._giftLogs = []);
+                arr.push(m);
+                console.log('[GIFT]', m);
+            }
+            var _ms = null, _cs = null, _ch = null, _gu = null, _token = '', _sid = '', _superProps = '', _appId = '';
+            var _ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) poke-bot/1.0.0 Chrome/146.0.7680.216 Electron/41.8.0 Safari/537.36';
+            var _cachedHeaders = null;
+            var _dispatcher = null;
+            try {
+                if (typeof webpackChunkdiscord_app != 'undefined') {
+                    var a = [];
+                    webpackChunkdiscord_app.push([[Math.random()], {}, function(e){ for (var id in e.c) a.push(e.c[id].exports); }]);
+                    for (var i = 0; i < a.length; i++) { var o = a[i]; var d = (o||{}).default || (o||{}).Z || o;
+                        if (d && typeof d == 'object') {
+                            try {
+                                var dn = d.constructor && d.constructor.displayName;
+                                if (dn === 'MessageStore') _ms = d;
+                                if (dn === 'ChannelStore') _cs = d;
+                            } catch(e){}
+                            if (!_ms && typeof d.getMessage == 'function' && typeof d.getMessages == 'function' && typeof d.acknowledgeMessage == 'function') _ms = d;
+                            if (!_cs && typeof d.getChannel == 'function' && typeof d.getDMChannel == 'function') _cs = d;
+                            if (!_sid) { try { if (typeof d.getSessionId == 'function') { var s = d.getSessionId(); if (typeof s == 'string' && s.length > 10) _sid = s; } } catch(e){} }
+                            if (!_sid) { try { if (d.sessionId && d.sessionId.length > 10) _sid = d.sessionId; } catch(e){} }
+                            if (!_token && typeof d.getToken == 'function') { try { var t = d.getToken(); if (t && t.length > 20) _token = t; } catch(e){} }
+                        } else if (typeof d == 'string' && d.indexOf('MTA') === 0 && d.length > 20 && !_token) {
+                            _token = d;
+                        }
+                    }
+                    if (!_dispatcher && _ms) {
+                        if (_ms._dispatcher) _dispatcher = _ms._dispatcher;
+                        else if (_ms.dispatcher) _dispatcher = _ms.dispatcher;
+                        else {
+                            for (var k in _ms) {
+                                if (_ms[k] && typeof _ms[k] == 'object' && typeof _ms[k].dispatch == 'function' && typeof _ms[k].subscribe == 'function') {
+                                    _dispatcher = _ms[k]; break;
+                                }
+                            }
+                        }
+                    }
+                    if (!_dispatcher && _cs) {
+                        if (_cs._dispatcher) _dispatcher = _cs._dispatcher;
+                        else if (_cs.dispatcher) _dispatcher = _cs.dispatcher;
+                        else {
+                            for (var k in _cs) {
+                                if (_cs[k] && typeof _cs[k] == 'object' && typeof _cs[k].dispatch == 'function' && typeof _cs[k].subscribe == 'function') {
+                                    _dispatcher = _cs[k]; break;
+                                }
+                            }
+                        }
+                    }
+                    log('Dispatcher: ' + !!_dispatcher);
+                    var p = window.location.pathname.split('/'); _ch = p[p.length - 1]; _gu = p[2] == '@me' ? null : p[2];
                 }
-                btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
-                btn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, button: 0 }));
-                btn.click();
+                try { var lt = window.localStorage.getItem('token'); if (lt && lt.length > 20) _token = lt; } catch(e){}
+                _superProps = btoa(JSON.stringify({ os: 'Windows', browser: 'Chrome', device: '', system_locale: 'en-US', browser_user_agent: _ua, browser_version: '41.8.0', os_version: '10', referrer: '', referring_domain: '', referrer_current: '', referring_domain_current: '', release_channel: 'stable', client_build_number: 345551, client_event_source: null }));
+                if (_token) {
+                    _cachedHeaders = { 'authorization': _token, 'content-type': 'application/json', 'x-super-properties': _superProps, 'x-discord-locale': 'en-US', 'x-debug-options': 'bugReporterEnabled', 'user-agent': _ua };
+                }
+                log('Init: ms=' + !!_ms + ' cs=' + !!_cs + ' tok=' + (_token ? 'Y' : 'N') + ' sid=' + (_sid || 'N'));
+            } catch(e){ log('InitErr: ' + e.message); }
+
+            function buildBody(payload) {
+                var nonce = String((Date.now() - 1420070400000) * 4194304 + Math.floor(Math.random() * 4194304));
+                var b = {
+                    type: 3,
+                    nonce: nonce,
+                    channel_id: payload.channel_id,
+                    message_flags: 0,
+                    message_id: payload.message_id,
+                    application_id: payload.application_id || _appId,
+                    session_id: _sid,
+                    data: {
+                        component_type: 2,
+                        custom_id: payload.custom_id
+                    }
+                };
+                if (payload.guild_id) b.guild_id = payload.guild_id;
+                return JSON.stringify(b);
+            }
+
+            function fireXHR(bodyStr, src) {
+                try {
+                    var xhr = new XMLHttpRequest();
+                    xhr.open('POST', 'https://discord.com/api/v9/interactions', true);
+                    xhr.setRequestHeader('authorization', _token);
+                    xhr.setRequestHeader('content-type', 'application/json');
+                    xhr.setRequestHeader('x-super-properties', _superProps);
+                    xhr.setRequestHeader('x-discord-locale', 'en-US');
+                    xhr.setRequestHeader('x-debug-options', 'bugReporterEnabled');
+                    xhr.onload = function() { if (xhr.status !== 204) log('[' + src + '] XHR s=' + xhr.status); else log('[' + src + '] ✅ XHR 204'); };
+                    xhr.onerror = function() { log('[' + src + '] XHR err'); };
+                    xhr.send(bodyStr);
+                } catch(e) { log('[' + src + '] XHR ex: ' + e.message); }
+            }
+
+            function fireFetch(bodyStr, src) {
+                fetch('https://discord.com/api/v9/interactions', { method: 'POST', headers: _cachedHeaders, body: bodyStr, credentials: 'include' }).then(function(r){
+                    if (r.status !== 204) r.text().then(function(t){ log('[' + src + '] Fetch s=' + r.status + ' ' + t.slice(0,80)); });
+                    else log('[' + src + '] ✅ Fetch 204');
+                }).catch(function(e){ log('[' + src + '] Fetch err: ' + e.message); });
+            }
+
+            function fetchInt(payload, src) {
+                if (!_token || !_sid) return false;
+                if (!_cachedHeaders) _cachedHeaders = { 'authorization': _token, 'content-type': 'application/json', 'x-super-properties': _superProps, 'x-discord-locale': 'en-US', 'x-debug-options': 'bugReporterEnabled', 'user-agent': _ua };
+                var bodyStr = buildBody(payload);
+                fireXHR(bodyStr, src || '?');
                 return true;
-            };
-            const scanAll = () => {
-                const msgs = document.querySelectorAll('[role="article"]');
-                for (const msg of msgs) tryProcess(msg);
-            };
-            window._giftObserver = new MutationObserver(() => {
-                if (window._scanRaf) return;
-                window._scanRaf = requestAnimationFrame(() => {
-                    window._scanRaf = null;
-                    scanAll();
+            }
+
+            function tripleFire(payload, src) {
+                if (!_token || !_sid) return;
+                if (!_cachedHeaders) _cachedHeaders = { 'authorization': _token, 'content-type': 'application/json', 'x-super-properties': _superProps, 'x-discord-locale': 'en-US', 'x-debug-options': 'bugReporterEnabled', 'user-agent': _ua };
+                var b1 = buildBody(payload);
+                fireXHR(b1, src + '#1');
+                queueMicrotask(function() {
+                    var b2 = buildBody(payload);
+                    fireFetch(b2, src + '#2');
                 });
+                setTimeout(function() {
+                    var b3 = buildBody(payload);
+                    fireXHR(b3, src + '#3');
+                }, 30);
+            }
+
+            function onDispatchMsg(evt) { if (evt && evt.message) handleWSMsg(evt.message); }
+            function onDispatchUpd(evt) { if (evt && evt.message) { handleWSMsg(evt.message); handleWSUpd(evt.message); } }
+
+            if (_dispatcher && !_dispatcher._giftHooked) {
+                _dispatcher._giftHooked = true;
+                _dispatcher.subscribe('MESSAGE_CREATE', onDispatchMsg);
+                _dispatcher.subscribe('MESSAGE_UPDATE', onDispatchUpd);
+                log('Dispatcher Hooked!');
+            }
+
+            function chainInstall(key, handler) {
+                if (!window.__jp) {
+                    window.__jp = { orig: JSON.parse, handlers: {} };
+                    JSON.parse = function() {
+                        var obj = window.__jp.orig.apply(this, arguments);
+                        for (var k in window.__jp.handlers) { try { window.__jp.handlers[k](obj); } catch(e){} }
+                        return obj;
+                    };
+                }
+                window.__jp.handlers[key] = handler;
+            }
+            chainInstall('gift', function(obj) {
+                if (!obj || !window._giftDetector || typeof obj !== 'object') return;
+                if (obj.t === 'MESSAGE_CREATE' || obj.t === 'MESSAGE_UPDATE') {
+                    try {
+                        if (obj.t === 'MESSAGE_CREATE') handleWSMsg(obj.d);
+                        else { handleWSMsg(obj.d); handleWSUpd(obj.d); }
+                    } catch(e) {}
+                }
             });
-            window._giftObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
-            scanAll();
-            window._giftInterval = setInterval(scanAll, 3000);
+            log('JSON.parse Hooked!');
+
+            function handleWSMsg(msg) {
+                if (!msg || !msg.embeds || _wsClaimed.has(msg.id)) return;
+                var embedStr = JSON.stringify(msg.embeds);
+                var hasGift = embedStr.indexOf('rơi trang bị') >= 0 || embedStr.indexOf('RƠI TRANG BỊ') >= 0 || embedStr.indexOf('r\\u01a1i trang b\\u1ecb') >= 0;
+                if (!hasGift) return;
+                // Nhấn hết tất cả nút trong tin nhắn (quét mọi action row) — mỗi nút xử lí như logic 1 nút ban đầu
+                var btns = [];
+                var _rows = msg.components || [];
+                for (var ri = 0; ri < _rows.length; ri++) {
+                    var _comps = _rows[ri].components || [];
+                    for (var ci = 0; ci < _comps.length; ci++) {
+                        var b = _comps[ci];
+                        if (b && b.custom_id && b.type !== 3) btns.push(b);
+                    }
+                }
+                if (!btns.length) return;
+                _wsClaimed.add(msg.id);
+                var aid = msg.application_id || msg.author.id || '';
+                var pendBtns = [];
+                for (var bi = 0; bi < btns.length; bi++) {
+                    var btn = btns[bi];
+                    log('⚡ WS GIFT: mid=' + msg.id + ' btn=' + btn.custom_id + (btn.disabled ? ' [DISABLED]' : ' [ENABLED]'));
+                    if (!btn.disabled) {
+                        tripleFire({ message_id: msg.id, channel_id: msg.channel_id, guild_id: msg.guild_id || '', application_id: aid, custom_id: btn.custom_id }, 'WS#' + bi);
+                    } else {
+                        pendBtns.push(btn.custom_id);
+                    }
+                }
+                if (pendBtns.length) {
+                    _pending[msg.id] = { cid: msg.channel_id, gid: msg.guild_id || '', aid: aid, btns: pendBtns };
+                    _pendingCount++;
+                    for (var pi = 0; pi < pendBtns.length; pi++) {
+                        (function(cid) {
+                            var bp = function(idx) {
+                                if (!_pending[msg.id]) return;
+                                if (!window._giftDetector) return;
+                                fireXHR(buildBody({ message_id: msg.id, channel_id: msg.channel_id, guild_id: msg.guild_id || '', application_id: aid, custom_id: cid }), 'SPAM#' + idx);
+                            };
+                            setTimeout(function(){ bp(1); }, 1850);
+                            setTimeout(function(){ bp(2); }, 1950);
+                            setTimeout(function(){ bp(3); }, 2000);
+                        })(pendBtns[pi]);
+                    }
+                }
+            }
+            function handleWSUpd(msg) {
+                if (!msg || !msg.id) return;
+                var p = _pending[msg.id];
+                if (!p || !p.btns || !p.btns.length) return;
+                var rows = msg.components || [];
+                for (var ri = 0; ri < rows.length; ri++) {
+                    var comps = rows[ri].components || [];
+                    for (var ci = 0; ci < comps.length; ci++) {
+                        var b = comps[ci];
+                        if (!b || !b.custom_id || b.type === 3) continue;
+                        var pi = p.btns.indexOf(b.custom_id);
+                        if (pi === -1) continue;
+                        if (!b.disabled) {
+                            p.btns.splice(pi, 1);
+                            log('⚡ WS UPDATE enabled: mid=' + msg.id + ' btn=' + b.custom_id);
+                            tripleFire({ message_id: msg.id, channel_id: p.cid, guild_id: p.gid, application_id: p.aid, custom_id: b.custom_id }, 'WS-upd');
+                        }
+                    }
+                }
+                if (!p.btns.length) {
+                    delete _pending[msg.id];
+                    _pendingCount = Math.max(0, _pendingCount - 1);
+                }
+            }
+
             window._giftDetector = true;
             return true;
         })()`);
@@ -339,12 +1427,663 @@ class XolaBotInstance extends DiscordBotBase {
 
     async stopGiftDetector() {
         return this.exec(`(() => {
-            if (window._giftInterval) { clearInterval(window._giftInterval); window._giftInterval = null; }
-            if (window._scanRaf) { cancelAnimationFrame(window._scanRaf); window._scanRaf = null; }
-            if (window._giftObserver) { window._giftObserver.disconnect(); window._giftObserver = null; }
+            if (window.__jp && window.__jp.handlers) delete window.__jp.handlers.gift;
+            if (window.__jp && Object.keys(window.__jp.handlers).length === 0 && window.__jp.orig) {
+                JSON.parse = window.__jp.orig;
+                delete window.__jp;
+            }
             window._giftDetector = false;
             return true;
         })()`);
+    }
+
+    async startTowerDetector() {
+        return this.exec(`(() => {
+            if (window._towerDetector) return false;
+            window._towerDetector = true;
+            window._towerQueue = window._towerQueue || [];
+            window._towerCmdId = null;
+            // Lấy user id hiện tại (chính mình) để nhận diện tin !luanhoi mình gửi
+            try {
+                if (typeof webpackChunkdiscord_app != 'undefined') {
+                    var _mods = [];
+                    webpackChunkdiscord_app.push([[Math.random()], {}, function(e){ for (var _id in e.c) _mods.push(e.c[_id].exports); }]);
+                    for (var _i = 0; _i < _mods.length; _i++) {
+                        var _o = _mods[_i] || {};
+                        var _d = _o.default || _o.Z || _o;
+                        if (_d && typeof _d.getCurrentUser === 'function' && _d.getCurrentUser && _d.getCurrentUser()) {
+                            window._towerSelfId = _d.getCurrentUser().id;
+                            break;
+                        }
+                    }
+                }
+            } catch(e) {}
+            window.__xolaFindMsg = window.__xolaFindMsg || function(mid) {
+                var all = document.querySelectorAll('[role="article"]');
+                if (mid) {
+                    for (var i = all.length - 1; i >= 0; i--) {
+                        var did = all[i].getAttribute('data-list-item-id') || '';
+                        if (did.indexOf(mid) >= 0) return all[i];
+                    }
+                }
+                return all[all.length - 1] || null;
+            };
+
+            function towerMatch(msg) {
+                if (!msg) return false;
+                var text = '';
+                if (msg.content) text += msg.content + ' ';
+                if (msg.content && window._towerSelfId && msg.author && String(msg.author.id) === String(window._towerSelfId) && /^!luanhoi/i.test(msg.content.trim())) {
+                    window._towerCmdId = msg.id;
+                    return false;
+                }
+                if (msg.embeds && msg.embeds.length) {
+                    for (var i = 0; i < msg.embeds.length; i++) {
+                        var e = msg.embeds[i] || {};
+                        text += ((e.title || '') + ' ' + (e.description || '') + ' ' + ((e.footer && e.footer.text) || '') + ' ');
+                        if (e.fields && e.fields.length) {
+                            for (var fi = 0; fi < e.fields.length; fi++) {
+                                var f = e.fields[fi] || {};
+                                text += ((f.name || '') + ' ' + (f.value || '') + ' ');
+                            }
+                        }
+                    }
+                }
+                return /Luân Hồi Tháp|Hạ Gục Boss|Đánh Cược Độ Khó|Chọn 1 trong 4 hướng|Chọn 1 cổng|Chọn độ khó|Rút Lui/i.test(text);
+            }
+
+            function handleTowerMsg(msg) {
+                if (!msg || !msg.id) return;
+                if (!towerMatch(msg)) return;
+                var embedsText = '';
+                if (msg.embeds && msg.embeds.length) {
+                    for (var i = 0; i < msg.embeds.length; i++) {
+                        var e = msg.embeds[i] || {};
+                        embedsText += ((e.title || '') + '\\n' + (e.description || '') + '\\n' + ((e.footer && e.footer.text) || '') + '\\n');
+                        if (e.fields && e.fields.length) {
+                            for (var fi = 0; fi < e.fields.length; fi++) {
+                                var f = e.fields[fi] || {};
+                                embedsText += ((f.name || '') + '\\n' + (f.value || '') + '\\n');
+                            }
+                        }
+                    }
+                }
+                var entry = {
+                    id: msg.id,
+                    full: embedsText,
+                    content: msg.content || '',
+                    message_id: msg.id,
+                    channel_id: msg.channel_id || '',
+                    guild_id: msg.guild_id || '',
+                    application_id: msg.application_id || '',
+                    author_id: (msg.author && msg.author.id) || '',
+                    // Embed reply tin !luanhoi sẽ có message_reference trỏ tới tin command — dùng để nhận diện embed CỦA MÌNH giữa đám đông
+                    reply_to: (msg.message_reference && msg.message_reference.message_id) || ''
+                };
+                var q = window._towerQueue;
+                for (var i = 0; i < q.length; i++) {
+                    if (q[i].id === msg.id) {
+                        // Update: giữ nguyên reply_to/tác giả gốc (payload update không phải lúc nào cũng có message_reference)
+                        if (q[i].reply_to) entry.reply_to = q[i].reply_to;
+                        if (q[i].author_id) entry.author_id = q[i].author_id;
+                        q.splice(i, 1);
+                        break;
+                    }
+                }
+                q.push(entry);
+                if (q.length > 60) q.splice(0, q.length - 60);
+            }
+
+            function onTCreate(evt) { if (evt && evt.message) handleTowerMsg(evt.message); }
+            function onTUpdate(evt) { if (evt && evt.message) handleTowerMsg(evt.message); }
+
+            var _d = window._towerDispatcher;
+            if (!_d) {
+                try {
+                    if (typeof webpackChunkdiscord_app != 'undefined') {
+                        var a = [];
+                        webpackChunkdiscord_app.push([[Math.random()], {}, function(e){ for (var id in e.c) a.push(e.c[id].exports); }]);
+                        for (var i = 0; i < a.length; i++) {
+                            var o = a[i]; var d = (o||{}).default || (o||{}).Z || o;
+                            if (d && typeof d == 'object') {
+                                try { if (d._dispatcher && typeof d._dispatcher.subscribe == 'function') { _d = d._dispatcher; break; } } catch(e){}
+                                if (!_d && typeof d.subscribe == 'function') _d = d;
+                            }
+                        }
+                    }
+                } catch(e) {}
+                window._towerDispatcher = _d || null;
+            }
+            if (_d && !_d._towerHooked) {
+                _d._towerHooked = true;
+                _d.subscribe('MESSAGE_CREATE', onTCreate);
+                _d.subscribe('MESSAGE_UPDATE', onTUpdate);
+            }
+
+            if (!window.__jp) {
+                window.__jp = { orig: JSON.parse, handlers: {} };
+                JSON.parse = function() {
+                    var obj = window.__jp.orig.apply(this, arguments);
+                    for (var k in window.__jp.handlers) { try { window.__jp.handlers[k](obj); } catch(e){} }
+                    return obj;
+                };
+            }
+            window.__jp.handlers.tower = function(obj) {
+                if (!obj || !window._towerDetector || typeof obj !== 'object') return;
+                if (obj.t === 'MESSAGE_CREATE' || obj.t === 'MESSAGE_UPDATE') {
+                    try { handleTowerMsg(obj.d); } catch(e) {}
+                }
+            };
+            return true;
+        })()`);
+    }
+
+    async stopTowerDetector() {
+        return this.exec(`(() => {
+            if (window.__jp && window.__jp.handlers) delete window.__jp.handlers.tower;
+            if (window.__jp && Object.keys(window.__jp.handlers).length === 0 && window.__jp.orig) {
+                JSON.parse = window.__jp.orig;
+                delete window.__jp;
+            }
+            if (window._towerDispatcher && window._towerDispatcher._towerHooked) {
+                window._towerDispatcher._towerHooked = false;
+            }
+            window._towerDetector = false;
+            window._towerQueue = [];
+            return true;
+        })()`);
+    }
+
+    async _towerReadLatest() {
+        return this.exec(`(() => {
+            const q = window._towerQueue || [];
+            if (!q.length) return null;
+            const cmdId = window._towerCmdId || '';
+            const bound = window._towerBoundMid || '';
+            // Ưu tiên embed reply tin !luanhoi của mình (reply_to === cmdId) — embed của người khác bị bỏ qua
+            if (cmdId) {
+                for (var i = q.length - 1; i >= 0; i--) {
+                    if (q[i].reply_to === cmdId) return q[i];
+                }
+            }
+            // Nếu đã bind message đang chiến đấu rồi → chỉ theo message đó (không nhảy sang embed của người khác)
+            if (bound) {
+                for (var j = q.length - 1; j >= 0; j--) {
+                    if (q[j].message_id === bound) return q[j];
+                }
+            }
+            return q[q.length - 1];
+        })()`);
+    }
+
+    async _towerLatestState() {
+        const latest = await this._towerReadLatest();
+        if (latest && latest.message_id) {
+            // Bind: nếu embed này reply tin !luanhoi của mình → khóa cứng vào message đó
+            if (latest.reply_to) {
+                const isReply = await this.exec(`(() => {
+                    const cmdId = window._towerCmdId || '';
+                    return !!cmdId && ${JSON.stringify(latest.reply_to)} === cmdId;
+                })()`);
+                if (isReply) {
+                    await this.exec(`(() => { window._towerBoundMid = ${JSON.stringify(latest.message_id)}; return true; })()`);
+                }
+            }
+            this._towerMsgId = latest.message_id;
+        }
+        return latest || null;
+    }
+
+    // Trong battle: CHỈ đọc embed của message đang chiến đấu (_towerMsgId), không nhảy sang entry mới nhất
+    // (entry mới nhất có thể là embed boss/kết quả riêng → status sai icon/HP).
+    // Yêu cầu embed phải là battle thật (có "Trạng Thái") — embed boss/kết quả không có field này → bỏ qua.
+    async _towerBattleState() {
+        const current = this._towerMsgId || '';
+        const res = await this.exec(`(() => {
+            const q = window._towerQueue || [];
+            const mid = ${JSON.stringify(current)};
+            const cmdId = window._towerCmdId || '';
+            const bound = window._towerBoundMid || '';
+            // Ưu tiên embed reply tin !luanhoi của mình trước — mỗi trận NPC đều là reply mới (khác message_id),
+            // nên _towerMsgId cũ có thể trỏ embed trận trước → quét reply_to trước
+            if (cmdId) {
+                for (var i = q.length - 1; i >= 0; i--) {
+                    if (q[i].reply_to === cmdId && /Trạng Thái/.test(q[i].full || '')) return q[i];
+                }
+            }
+            if (mid) {
+                for (var j = q.length - 1; j >= 0; j--) {
+                    if (q[j].message_id === mid && /Trạng Thái/.test(q[j].full || '')) return q[j];
+                }
+            }
+            if (bound) {
+                for (var k = q.length - 1; k >= 0; k--) {
+                    if (q[k].message_id === bound && /Trạng Thái/.test(q[k].full || '')) return q[k];
+                }
+            }
+            for (var l = q.length - 1; l >= 0; l--) {
+                if (/Trạng Thái/.test(q[l].full || '')) return q[l];
+            }
+            return null;
+        })()`);
+        if (res && res.message_id) this._towerMsgId = res.message_id;
+        return res || null;
+    }
+
+    async startEmbedWatcher() {
+        return this.exec(`(() => {
+            if (window._xolaEmbedWatcher) return false;
+            window._xolaEmbedWatcher = true;
+            window._xolaQueue = window._xolaQueue || {};
+            window._xolaEcho = window._xolaEcho || [];
+            window._xolaEchoRead = window._xolaEchoRead || 0;
+            function upsert(msg) {
+                if (!msg || !msg.id) return;
+                if (!(msg.embeds && msg.embeds.length)) return;
+                var embedsText = '';
+                for (var i = 0; i < msg.embeds.length; i++) {
+                    var e = msg.embeds[i] || {};
+                    embedsText += ((e.title || '') + '\\n' + (e.description || '') + '\\n' + ((e.footer && e.footer.text) || '') + '\\n');
+                    if (e.fields && e.fields.length) {
+                        for (var fi = 0; fi < e.fields.length; fi++) {
+                            var f = e.fields[fi] || {};
+                            embedsText += ((f.name || '') + '\\n' + (f.value || '') + '\\n');
+                        }
+                    }
+                }
+                var cur = window._xolaQueue[msg.id] || { n: 0 };
+                cur.n++;
+                cur.full = embedsText;
+                cur.content = msg.content || '';
+                cur.ts = Date.now();
+                window._xolaQueue[msg.id] = cur;
+            }
+            // Tin nhắn không-embed (ephemeral như "đang hồi!") — lưu riêng để log
+            function echo(msg) {
+                if (!msg || !msg.id) return;
+                if (!(msg.content && String(msg.content).trim())) return;
+                var seen = false;
+                for (var i = 0; i < window._xolaEcho.length; i++) {
+                    if (window._xolaEcho[i].id === msg.id) { seen = true; break; }
+                }
+                if (seen) return;
+                window._xolaEcho.push({ id: msg.id, content: msg.content, ts: Date.now() });
+                if (window._xolaEcho.length > 300) window._xolaEcho.splice(0, window._xolaEcho.length - 300);
+            }
+            function onMsg(evt) { if (evt && evt.message) { upsert(evt.message); echo(evt.message); } }
+            if (!window.__jp) {
+                window.__jp = { orig: JSON.parse, handlers: {} };
+                JSON.parse = function() {
+                    var obj = window.__jp.orig.apply(this, arguments);
+                    for (var k in window.__jp.handlers) { try { window.__jp.handlers[k](obj); } catch(e){} }
+                    return obj;
+                };
+            }
+            window.__jp.handlers.xola = function(obj) {
+                if (!obj || typeof obj !== 'object') return;
+                if (obj.t === 'MESSAGE_CREATE' || obj.t === 'MESSAGE_UPDATE') {
+                    try { upsert(obj.d); echo(obj.d); } catch(e) {}
+                }
+            };
+            var _d = window._xolaDispatcher;
+            if (!_d) {
+                try {
+                    if (typeof webpackChunkdiscord_app != 'undefined') {
+                        var a = [];
+                        webpackChunkdiscord_app.push([[Math.random()], {}, function(e){ for (var id in e.c) a.push(e.c[id].exports); }]);
+                        for (var i = 0; i < a.length; i++) {
+                            var o = a[i]; var d = (o||{}).default || (o||{}).Z || o;
+                            if (d && typeof d == 'object') {
+                                try { if (d._dispatcher && typeof d._dispatcher.subscribe == 'function') { _d = d._dispatcher; break; } } catch(e){}
+                                if (!_d && typeof d.subscribe == 'function') _d = d;
+                            }
+                        }
+                    }
+                } catch(e) {}
+                window._xolaDispatcher = _d || null;
+            }
+            if (_d && !_d._xolaHooked) {
+                _d._xolaHooked = true;
+                _d.subscribe('MESSAGE_CREATE', onMsg);
+                _d.subscribe('MESSAGE_UPDATE', onMsg);
+            }
+            return true;
+        })()`);
+    }
+
+    async _embedVersion(mid) {
+        if (!mid) return 0;
+        const midArg = JSON.stringify(String(mid));
+        return this.exec(`(() => {
+            var q = window._xolaQueue || {};
+            var e = null;
+            var mid = ${midArg};
+            if (q[mid]) e = q[mid];
+            else {
+                var parts = String(mid).split('-');
+                if (parts.length > 1 && q[parts[parts.length - 1]]) e = q[parts[parts.length - 1]];
+            }
+            return e ? e.n : 0;
+        })()`);
+    }
+
+    // Chờ game xử lý lượt: chờ WS MESSAGE_UPDATE trên chính embed target (mid giữ nguyên, embed bị edit)
+    // Trả về { n, full, content } bản mới nhất để dùng ngay cho lượt sau
+    async _waitEmbedUpdate(mid, prevN, timeout) {
+        const midArg = JSON.stringify(String(mid || ''));
+        const start = Date.now();
+        while (Date.now() - start < timeout) {
+            const res = await this.exec(`(() => {
+                var q = window._xolaQueue || {};
+                var e = null;
+                var mid = ${midArg};
+                if (q[mid]) e = q[mid];
+                else {
+                    var parts = String(mid).split('-');
+                    if (parts.length > 1 && q[parts[parts.length - 1]]) e = q[parts[parts.length - 1]];
+                }
+                return e ? { n: e.n, full: e.full, content: e.content } : null;
+            })()`);
+            if (res && res.n > prevN) return res;
+            await this.delay(150);
+            if (this.state.paused || this.state.browserClosed) return null;
+        }
+        return null;
+    }
+
+    // Đọc các tin nhắn echo mới (ephemeral như "đang hồi!") và log nếu có
+    async _checkNpcEcho() {
+        const items = await this.exec(`(() => {
+            var a = window._xolaEcho || [];
+            var from = window._xolaEchoRead || 0;
+            var out = [];
+            for (var i = from; i < a.length; i++) out.push(a[i].content);
+            window._xolaEchoRead = a.length;
+            return out;
+        })()`);
+        if (!Array.isArray(items)) return [];
+        const hits = [];
+        for (const c of items) {
+            if (/đang hồi|Còn\s*\d+\s*turn|chưa sẵn sàng|chưa hết/i.test(c)) {
+                this.log(`[NPC] ⏳ ${c}`);
+                hits.push(c);
+            }
+        }
+        return hits;
+    }
+
+    async startQuizDetector() {
+        return this.exec(`(() => {
+            if (window._quizDetector) return false;
+            var _seenQ = new Set();
+            var _seenR = new Set();
+            function log(m) {
+                var arr = window._quizLogs || (window._quizLogs = []);
+                arr.push(m);
+                console.log('[QUIZ]', m);
+            }
+            function pushEvent(ev) {
+                var arr = window._quizEvents || (window._quizEvents = []);
+                arr.push(ev);
+            }
+            var _ms = null, _cs = null, _token = '', _sid = '', _superProps = '', _cachedHeaders = null;
+            var _ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) poke-bot/1.0.0 Chrome/146.0.7680.216 Electron/41.8.0 Safari/537.36';
+            var _dispatcher = null;
+            try {
+                if (typeof webpackChunkdiscord_app != 'undefined') {
+                    var a = [];
+                    webpackChunkdiscord_app.push([[Math.random()], {}, function(e){ for (var id in e.c) a.push(e.c[id].exports); }]);
+                    for (var i = 0; i < a.length; i++) { var o = a[i]; var d = (o||{}).default || (o||{}).Z || o;
+                        if (d && typeof d == 'object') {
+                            try {
+                                var dn = d.constructor && d.constructor.displayName;
+                                if (dn === 'MessageStore') _ms = d;
+                                if (dn === 'ChannelStore') _cs = d;
+                            } catch(e){}
+                            if (!_ms && typeof d.getMessage == 'function' && typeof d.getMessages == 'function' && typeof d.acknowledgeMessage == 'function') _ms = d;
+                            if (!_cs && typeof d.getChannel == 'function' && typeof d.getDMChannel == 'function') _cs = d;
+                            if (!_sid) { try { if (typeof d.getSessionId == 'function') { var s = d.getSessionId(); if (typeof s == 'string' && s.length > 10) _sid = s; } } catch(e){} }
+                            if (!_sid) { try { if (d.sessionId && d.sessionId.length > 10) _sid = d.sessionId; } catch(e){} }
+                            if (!_token && typeof d.getToken == 'function') { try { var t = d.getToken(); if (t && t.length > 20) _token = t; } catch(e){} }
+                        } else if (typeof d == 'string' && d.indexOf('MTA') === 0 && d.length > 20 && !_token) {
+                            _token = d;
+                        }
+                    }
+                    if (!_dispatcher && _ms) {
+                        if (_ms._dispatcher) _dispatcher = _ms._dispatcher;
+                        else if (_ms.dispatcher) _dispatcher = _ms.dispatcher;
+                        else {
+                            for (var k in _ms) {
+                                if (_ms[k] && typeof _ms[k] == 'object' && typeof _ms[k].dispatch == 'function' && typeof _ms[k].subscribe == 'function') { _dispatcher = _ms[k]; break; }
+                            }
+                        }
+                    }
+                    if (!_dispatcher && _cs) {
+                        if (_cs._dispatcher) _dispatcher = _cs._dispatcher;
+                        else if (_cs.dispatcher) _dispatcher = _cs.dispatcher;
+                        else {
+                            for (var k in _cs) {
+                                if (_cs[k] && typeof _cs[k] == 'object' && typeof _cs[k].dispatch == 'function' && typeof _cs[k].subscribe == 'function') { _dispatcher = _cs[k]; break; }
+                            }
+                        }
+                    }
+                }
+                try { var lt = window.localStorage.getItem('token'); if (lt && lt.length > 20) _token = lt; } catch(e){}
+                _superProps = btoa(JSON.stringify({ os: 'Windows', browser: 'Chrome', device: '', system_locale: 'en-US', browser_user_agent: _ua, browser_version: '41.8.0', os_version: '10', referrer: '', referring_domain: '', referrer_current: '', referring_domain_current: '', release_channel: 'stable', client_build_number: 345551, client_event_source: null }));
+                if (_token) _cachedHeaders = { 'authorization': _token, 'content-type': 'application/json', 'x-super-properties': _superProps, 'x-discord-locale': 'en-US', 'x-debug-options': 'bugReporterEnabled', 'user-agent': _ua };
+                log('Init: tok=' + (_token ? 'Y' : 'N') + ' sid=' + (_sid || 'N'));
+            } catch(e){ log('InitErr: ' + e.message); }
+
+            function embedText(msg) {
+                var parts = [];
+                var em = msg.embeds || [];
+                for (var i = 0; i < em.length; i++) {
+                    var e = em[i];
+                    if (e.title) parts.push(e.title);
+                    if (e.description) parts.push(e.description);
+                    var flds = e.fields || [];
+                    for (var j = 0; j < flds.length; j++) parts.push((flds[j].name || '') + '\\n' + (flds[j].value || ''));
+                    if (e.footer && e.footer.text) parts.push(e.footer.text);
+                    if (e.author && e.author.name) parts.push(e.author.name);
+                }
+                return parts.join('\\n');
+            }
+            function stripMd(s) {
+                return String(s || '').replace(/\\*\\*/g, '').replace(/\`/g, '').trim();
+            }
+            var emojiRe = new RegExp('[\\u{1F000}-\\u{1FFFF}\\u{2600}-\\u{27BF}\\u{2B00}-\\u{2BFF}\\u{FE0F}\\u{200D}\\u{20E3}\\u{1F1E6}-\\u{1F1FF}]', 'gu');
+            function extractQuestion(txt) {
+                var t = String(txt || '').replace(/\\r/g, '');
+                if (!/CÂU HỎI NHANH/i.test(t)) return '';
+                t = t.replace(/CÂU HỎI NHANH[!\\s]*/gi, '\\n');
+                var lines = t.split('\\n');
+                var q = [];
+                var started = false;
+                for (var i = 0; i < lines.length; i++) {
+                    var line = stripMd(lines[i]);
+                    if (!line) {
+                        if (started) break;
+                        continue;
+                    }
+                    if (!/[0-9a-zA-ZÀ-ỹ]/i.test(line)) {
+                        if (started) break;
+                        continue;
+                    }
+                    if (/trả lời đúng đầu tiên|gõ đáp án|nhận thưởng|để trả lời|60s/i.test(line)) break;
+                    started = true;
+                    q.push(line);
+                }
+                return q.join(' ').replace(emojiRe, '').replace(/\\s+/g, ' ').trim();
+            }
+            function extractAnswer(txt) {
+                var m = txt.match(/Đáp án:\\s*([^\\n]+)/);
+                return m ? stripMd(m[1]) : '';
+            }
+
+            function handleQuizMsg(msg) {
+                if (!msg || !window._quizDetector) return;
+                if (!msg.embeds || !msg.embeds.length) return;
+                var txt = embedText(msg);
+                if (!/CÂU HỎI NHANH/i.test(txt)) {
+                    if (/HẾT GIỜ|CHÍNH XÁC/i.test(txt)) {
+                        var ans = extractAnswer(txt);
+                        var kind = /CHÍNH XÁC/i.test(txt) ? 'correct' : 'timeout';
+                        if (_seenR.has(msg.id)) return;
+                        _seenR.add(msg.id);
+                        log('📝 WS QUIZ-RESULT: mid=' + msg.id + ' kind=' + kind + ' ans=' + ans);
+                        pushEvent({ type: 'result', mid: msg.id, channel_id: msg.channel_id, answer: ans, kind: kind });
+                    }
+                    return;
+                }
+                var q = extractQuestion(txt);
+                if (!q) return;
+                if (_seenQ.has(msg.id)) return;
+                _seenQ.add(msg.id);
+                log('❓ WS QUIZ: mid=' + msg.id + ' q=' + q);
+                pushEvent({ type: 'question', mid: msg.id, channel_id: msg.channel_id, question: q });
+            }
+            function onDispatchMsg(evt) { if (evt && evt.message) handleQuizMsg(evt.message); }
+            function onDispatchUpd(evt) { if (evt && evt.message) handleQuizMsg(evt.message); }
+            if (_dispatcher && !_dispatcher._quizHooked) {
+                _dispatcher._quizHooked = true;
+                _dispatcher.subscribe('MESSAGE_CREATE', onDispatchMsg);
+                _dispatcher.subscribe('MESSAGE_UPDATE', onDispatchUpd);
+                log('Dispatcher Hooked!');
+            }
+
+            function chainInstall(key, handler) {
+                if (!window.__jp) {
+                    window.__jp = { orig: JSON.parse, handlers: {} };
+                    JSON.parse = function() {
+                        var obj = window.__jp.orig.apply(this, arguments);
+                        for (var k in window.__jp.handlers) { try { window.__jp.handlers[k](obj); } catch(e){} }
+                        return obj;
+                    };
+                }
+                window.__jp.handlers[key] = handler;
+            }
+            chainInstall('quiz', function(obj) {
+                if (!obj || !window._quizDetector || typeof obj !== 'object') return;
+                if (obj.t === 'MESSAGE_CREATE') handleQuizMsg(obj.d);
+                else if (obj.t === 'MESSAGE_UPDATE') handleQuizMsg(obj.d);
+            });
+            log('JSON.parse Hooked!');
+
+            if (!window._quizSendTimer) {
+                window._quizSendTimer = setInterval(function() {
+                    if (!window._quizDetector) return;
+                    var q = window._quizSendQueue;
+                    if (!q || !q.length) return;
+                    if (!_token || !_cachedHeaders) return;
+                    while (q.length) {
+                        var it = q.shift();
+                        var nonce = String((Date.now() - 1420070400000) * 4194304 + Math.floor(Math.random() * 4194304));
+                        fetch('https://discord.com/api/v9/channels/' + it.channel_id + '/messages', {
+                            method: 'POST',
+                            headers: _cachedHeaders,
+                            body: JSON.stringify({ content: it.content, nonce: nonce }),
+                            credentials: 'include'
+                        }).then(function(r) {
+                            if (r.status >= 200 && r.status < 300) log('✅ Đã gửi đáp án (s=' + r.status + ')');
+                            else r.text().then(function(t){ log('⚠️ Gửi s=' + r.status + ' ' + t.slice(0, 80)); });
+                        }).catch(function(e){ log('Gửi err: ' + e.message); });
+                    }
+                }, 100);
+            }
+
+            window._quizDetector = true;
+            return true;
+        })()`);
+    }
+
+    async stopQuizDetector() {
+        return this.exec(`(() => {
+            if (window._quizSendTimer) { clearInterval(window._quizSendTimer); window._quizSendTimer = null; }
+            if (window.__jp && window.__jp.handlers) delete window.__jp.handlers.quiz;
+            if (window.__jp && Object.keys(window.__jp.handlers).length === 0 && window.__jp.orig) {
+                JSON.parse = window.__jp.orig;
+                delete window.__jp;
+            }
+            window._quizDetector = false;
+            return true;
+        })()`);
+    }
+
+    async quizSendAnswer(channel_id, content) {
+        return this.exec(`(() => {
+            if (!window._quizSendQueue) window._quizSendQueue = [];
+            window._quizSendQueue.push({ channel_id: ${JSON.stringify(channel_id)}, content: ${JSON.stringify(content)} });
+            return true;
+        })()`);
+    }
+
+    async handleQuizEvent(ev) {
+        const now = Date.now();
+        if (ev.type === 'question') {
+            const question = String(ev.question || '').trim();
+            if (!question) return;
+            const mid = ev.mid ? String(ev.mid) : ('q' + now + Math.floor(Math.random() * 1000));
+            if (this._quizPending[mid]) return;
+            this._cleanupQuizPending(now);
+            this._quizPending[mid] = { key: mid, question, channel_id: ev.channel_id, at: now };
+            const ans = this.getQuizAnswer(question);
+            this.log(`[QUIZ] ❓ Câu hỏi: ${question}`);
+            if (ans) {
+                this.log(`[QUIZ] ✅ Có đáp án trong CSDL: ${ans} — đang trả lời`);
+                await this.quizSendAnswer(ev.channel_id, ans);
+            } else {
+                this.log(`[QUIZ] ⚠️ Chưa có đáp án trong CSDL — bỏ qua, chờ học từ kết quả`);
+            }
+        } else if (ev.type === 'result') {
+            let rec = null;
+            if (ev.mid) rec = this._quizPending[String(ev.mid)] || null;
+            if (!rec) {
+                // Kết quả là tin nhắn mới (không trùng mid câu hỏi) → gán cho câu hỏi đang chờ gần nhất
+                let bestKey = null, bestAt = 0;
+                for (const k in this._quizPending) {
+                    const r = this._quizPending[k];
+                    if (now - r.at > 70000) continue;
+                    if (r.at > bestAt) { bestAt = r.at; bestKey = k; }
+                }
+                if (bestKey) rec = this._quizPending[bestKey];
+            }
+            const ans = String(ev.answer || '').trim();
+            if (!rec) {
+                this.log(`[QUIZ] ⚠️ Nhận kết quả nhưng không có câu hỏi đang chờ — bỏ qua`);
+                return;
+            }
+            delete this._quizPending[rec.key];
+            this._cleanupQuizPending(now);
+            const kind = ev.kind === 'correct' ? 'CHÍNH XÁC' : 'HẾT GIỜ';
+            if (!ans) {
+                this.log(`[QUIZ] ⚠️ Kết quả ${kind} nhưng không trích được đáp án`);
+                return;
+            }
+            const existed = this.getQuizAnswer(rec.question) !== null;
+            this.saveQuizAnswer(rec.question, ans);
+            this.log(`[QUIZ] 📝 ${kind} — ${existed ? 'cập nhật' : 'lưu mới'} đáp án: "${ans}" cho: ${rec.question}`);
+        }
+    }
+
+    _cleanupQuizPending(now) {
+        for (const k in this._quizPending) {
+            if (now - this._quizPending[k].at > 70000) delete this._quizPending[k];
+        }
+    }
+
+    async toggleAutoQuiz() {
+        this.state.autoQuiz = !this.state.autoQuiz;
+        this.state.inBreak = false;
+        if (this.state.autoQuiz) {
+            this.log(`[QUIZ] Auto Quiz: BẬT`);
+            await this.startQuizDetector();
+            if (!this.loopRunning) this.startBot();
+        } else {
+            this.log(`[QUIZ] Auto Quiz: TẮT`);
+            await this.stopQuizDetector();
+            if (!this.state.autoNpc && !this.state.autoBoss && !this.state.autoGift && !this.state.autoTower && this.loopRunning) this.stop();
+        }
+        return this.state.autoQuiz ? 'added' : 'removed';
     }
 
     async toggleAutoGift() {
@@ -365,6 +2104,7 @@ class XolaBotInstance extends DiscordBotBase {
     async runBot() {
         this.state.sessionStart = Date.now();
         this._lastGiftCheck = 0;
+        this._lastQuizCheck = 0;
         while (true) {
             if (this.state.browserClosed) break;
             try {
@@ -391,16 +2131,49 @@ class XolaBotInstance extends DiscordBotBase {
                     try {
                         if (action === 'npc' && this.state.autoNpc) { await this.execNpc(); }
                         if (action === 'boss' && this.state.autoBoss) { await this.execBoss(); }
+                        if (action === 'tower' && this.state.autoTower) { await this.execTower(); }
                     } finally { this.state.isRunning = false; this.state.currentAction = ''; }
                     continue;
                 }
-                if (this.state.autoGift && now - this._lastGiftCheck >= 10000) {
+                if (this.state.autoGift && now - this._lastGiftCheck >= 500) {
                     this._lastGiftCheck = now;
-                    const hasDetector = await this.exec('!!window._giftDetector');
-                    if (!hasDetector) {
-                        this.log('[GIFT] Đang khởi động lại gift detector...');
-                        await this.startGiftDetector();
-                    }
+                    const data = await this.exec(`(() => {
+                        const logs = window._giftLogs || [];
+                        window._giftLogs = [];
+                        return JSON.stringify({ alive: !!window._giftDetector, logs });
+                    })()`);
+                    try {
+                        const { alive, logs } = JSON.parse(data);
+                        if (logs) logs.forEach(l => this.log('[GIFT] ' + l));
+                        if (!alive) {
+                            this.log('[GIFT] Đang khởi động lại gift detector...');
+                            await this.startGiftDetector();
+                        }
+                    } catch { }
+                }
+                if (this.state.autoQuiz && now - this._lastQuizCheck >= 500) {
+                    this._lastQuizCheck = now;
+                    const data = await this.exec(`(() => {
+                        const evts = window._quizEvents || [];
+                        window._quizEvents = [];
+                        const logs = window._quizLogs || [];
+                        window._quizLogs = [];
+                        return JSON.stringify({ alive: !!window._quizDetector, events: evts, logs });
+                    })()`);
+                    try {
+                        const { alive, events, logs } = JSON.parse(data);
+                        if (logs) logs.forEach(l => this.log('[QUIZ] ' + l));
+                        if (!alive) {
+                            this.log('[QUIZ] Đang khởi động lại quiz detector...');
+                            await this.startQuizDetector();
+                        }
+                        if (events) {
+                            for (const ev of events) {
+                                if (this.state.paused || !this.state.autoQuiz) break;
+                                try { await this.handleQuizEvent(ev); } catch (err) { this.log(`[QUIZ] Lỗi: ${err.message}`); }
+                            }
+                        }
+                    } catch { }
                 }
                 if (this.state.autoBoss && !this.state.isRunning) {
                     this.state.isRunning = true;
@@ -411,17 +2184,23 @@ class XolaBotInstance extends DiscordBotBase {
                     await this.safeDelay(this.rand(3000, 5000));
                     continue;
                 }
+                if (this.state.autoTower && !this.state.isRunning) {
+                    this.state.isRunning = true;
+                    this.state.currentAction = 'tower';
+                    try {
+                        await this.execTower();
+                    } finally { this.state.isRunning = false; this.state.currentAction = ''; }
+                    await this.safeDelay(this.rand(3000, 5000));
+                    continue;
+                }
                 if (this.state.autoNpc && !this.state.isRunning && this.npcSequence) {
-                    const npcCooldown = 120000;
+                    const npcCooldown = this.npcDelay * 1000;
                     if (now - this.state.lastNpc >= npcCooldown) {
                         this.state.isRunning = true;
                         this.state.currentAction = 'npc';
                         try {
-                            await this.naturalPause();
                             await this.execNpc();
-                            if (!this.state.paused) this.state.lastNpc = Date.now();
                         } finally { this.state.isRunning = false; this.state.currentAction = ''; }
-                        await this.naturalPause();
                         continue;
                     }
                 }
@@ -429,6 +2208,7 @@ class XolaBotInstance extends DiscordBotBase {
             } catch (err) {
                 if (this.state.browserClosed) break;
                 console.error(`[${this.profile.name}] Lỗi:`, err.message);
+                if (err.stack) console.error(`[${this.profile.name}] STACK:`, err.stack.split('\n').slice(0, 6).join('\n'));
             }
         }
         this.loopRunning = false;
@@ -439,45 +2219,62 @@ class XolaBotInstance extends DiscordBotBase {
         this.state.autoNpc = false;
         this.state.autoBoss = false;
         this.state.autoGift = false;
+        this.state.autoTower = false;
+        this.state.autoQuiz = false;
+        this._towerBossWait = false;
         this.state.paused = false;
         this.savedPauseState = null;
         this.exec(`(() => {
-            if (window._giftInterval) { clearInterval(window._giftInterval); window._giftInterval = null; }
-            if (window._scanRaf) { cancelAnimationFrame(window._scanRaf); window._scanRaf = null; }
-            if (window._giftObserver) { window._giftObserver.disconnect(); window._giftObserver = null; }
+            if (window.__jp && window.__jp.handlers) { delete window.__jp.handlers.gift; delete window.__jp.handlers.quiz; delete window.__jp.handlers.tower; }
+            if (window.__jp && Object.keys(window.__jp.handlers).length === 0 && window.__jp.orig) {
+                JSON.parse = window.__jp.orig;
+                delete window.__jp;
+            }
+            if (window._quizSendTimer) { clearInterval(window._quizSendTimer); window._quizSendTimer = null; }
             window._giftDetector = false;
+            window._quizDetector = false;
+            window._towerDetector = false;
+            window._towerQueue = [];
             return true;
         })()`).catch(() => { });
     }
 
     handlePause() {
         if (!this.savedPauseState) {
-            this.savedPauseState = { autoNpc: this.state.autoNpc, autoBoss: this.state.autoBoss, autoGift: this.state.autoGift, npcSequence: this.npcSequence ? [...this.npcSequence] : null };
+            this.savedPauseState = { autoNpc: this.state.autoNpc, autoBoss: this.state.autoBoss, autoGift: this.state.autoGift, autoTower: this.state.autoTower, autoQuiz: this.state.autoQuiz, npcSequence: this.npcSequence ? [...this.npcSequence] : null };
         }
         if (this.state.currentAction && !this._interruptedAction) {
             this._interruptedAction = this.state.currentAction;
         }
         if (this.state.autoGift) this.stopGiftDetector();
+        if (this.state.autoQuiz) this.stopQuizDetector();
+        if (this.state.autoTower) this.stopTowerDetector();
         this.state.autoNpc = false;
         this.state.autoGift = false;
+        this.state.autoTower = false;
+        this.state.autoQuiz = false;
         this.state.inBreak = false;
         this.state.breakUntil = 0;
         this.state.paused = true;
         this.log(`[PAUSE] ⏸ Paused`);
     }
 
-    handleResume() {
+    async handleResume() {
         if (this.savedPauseState) {
             this.state.autoNpc = this.savedPauseState.autoNpc || false;
             this.state.autoBoss = this.savedPauseState.autoBoss || false;
             this.state.autoGift = this.savedPauseState.autoGift || false;
+            this.state.autoTower = this.savedPauseState.autoTower || false;
+            this.state.autoQuiz = this.savedPauseState.autoQuiz || false;
             this.npcSequence = this.savedPauseState.npcSequence ? [...this.savedPauseState.npcSequence] : null;
             this.state.paused = false;
             const resumeAction = this._interruptedAction || '';
-            this.log(`[PAUSE] ▶ Resumed: NPC ${this.state.autoNpc ? 'ON' : 'OFF'} | Gift ${this.state.autoGift ? 'ON' : 'OFF'}${resumeAction ? ` (tiếp tục ${resumeAction})` : ''}`);
-            const needStart = this.state.autoNpc || this.state.autoBoss || this.state.autoGift;
+            this.log(`[PAUSE] ▶ Resumed: NPC ${this.state.autoNpc ? 'ON' : 'OFF'} | Gift ${this.state.autoGift ? 'ON' : 'OFF'} | Quiz ${this.state.autoQuiz ? 'ON' : 'OFF'}${resumeAction ? ` (tiếp tục ${resumeAction})` : ''}`);
+            const needStart = this.state.autoNpc || this.state.autoBoss || this.state.autoGift || this.state.autoTower || this.state.autoQuiz;
             if (needStart && !this.loopRunning) this.startBot();
             if (this.state.autoGift) this.startGiftDetector();
+            if (this.state.autoQuiz) this.startQuizDetector();
+            if (this.state.autoTower) { await this.startTowerDetector(); this._towerMsgId = null; }
         }
         this.savedPauseState = null;
     }
@@ -488,6 +2285,8 @@ class XolaBotInstance extends DiscordBotBase {
             autoNpc: this.state.autoNpc,
             autoBoss: this.state.autoBoss,
             autoGift: this.state.autoGift,
+            autoTower: this.state.autoTower,
+            autoQuiz: this.state.autoQuiz,
             running: this.loopRunning,
             inBreak: this.state.inBreak || false,
             currentAction: this.state.currentAction,
@@ -499,6 +2298,8 @@ class XolaBotInstance extends DiscordBotBase {
             sidebarReady: this.state.sidebarReady || false,
             sidebarCollapsed: this.state.sidebarCollapsed || false,
             hasView: true,
+            towerBossWait: this._towerBossWait || false,
+            towerMaxStage: this.towerMaxStage || 20,
         };
     }
 

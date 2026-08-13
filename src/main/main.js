@@ -258,15 +258,37 @@ ipcMain.handle('bot-toggle-gift', (e, idx) => {
     return 'ignored';
 });
 
+ipcMain.handle('bot-toggle-quiz', (e, idx) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot && entry.bot.toggleAutoQuiz) return entry.bot.toggleAutoQuiz();
+    return 'ignored';
+});
+
 ipcMain.handle('bot-toggle-boss', (e, idx) => {
     const entry = botMap[idx];
     if (entry && entry.bot && entry.bot.toggleBossMode) return entry.bot.toggleBossMode();
     return 'ignored';
 });
 
-ipcMain.handle('bot-npc-cooldowns', (e, idx, arr) => {
+ipcMain.handle('bot-npc-delay', (e, idx, sec) => {
     const entry = botMap[idx];
-    if (entry && entry.bot && entry.bot.updateNpcCooldowns) entry.bot.updateNpcCooldowns(arr);
+    if (entry && entry.bot && entry.bot.updateNpcDelay) entry.bot.updateNpcDelay(sec);
+});
+
+ipcMain.handle('bot-boss-cooldowns', (e, idx, arr) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot && entry.bot.updateBossCooldowns) entry.bot.updateBossCooldowns(arr);
+});
+
+ipcMain.handle('bot-toggle-tower', (e, idx) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot && entry.bot.toggleTowerMode) return entry.bot.toggleTowerMode();
+    return 'ignored';
+});
+
+ipcMain.handle('bot-tower-max-stage', (e, idx, value) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot && entry.bot.updateTowerMaxStage) entry.bot.updateTowerMaxStage(value);
 });
 
 ipcMain.handle('bot-update-npc-target', (e, idx, name) => {
