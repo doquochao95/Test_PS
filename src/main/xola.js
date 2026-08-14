@@ -900,12 +900,16 @@ class XolaBotInstance extends DiscordBotBase {
         await this.exec(`(() => { window._towerAnchorIndex = -1; return true; })()`);
         for (let ai = 0; ai < 15; ai++) {
             if (!this.state.autoTower || this.state.paused) return;
-            await this.delay(this.rand(150, 300));
+            await this.delay(this.rand(200, 400));
             const anchorIdx = await this.exec(`(() => {
                 const all = document.querySelectorAll('[role="article"]');
+                // Tìm bài lệnh !luanhoi MỚI NHẤT (mình gõ) — dùng messageContent element vì textContent
+                // article bắt đầu bằng tên người gửi + timestamp nên không match đầu chuỗi
                 for (let i = all.length - 1; i >= 0; i--) {
-                    const t = all[i].textContent || '';
-                    if (/^!luanhoi/i.test(t.trim())) { window._towerAnchorIndex = i; return i; }
+                    const mc = all[i].querySelector('[class*="messageContent"]');
+                    if (!mc) continue;
+                    const t = (mc.textContent || '').trim();
+                    if (t === '!luanhoi') { window._towerAnchorIndex = i; return i; }
                 }
                 return -1;
             })()`);

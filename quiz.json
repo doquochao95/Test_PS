@@ -101,5 +101,16 @@
     "'unknown' khác 'any' như thế nào?": "unknown an toàn hơn phải kiểm tra kiểu trước khi dùng",
     "Lệnh để xem thần khí là gì?": "thankhi",
     "Từ khóa 'await' dùng để làm gì?": "chờ coroutine",
-    "Từ khóa nào khai báo generic trong TypeScript?": "<T>"
+    "Từ khóa nào khai báo generic trong TypeScript?": "<T>",
+    "NPC đầu tiên (level 1) tên là gì?": "chuột cống",
+    "Class nào có DEF cao nhất? (tên)": "thiết giáp",
+    "Phím nào dùng để xóa ký tự phía sau con trỏ?": "backspace",
+    "Trang bị 3 sao có tên gọi là gì?": "hiếm",
+    "Băng Phong đóng băng mấy lượt?": "1",
+    "Set bonus Huyền Thoại cần bao nhiêu sao?": "45",
+    "Số nguyên tố nhỏ nhất là số mấy?": "2",
+    "Encapsulation là gì?": "đóng gói dữ liệu và phương thức",
+    "Mỗi ngày mua tối đa mấy vé bí cảnh?": "2",
+    "Số La Mã 'X' là số mấy?": "10",
+    "Con vật nào được gọi là 'vua của muôn loài'?": "sư tử"
 }
