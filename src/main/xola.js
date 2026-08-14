@@ -1500,11 +1500,33 @@ class XolaBotInstance extends DiscordBotBase {
                 return /Luân Hồi Tháp|Hạ Gục Boss|Đánh Cược Độ Khó|Chọn 1 trong 4 hướng|Chọn 1 cổng|Chọn độ khó|Rút Lui/i.test(text);
             }
 
+            // Bind channel/server theo URL Discord HIỆN TẠI đang xem — nguồn chân lý, không phụ thuộc
+            // việc bắt được lệnh !luanhoi hay _towerSelfId (những cái này có thể miss → bắt nhầm server khác)
+            function readCurrentChannel() {
+                try {
+                    var m = (window.location.pathname || '').match(/^\/channels\/([^/]+)\/([^/]+)/);
+                    if (m) {
+                        var newCh = m[2];
+                        var newG = m[1] !== '@me' ? m[1] : null;
+                        // URL đổi kênh/server → bỏ hết queue cũ (tin kênh trước) để tránh bắt nhầm
+                        if ((newCh && newCh !== window._towerChannelId) || (newG && newG !== window._towerGuildId)) {
+                            window._towerQueue = [];
+                            window._towerCmdId = null;
+                        }
+                        window._towerChannelId = newCh;
+                        window._towerGuildId = newG;
+                    }
+                } catch (e) {}
+            }
+
             function handleTowerMsg(msg) {
                 if (!msg || !msg.id) return;
-                // Đã bind kênh chạy tháp → bỏ qua mọi message từ kênh/server khác (đặc biệt sau khi đổi kênh)
-                if (window._towerChannelId && msg.channel_id && String(msg.channel_id) !== window._towerChannelId) return;
-                if (window._towerChannelId && !msg.channel_id && window._towerGuildId && msg.guild_id && String(msg.guild_id) !== window._towerGuildId) return;
+                readCurrentChannel();
+                // CHỈ chấp nhận message đúng channel VÀ server hiện tại đang truy cập (từ URL).
+                // WS gửi message từ mọi server → phải lọc cả 2, nếu không bắt nhầm tin người khác.
+                if (!window._towerChannelId) return;
+                if (String(msg.channel_id || '') !== window._towerChannelId) return;
+                if (window._towerGuildId && String(msg.guild_id || '') !== window._towerGuildId) return;
                 if (!towerMatch(msg)) return;
                 var embedsText = '';
                 if (msg.embeds && msg.embeds.length) {

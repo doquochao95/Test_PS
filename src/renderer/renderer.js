@@ -1064,6 +1064,8 @@ function hideWin() { window.api.hide(); }
 let controllerOpen = localStorage.getItem('controllerOpen') !== '0';
 let logOverlayWidth = 0;
 let logOverlayHeight = 0;
+let logOverlayLeft = null;
+let logOverlayTop = null;
 function captureLogOverlaySize() {
   const area = document.getElementById('log-area');
   if (!area) return;
@@ -1077,6 +1079,44 @@ function applyLogOverlaySize() {
   if (!area) return;
   if (logOverlayWidth > 0) area.style.width = logOverlayWidth + 'px';
   if (logOverlayHeight > 0) area.style.height = logOverlayHeight + 'px';
+  if (logOverlayLeft !== null && logOverlayTop !== null) {
+    area.style.left = logOverlayLeft + 'px';
+    area.style.top = logOverlayTop + 'px';
+    area.style.right = 'auto';
+    area.style.bottom = 'auto';
+  }
+}
+// Kéo di chuyển #log-area khi controller ở trạng thái thu gọn (overlay fixed)
+function initLogOverlayDrag() {
+  const area = document.getElementById('log-area');
+  if (!area || area._xolaDragInit) return;
+  area._xolaDragInit = true;
+  let drag = null;
+  area.style.cursor = 'grab';
+  area.addEventListener('mousedown', (e) => {
+    if (!document.getElementById('bottom-bar').classList.contains('controller-collapsed')) return;
+    if (e.target.closest('a')) return;
+    drag = { x: e.clientX, y: e.clientY, left: area.offsetLeft, top: area.offsetTop };
+    area.style.cursor = 'grabbing';
+    area.style.userSelect = 'none';
+    e.preventDefault();
+  });
+  document.addEventListener('mousemove', (e) => {
+    if (!drag) return;
+    logOverlayLeft = Math.max(0, drag.left + (e.clientX - drag.x));
+    logOverlayTop = Math.max(0, drag.top + (e.clientY - drag.y));
+    area.style.left = logOverlayLeft + 'px';
+    area.style.top = logOverlayTop + 'px';
+    area.style.right = 'auto';
+    area.style.bottom = 'auto';
+    localStorage.setItem('logOverlayPos', JSON.stringify([logOverlayLeft, logOverlayTop]));
+  });
+  document.addEventListener('mouseup', () => {
+    if (!drag) return;
+    drag = null;
+    area.style.cursor = 'grab';
+    area.style.userSelect = '';
+  });
 }
 function toggleController() {
   controllerOpen = !controllerOpen;
@@ -1086,6 +1126,7 @@ function toggleController() {
   if (!controllerOpen) {
     captureLogOverlaySize();
     applyLogOverlaySize();
+    initLogOverlayDrag();
   }
   bb.classList.toggle('controller-collapsed', !controllerOpen);
   btn.textContent = controllerOpen ? '▼' : '▲';
@@ -1095,9 +1136,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const bb = document.getElementById('bottom-bar');
   const btn = document.getElementById('btn-controller');
   if (bb && btn) {
+    const savedPos = (() => { try { const v = JSON.parse(localStorage.getItem('logOverlayPos') || 'null'); return Array.isArray(v) && v.length === 2 ? v : null; } catch { return null; } })();
+    if (savedPos) {
+      logOverlayLeft = savedPos[0];
+      logOverlayTop = savedPos[1];
+    }
     if (!controllerOpen) {
       captureLogOverlaySize();
       applyLogOverlaySize();
+      initLogOverlayDrag();
     }
     bb.classList.toggle('controller-collapsed', !controllerOpen);
     btn.textContent = controllerOpen ? '▼' : '▲';

@@ -96,5 +96,8 @@
     "Class nào có nhiều máu nhất?": "trùm cuối",
     "Giày Hư Không Chi Nộ là sao mấy?": "6",
     "Lệnh Linux nào xem dung lượng ổ đĩa?": "df",
-    "AVG() là hàm gì?": "tính trung bình"
+    "AVG() là hàm gì?": "tính trung bình",
+    "Abstract class trong TypeScript có thể khởi tạo trực tiếp không?": "không",
+    "'unknown' khác 'any' như thế nào?": "unknown an toàn hơn phải kiểm tra kiểu trước khi dùng",
+    "Lệnh để xem thần khí là gì?": "thankhi"
 }
