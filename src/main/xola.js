@@ -895,6 +895,23 @@ class XolaBotInstance extends DiscordBotBase {
         await this.clearAndType('!luanhoi');
         if (!this.state.autoTower || this.state.paused) return;
 
+        // ANCHOR: tìm article của lệnh !luanhoi VỪA GÕ (mới nhất) → mọi embed phản hồi phải nằm SAU nó.
+        // Chặn bắt nhầm embed KẾT QUẢ của lần chạy trước còn sót trong DOM.
+        await this.exec(`(() => { window._towerAnchorIndex = -1; return true; })()`);
+        for (let ai = 0; ai < 15; ai++) {
+            if (!this.state.autoTower || this.state.paused) return;
+            await this.delay(this.rand(150, 300));
+            const anchorIdx = await this.exec(`(() => {
+                const all = document.querySelectorAll('[role="article"]');
+                for (let i = all.length - 1; i >= 0; i--) {
+                    const t = all[i].textContent || '';
+                    if (/^!luanhoi/i.test(t.trim())) { window._towerAnchorIndex = i; return i; }
+                }
+                return -1;
+            })()`);
+            if (anchorIdx >= 0) break;
+        }
+
         // Đợi embed phản hồi
         let embed = null;
         let embedText = '';
@@ -908,10 +925,17 @@ class XolaBotInstance extends DiscordBotBase {
                 embedText = latest.full || '';
                 msgText = latest.content || '';
             } else {
-                const be = await this.getLastEmbed();
-                embed = be;
-                embedText = be?.full || '';
-                msgText = await this.getLastMessageText() || '';
+                const dl = await this._towerDomLatest();
+                if (dl) {
+                    embed = { full: dl.full };
+                    embedText = dl.full;
+                    msgText = '';
+                } else {
+                    const be = await this.getLastEmbed();
+                    embed = be;
+                    embedText = be?.full || '';
+                    msgText = await this.getLastMessageText() || '';
+                }
             }
             if (/hết stamina|!luanhoi_stamina/i.test(embedText + ' ' + msgText)) {
                 this.log(`[TOWER] ⚡ Hết stamina! Dừng Luân Hồi Tháp.`);
@@ -945,9 +969,18 @@ class XolaBotInstance extends DiscordBotBase {
 
             await this.delay(this.rand(500, 1000));
 
+            // Nếu game reply "Hết stamina" (text riêng) → dừng ngay, không đọc nhầm embed lần chạy trước
+            const domLastCheck = await this.getLastMessageText() || '';
+            if (/hết stamina|!luanhoi_stamina/i.test(domLastCheck)) {
+                this.log(`[TOWER] ⚡ Hết stamina! Dừng Luân Hồi Tháp.`);
+                this.state.autoTower = false;
+                return;
+            }
+
             // Đọc tin tháp mới nhất từ WS queue — tránh bắt nhầm khi có tin nhắn khác xen vào
             const latest = await this._towerLatestState();
-            const embedText = latest ? (latest.full || '') : ((await this.getLastEmbed())?.full || '');
+            const domLatest = latest ? null : (await this._towerDomLatest());
+            const embedText = latest ? (latest.full || '') : (domLatest ? (domLatest.full || '') : ((await this.getLastEmbed())?.full || ''));
             let msgText = latest ? (latest.content || '') : (await this.getLastMessageText() || '');
             // Bổ sung từ DOM: nếu tin Kết thúc/Ngã xuống chưa lọt qua WS filter (wording khác) thì lấy luôn
             const domMsgText = await this.getLastMessageText() || '';
@@ -1018,6 +1051,10 @@ class XolaBotInstance extends DiscordBotBase {
                 const tag = isBoss ? '💀 BOSS' : '⚔️';
                 this.log(`[TOWER] ${tag} Bắt đầu battle...`);
 
+                // Bind message đang chiến từ DOM ngay đầu trận — không lệ thuộc queue WS (có thể rỗng)
+                const battleMid = await this._towerBindFromDom();
+                if (battleMid) this.log(`[TOWER] Bind battle msg: ${battleMid}`);
+
                 // Không reset cooldown giữa các tầng — chỉ khởi tạo CD ở start !luanhoi, CD giữ nguyên qua mọi battle
 
                 const battleTimeout = 180000; // 3 min per battle
@@ -1030,11 +1067,20 @@ class XolaBotInstance extends DiscordBotBase {
                     if (!this.state.autoTower || this.state.paused) return;
 
                     const bLatest = await this._towerBattleState();
-                    const bText = bLatest ? (bLatest.full || '') : ((await this.getLastEmbed())?.full || '');
+                    const bText = bLatest ? (bLatest.full || '') : ((await this.getLastEmbed(this._towerMsgId))?.full || '');
                     let bMsgText = bLatest ? (bLatest.content || '') : (await this.getLastMessageText() || '');
                     const bDomMsgText = await this.getLastMessageText() || '';
                     if (/Kết Thúc Luân Hồi|Ngã Xuống Luân Hồi/i.test(bDomMsgText)) bMsgText = bDomMsgText;
                     const bEmbed = bText ? { full: bText } : null;
+
+                    // DBG: mid đang đọc, số article DOM, queue size — xem có nhảy sang tin mới không
+                    const dbg = await this.exec(`(() => {
+                        const all = document.querySelectorAll('[role="article"]');
+                        const lastMid = all.length ? (all[all.length - 1].getAttribute('data-list-item-id') || '') : '';
+                        const q = window._towerQueue || [];
+                        return JSON.stringify({ bound: window._towerBoundMid || '', msgId: ${JSON.stringify(this._towerMsgId || '')}, articles: all.length, lastMid, queue: q.length, lastReply: q.length ? (q[q.length - 1].reply_to || '') : '' });
+                    })()`);
+                    this.log(`[TOWER] DBG ${dbg}`);
 
                     // Check if battle ended — dùng entry MỚI NHẤT trong queue (có thể là embed kết quả/boss riêng),
                     // còn bText/bLatest ở trên luôn là embed player đang chiến đấu
@@ -1153,7 +1199,8 @@ class XolaBotInstance extends DiscordBotBase {
                     if (!this.state.autoTower || this.state.paused) return;
                     await this.delay(this.rand(1000, 2000));
                     const newLatest = await this._towerLatestState();
-                    const newText = newLatest ? (newLatest.full || '') : ((await this.getLastEmbed())?.full || '');
+                    const newDom = newLatest ? null : (await this._towerDomLatest());
+                    const newText = newLatest ? (newLatest.full || '') : (newDom ? (newDom.full || '') : ((await this.getLastEmbed())?.full || ''));
                     let newMsgText = newLatest ? (newLatest.content || '') : (await this.getLastMessageText() || '');
                     const newDomMsgText = await this.getLastMessageText() || '';
                     if (/Kết Thúc Luân Hồi|Ngã Xuống Luân Hồi/i.test(newDomMsgText)) newMsgText = newDomMsgText;
@@ -1497,7 +1544,7 @@ class XolaBotInstance extends DiscordBotBase {
                         }
                     }
                 }
-                return /Luân Hồi Tháp|Hạ Gục Boss|Đánh Cược Độ Khó|Chọn 1 trong 4 hướng|Chọn 1 cổng|Chọn độ khó|Rút Lui/i.test(text);
+                return /Luân Hồi Tháp|Hạ Gục Boss|Đánh Cược Độ Khó|Chọn 1 trong 4 hướng|Chọn 1 cổng|Chọn độ khó|Rút Lui|Trạng Thái/i.test(text);
             }
 
             // Bind channel/server theo URL Discord HIỆN TẠI đang xem — nguồn chân lý, không phụ thuộc
@@ -1704,6 +1751,68 @@ class XolaBotInstance extends DiscordBotBase {
         })()`);
         if (res && res.message_id) this._towerMsgId = res.message_id;
         return res || null;
+    }
+
+    // BIND message đang chiến từ DOM — queue WS có thể rỗng (battle embed không vào _towerQueue do filter),
+    // nên quét article từ cuối tìm embed có "Trạng Thái" rồi khóa vào data-list-item-id của nó.
+    // Từ đó mọi đọc (getLastEmbed(mid)) và click (__xolaFindMsg(mid)) nhắm ĐÚNG message đang chiến,
+    // không lệ thuộc "article cuối DOM" → tin nhắn khác xen vào không lạc mục tiêu.
+    async _towerBindFromDom() {
+        const mid = await this.exec(`(() => {
+            const msgs = document.querySelectorAll('[role="article"]');
+            const anchor = window._towerAnchorIndex || -1;
+            for (let i = msgs.length - 1; i >= 0; i--) {
+                // Chỉ bind article xuất hiện SAU lệnh !luanhoi vừa gõ — bỏ battle embed lần chạy trước còn sót
+                if (anchor >= 0 && i <= anchor) continue;
+                const did = msgs[i].getAttribute('data-list-item-id') || '';
+                if (!did) continue;
+                const embed = msgs[i].querySelector('article[class*="embedFull"]');
+                if (!embed) continue;
+                if (/Trạng Thái/.test(embed.textContent || '')) {
+                    window._towerBoundMid = did;
+                    return did;
+                }
+            }
+            return '';
+        })()`);
+        if (!mid) { this._towerMsgId = ''; return null; }
+        this._towerMsgId = mid;
+        return mid;
+    }
+
+    // Đọc embed tower MỚI NHẤT từ DOM (quét article từ cuối, bỏ qua tin không phải tower).
+    // Dùng làm fallback khi WS queue rỗng — thay vì lấy article cuối DOM (dễ đọc nhầm tin mới xen vào).
+    async _towerDomLatest() {
+        return this.exec(`(() => {
+            function textWithAlt(root) {
+                var out = '';
+                (function walk(n) {
+                    if (!n) return;
+                    if (n.nodeType === 3) { out += n.nodeValue; return; }
+                    if (n.nodeType !== 1) return;
+                    var tag = n.tagName;
+                    if (tag === 'IMG') { out += n.getAttribute('alt') || ''; return; }
+                    if (tag === 'BR') { out += '\\n'; return; }
+                    var cc = n.childNodes;
+                    for (var c = 0; c < cc.length; c++) walk(cc[c]);
+                })(root);
+                return out;
+            }
+            var msgs = document.querySelectorAll('[role="article"]');
+            var towerRe = /Luân Hồi Tháp|Hạ Gục Boss|Đánh Cược Độ Khó|Chọn 1 trong 4 hướng|Chọn 1 cổng|Chọn độ khó|Rút Lui|Trạng Thái/i;
+            var anchor = window._towerAnchorIndex || -1;
+            for (var i = msgs.length - 1; i >= 0; i--) {
+                // Chỉ chấp nhận article xuất hiện SAU lệnh !luanhoi vừa gõ — bỏ embed lần chạy trước còn sót
+                if (anchor >= 0 && i <= anchor) continue;
+                var el = msgs[i];
+                var embed = el.querySelector('article[class*="embedFull"]');
+                if (!embed) continue;
+                var full = textWithAlt(embed);
+                if (!towerRe.test(full)) continue;
+                return { mid: el.getAttribute('data-list-item-id') || '', full: full };
+            }
+            return null;
+        })()`);
     }
 
     async startEmbedWatcher() {
