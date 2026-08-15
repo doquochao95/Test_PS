@@ -132,5 +132,22 @@
     "Có bao nhiêu waifu UR?": "8",
     "Cảnh giới thứ 6 trong tu luyện là gì?": "đại thừa",
     "Số tiếp theo dãy: 3, 6, 9, 12, ?": "15",
-    "Ai sáng lập ra Amazon?": "jeff bezos"
+    "Ai sáng lập ra Amazon?": "jeff bezos",
+    "Port mặc định của ứng dụng Node là bao nhiêu?": "3000",
+    "Tham số 'self' trong method class chỉ gì?": "instance hiện tại",
+    "Ký tự gì đánh dấu optional property trong TS?": "?",
+    "Waifu Thiên Kiếm thuộc rarity gì?": "ur",
+    "Nước nào có diện tích lớn nhất thế giới?": "nga",
+    "Trang bị 6 sao có tên gọi là gì?": "thần thoại",
+    "Lazy loading trong Angular dùng thuộc tính gì?": "loadChildren",
+    "Design pattern Observer dùng để làm gì?": "một đối tượng thay đổi thông báo cho các đối tượng khác",
+    "Waifu Nguyệt Ánh thuộc rarity gì?": "svip",
+    "SQL là viết tắt của gì?": "structured query language",
+    "DISTINCT dùng để làm gì?": "loại bỏ giá trị trùng lặp",
+    "Junior dev khác Senior dev thế nào?": "junior sợ bug senior sợ junior",
+    "Class nào có HP cao nhất? (tên)": "hộ pháp",
+    "Ký hiệu hóa học của sắt là gì?": "fe",
+    "CORS trong web dùng để làm gì?": "cho phép gọi API khác domain",
+    "View trong SQL là gì?": "bảng ảo từ câu truy vấn",
+    "Có tổng bao nhiêu waifu trong game?": "88"
 }
