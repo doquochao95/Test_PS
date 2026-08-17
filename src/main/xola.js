@@ -182,7 +182,7 @@ class XolaBotInstance extends DiscordBotBase {
         return null;
     }
 
-    async clickNpcButton(needHeal) {
+    async clickNpcButton(needHeal, cdsArray) {
         if (this.state.autoBoss) {
             const bossCds = JSON.stringify(this.bossCooldowns);
             return this.exec(`(() => {
@@ -231,49 +231,15 @@ class XolaBotInstance extends DiscordBotBase {
                 return window.__xolaBossSkill.bySeconds(allBtns, order, msg._bossCds, cdSecs);
             })()`);
         }
+        
         const needHealFlag = !!needHeal;
-        // CD đọc từ chính embed đã chờ game xử lý (sau delay 2.5-4s ở loop) — giống cách lấy status
-        const text = String(this._npcLastText || '');
-        const realCds = this._towerRealCdsFromText(text);
-        // Embed đầu tiên khi mới vào trận chưa có dòng status CD nhưng vẫn có button skill
-        // → mặc định coi tất cả skill sẵn sàng (battle vừa bắt đầu), auto click skill mạnh nhất (idx 2)
-        const cds = (Array.isArray(realCds) && realCds.length >= 2) ? realCds : [0, 0, 0, 0];
-        const cdsArgs = JSON.stringify(cds);
+        const cdsState = JSON.stringify(cdsArray || new Array(4).fill(0));
         const targetMid = JSON.stringify(this._npcMsgId || '');
+        
         return this.exec(`(async () => {
             if (!window.__xolaNpcSkill) {
                 window.__xolaNpcSkill = {
-                    bySeconds: function(allBtns, order, state, cdSecs) {
-                        var now = Date.now();
-                        for (var i = 0; i < order.length; i++) {
-                            var idx = order[i];
-                            if (cdSecs[idx] == null) continue;
-                            if (!allBtns[idx]) continue;
-                            if (allBtns[idx].disabled) return -1;
-                            if (now - state[idx] < cdSecs[idx] * 1000) continue;
-                            allBtns[idx].click();
-                            state[idx] = now;
-                            return idx;
-                        }
-                        return -1;
-                    },
-                    byCooldownStatic: async function(allBtns, order, cds, cdValues, healIdx, rejected) {
-                        var hi = healIdx == null ? -1 : healIdx;
-                        for (var i = 0; i < order.length; i++) {
-                            var idx = order[i];
-                            if (rejected && rejected.indexOf(idx) >= 0) continue;
-                            if (cdValues[idx] == null) continue;
-                            if (!allBtns[idx]) continue;
-                            if (idx !== hi && allBtns[idx].disabled) return -1;
-                            if (allBtns[idx].disabled) continue;
-                            if (cds[idx] > 0) continue;
-                            await new Promise(r => setTimeout(r, ${this.rand(800, 1500)}));
-                            allBtns[idx].click();
-                            return idx;
-                        }
-                        return -1;
-                    },
-                    byCooldown: function(allBtns, order, cds, cdValues, healIdx) {
+                    byCooldownStatic: async function(allBtns, order, cds, cdValues, healIdx) {
                         var hi = healIdx == null ? -1 : healIdx;
                         for (var i = 0; i < order.length; i++) {
                             var idx = order[i];
@@ -283,35 +249,31 @@ class XolaBotInstance extends DiscordBotBase {
                             if (allBtns[idx].disabled) continue;
                             if (cds[idx] > 0) continue;
                             allBtns[idx].click();
-                            cdValues[idx] = 0;
-                            for (var j = 0; j < cdValues.length; j++) if (cdValues[j] > 0) cdValues[j] = Math.max(0, cdValues[j] - 1);
+                            cds[idx] = cdValues[idx];
                             return idx;
                         }
                         return -1;
                     }
                 };
             }
-            const msgs = document.querySelectorAll('[role="article"]');
-            let msg = null;
-            if (${targetMid}) {
-                for (let i = msgs.length - 1; i >= 0; i--) {
-                    const did = msgs[i].getAttribute('data-list-item-id') || '';
-                    if (did.indexOf(${targetMid}) >= 0) { msg = msgs[i]; break; }
-                }
-            }
-            if (!msg) msg = msgs[msgs.length - 1];
+            
+            const msg = window.__xolaFindMsg ? window.__xolaFindMsg(${targetMid}) : (() => { const m = document.querySelectorAll('[role="article"]'); return m[m.length - 1] || null; })();
             if (!msg) return null;
             const allBtns = msg.querySelectorAll('button');
             const needHeal = ${needHealFlag};
-            const cds = ${cdsArgs};
-            const cdValues = ${cdsArgs};
-            const rejected = ${JSON.stringify(this._npcRejected || [])};
-            // Hộ Thuẫn (index 3) chỉ dùng khi HP thấp — loại khỏi vòng xoay khi HP đầy (giống tower)
+            const cds = ${cdsState};
+            const cdValues = [0, 0, 0, 0]; 
+            // We pass real cds state into cds array. 
+            // In __xolaNpcSkill we use cdValues just for checking if it's not null, 
+            // because real CD management is done externally via WS parser.
+            
             const healIdx = allBtns.length >= 4 ? 3 : -1;
             const order = [];
             if (needHeal && healIdx >= 0) order.push(healIdx);
-            for (let oi = cdValues.length - 1; oi >= 0; oi--) if (oi !== healIdx) order.push(oi);
-            return window.__xolaNpcSkill.byCooldownStatic(allBtns, order, cds, cdValues, healIdx, rejected);
+            for (let oi = 3; oi >= 0; oi--) if (oi !== healIdx) order.push(oi);
+            
+            const idx = await window.__xolaNpcSkill.byCooldownStatic(allBtns, order, cds, cdValues, healIdx);
+            return { idx: idx, cds: cds };
         })()`);
     }
 
@@ -319,181 +281,166 @@ class XolaBotInstance extends DiscordBotBase {
         this.log(`[NPC] 🤺 !npc ${npcId}`);
         const cmd = `!npc ${npcId}`;
         if (!this.state.autoNpc) return 'paused';
+        
+        this._npcMsgId = null;
+        await this.exec(`(() => { window._npcCmdId = null; window._npcChannelId = null; window._npcGuildId = null; window._npcBoundMid = null; return true; })()`);
+        
         await this.clearAndType(cmd);
         if (!this.state.autoNpc || this.state.paused) return 'paused';
-        await this.startEmbedWatcher();
-        const maxCycles = this.rand(40, 80);
+        
+        await this.exec(`(() => { window._npcAnchorIndex = -1; return true; })()`);
+        for (let ai = 0; ai < 15; ai++) {
+            if (!this.state.autoNpc || this.state.paused) return 'paused';
+            await this.delay(this.rand(200, 400));
+            const anchorIdx = await this.exec(`(() => {
+                const all = document.querySelectorAll('[role="article"]');
+                for (let i = all.length - 1; i >= 0; i--) {
+                    const mc = all[i].querySelector('[class*="messageContent"]');
+                    if (!mc) continue;
+                    const t = (mc.textContent || '').trim();
+                    if (t === '${cmd}') { window._npcAnchorIndex = i; return i; }
+                }
+                return -1;
+            })()`);
+            if (anchorIdx >= 0) break;
+        }
+
         let embed = null;
-        for (let i = 0; i < maxCycles; i++) {
-            if (!this.state.autoNpc) { this._battleHpInit = false; return 'paused'; }
-            if (this.state.paused) { this._battleHpInit = false; return 'paused'; }
+        let embedText = '';
+        let msgText = '';
+        
+        for (let i = 0; i < 60; i++) {
+            if (!this.state.autoNpc || this.state.paused) { this._battleHpInit = false; return 'paused'; }
             if (i > 0 && i % 15 === 0) await this.delay(this.rand(1500, 4000));
             await this.delay(this.rand(400, 700));
-            embed = await this.getLastEmbed();
+            
+            const latest = await this._npcLatestState();
+            if (latest) {
+                embed = latest.full ? { full: latest.full } : null;
+                embedText = latest.full || '';
+                msgText = latest.content || '';
+            } else {
+                const dl = await this._npcDomLatest();
+                if (dl) {
+                    embed = { full: dl.full };
+                    embedText = dl.full;
+                    msgText = '';
+                } else {
+                    const be = await this.getLastEmbed();
+                    embed = be;
+                    embedText = be?.full || '';
+                    msgText = await this.getLastMessageText() || '';
+                }
+            }
+            
             if (embed) break;
             if (await this.handleRateLimit('[NPC]', cmd)) continue;
         }
+        
         if (!embed) {
             this.log(`[NPC] ⚠️ Bot không phản hồi kịp thời.`);
             this._battleHpInit = false;
             return 'timeout';
         }
-        this._npcMsgId = embed.mid || '';
+        
         this._lastStatusText = '';
-        this._npcRejected = [];
         this.state.lastNpc = Date.now();
         this.log(`[NPC] ✅ Đã tìm thấy embed, bắt đầu click...`);
+        
+        this._npcCds = new Array(4).fill(0);
+        
         const battleTimeout = 120000;
         const startTime = Date.now();
         const btnNames = ['1', '2', '3', '4'];
         let lastInfo = null;
         let result = null;
-        let pendingText = '';
-        let waitVersion = null;
-        let waitText = '';
-        let waitSkill = -1;
-        let stallCount = 0;
+        let lastIterClicked = false;
+        
+        const battleMid = await this._npcBindFromDom();
+        if (battleMid) this.log(`[NPC] Bind battle msg: ${battleMid}`);
+
         while (Date.now() - startTime < battleTimeout) {
             if (this.state.paused) { this._battleHpInit = false; return 'paused'; }
             if (!this.state.autoNpc) { this._battleHpInit = false; return 'paused'; }
-            // GATE: sau khi click, BẮT BUỘC embed được cập nhật (version tăng + content đổi + skill đã click vào CD) mới click tiếp
-            if (waitVersion !== null) {
-                // Interaction failed / skill đang CD bị reject: game KHÔNG update embed (lượt không tiêu) → đừng chờ,
-                // reset gate để vòng lặp chạy lại (check status CD → click skill khác)
-                const echoFail = await this._checkNpcEcho();
-                const domFail = await this.exec(`(() => {
-                    const msgs = document.querySelectorAll('[role="article"]');
-                    for (var i = msgs.length - 1; i >= 0; i--) {
-                        const s = (msgs[i].textContent || '').toLowerCase();
-                        if (/this interaction failed|không thể thực hiện|thao tác thất bại/i.test(s)) return true;
-                    }
-                    return false;
-                })()`);
-                const rejectedEcho = echoFail && echoFail.some(c => /đang hồi|Còn\s*\d+\s*turn|chưa sẵn sàng|chưa hết/i.test(c));
-                if (rejectedEcho || domFail) {
-                    if (waitSkill >= 0 && !this._npcRejected.includes(waitSkill)) this._npcRejected.push(waitSkill);
-                    this.log(`[NPC] ⚠️ Skill ${waitSkill >= 0 ? btnNames[waitSkill] : '?'} bị reject (${rejectedEcho ? 'đang CD' : 'interaction failed'}) — chạy lại vòng check CD → click skill khác`);
-                    waitVersion = null;
-                    waitText = '';
-                    waitSkill = -1;
-                    pendingText = '';
-                    continue;
-                }
-                // Kết quả trận = EDIT chính embed battle (cùng message_id) thành "KẾT QUẢ TRẬN ĐẤU"
-                // → không còn "Trạng Thái"/CD nữa, cdOk luôn false. Nếu text mới là kết quả thì nhả gate NGAY.
-                const isResultText = s => /thắng\s*NPC|thua\s*NPC|KẾT QUẢ TRẬN ĐẤU/i.test(s || '');
-                const upd = await this._waitEmbedUpdate(this._npcMsgId, waitVersion, 10000);
-                if (!upd) {
-                    // Timeout — đọc DOM bản mới nhất; nếu thật sự đổi và skill vào CD thì dùng, không thì chờ tiếp
-                    const be = await this.getLastEmbed(this._npcMsgId);
-                    const t = be?.full || '';
-                    const freshCds = this._towerRealCdsFromText(t);
-                    const cdOk = waitSkill < 1 || (freshCds[waitSkill] || 0) > 0;
-                    if (t && t !== waitText && (cdOk || isResultText(t))) {
-                        pendingText = t;
-                        waitVersion = null;
-                        waitText = '';
-                        waitSkill = -1;
-                        stallCount = 0;
-                    } else {
-                        // Text không đổi / skill chưa vào CD sau nhiều update liên tiếp → click KHÔNG có phản hồi
-                        // (skill bị reject im lặng hoặc game không nhận). Đừng chờ vô hạn — đẩy skill vào reject,
-                        // reset gate để vòng lặp chạy lại, click skill khác.
-                        if (t === waitText) {
-                            stallCount++;
-                            if (stallCount >= 3 && waitSkill >= 0 && !this._npcRejected.includes(waitSkill)) {
-                                this._npcRejected.push(waitSkill);
-                                this.log(`[NPC] ⚠️ Skill ${btnNames[waitSkill]} không được game phản hồi sau khi click (${stallCount} lần) — đưa vào reject, click skill khác`);
-                                waitVersion = null;
-                                waitText = '';
-                                waitSkill = -1;
-                                stallCount = 0;
-                                continue;
-                            }
-                        }
-                        waitVersion = await this._embedVersion(this._npcMsgId);
-                    }
-                    continue;
-                }
-                const freshCds = this._towerRealCdsFromText(upd.full || '');
-                const cdOk = waitSkill < 1 || (freshCds[waitSkill] || 0) > 0;
-                if (upd.full && upd.full !== waitText && (cdOk || isResultText(upd.full))) {
-                    pendingText = upd.full;
-                    waitVersion = null;
-                    waitText = '';
-                    waitSkill = -1;
-                    stallCount = 0;
-                } else {
-                    // Update chưa phản ánh việc click (content giống / skill chưa vào CD) — tiến version, chờ update kế tiếp.
-                    // Nếu text vẫn y hệt sau nhiều update liên tiếp → click không được game phản hồi → reject skill, thử skill khác.
-                    const sameText = upd.full === waitText;
-                    if (sameText) {
-                        stallCount++;
-                        if (stallCount >= 3 && waitSkill >= 0 && !this._npcRejected.includes(waitSkill)) {
-                            this._npcRejected.push(waitSkill);
-                            this.log(`[NPC] ⚠️ Skill ${btnNames[waitSkill]} không được game phản hồi sau khi click (${stallCount} update giống) — đưa vào reject, click skill khác`);
-                            waitVersion = null;
-                            waitText = '';
-                            waitSkill = -1;
-                            stallCount = 0;
-                            continue;
-                        }
-                    }
-                    waitVersion = upd.n;
-                    continue;
-                }
-            }
-            // Dùng embed bản WS mới nhất nếu có (sau khi game xử lý lượt), không re-read DOM
-            const embed = pendingText
-                ? { full: pendingText }
-                : await this.getLastEmbed(this._npcMsgId);
-            const text = embed?.full || '';
-            pendingText = '';
-            // Kết quả thắng/thua là MESSAGE TEXT mới (không phải embed battle reply) → đọc DOM tin cuối để phát hiện ngay
-            const domText = await this.getLastMessageText() || '';
-            if (/thắng\s*NPC/i.test(text) || /thắng\s*NPC/i.test(domText)) {
+            
+            await this.delay(this.rand(500, 1000));
+            
+            const bLatest = await this._npcBattleState();
+            const bText = bLatest ? (bLatest.full || '') : ((await this.getLastEmbed(this._npcMsgId))?.full || '');
+            let bMsgText = bLatest ? (bLatest.content || '') : (await this.getLastMessageText() || '');
+            const bDomMsgText = await this.getLastMessageText() || '';
+            if (/thắng\s*NPC|thua\s*NPC/i.test(bDomMsgText)) bMsgText = bDomMsgText;
+            const bEmbed = bText ? { full: bText } : null;
+            
+            const endLatest = await this._npcReadLatest();
+            const endContent = bMsgText || (endLatest ? (endLatest.content || '') : '');
+            const endText = endLatest ? (endLatest.full || '') : bText;
+            
+            const isWin = /thắng\s*NPC/i.test(endContent) || /thắng\s*NPC/i.test(endText);
+            const isLose = /thua\s*NPC/i.test(endContent) || /thua\s*NPC/i.test(endText);
+            
+            if (isWin) {
                 this.log(`[NPC] 🏆 Chiến thắng!`);
                 result = 'win';
                 break;
             }
-            if (/thua\s*NPC/i.test(text) || /thua\s*NPC/i.test(domText)) {
+            if (isLose) {
                 this.log(`[NPC] ❌ Thất bại!`);
                 result = 'lose';
                 break;
             }
-            const info = this.parsePlayerHealth(text);
-            if (info && info.maxHp > 0) lastInfo = info;
-            // Log status trước mỗi lần click — dedupe tự động nếu text không đổi
-            this.logStatus(embed);
-            const needHeal = lastInfo && (lastInfo.hp / lastInfo.maxHp) < 0.8;
-            this._npcLastText = text;
-            const prevVersion = await this._embedVersion(this._npcMsgId);
-            const clicked = await this.clickNpcButton(needHeal);
-            if (clicked === null || clicked === -1) {
-                // Không click được (đang CD / không có button) — chờ game cập nhật embed qua WS, không delay cố định
-                await this._checkNpcEcho();
-                const cdRes = await this._waitEmbedUpdate(this._npcMsgId, prevVersion, 15000);
-                if (cdRes && cdRes.full && cdRes.full !== text) {
-                    pendingText = cdRes.full;
-                    waitVersion = null;
-                    waitText = '';
-                    waitSkill = -1;
-                } else {
-                    // Vẫn chưa có update — gate sẽ chờ tiếp, không click lại
-                    waitVersion = prevVersion;
-                    waitText = text;
-                    waitSkill = -1;
-                }
-                continue;
+            
+            if (lastIterClicked) {
+                for (let j = 0; j < this._npcCds.length; j++) if (this._npcCds[j] > 0) this._npcCds[j] = Math.max(0, this._npcCds[j] - 1);
             }
-            this.log(`[NPC] ✅ Click button ${btnNames[clicked]}`);
-            await this._checkNpcEcho();
-            // Lấy version SAU khi click (trước click có thể đã có update do game tick) —
-            // gate đầu vòng chờ version tăng + content đổi + skill vừa click vào CD mới cho click tiếp
-            waitVersion = await this._embedVersion(this._npcMsgId);
-            waitText = text;
-            waitSkill = clicked;
+            
+            const realCds = this._towerRealCdsFromText(bText);
+            if (Array.isArray(realCds)) {
+                for (let ci = 0; ci < this._npcCds.length; ci++) {
+                    if (realCds[ci] !== undefined && realCds[ci] >= 0) this._npcCds[ci] = realCds[ci];
+                }
+            }
+            
+            const info = this.parsePlayerHealth(bText);
+            if (info && info.maxHp > 0) {
+                lastInfo = info;
+            }
+            
+            this.logStatus(bEmbed);
+            const needHeal = lastInfo && (lastInfo.hp / lastInfo.maxHp) < 0.8;
+            this._npcLastText = bText;
+            
+            let clicked = -1;
+            const clickRes = await this.clickNpcButton(needHeal, this._npcCds);
+            
+            if (clickRes && typeof clickRes === 'object') {
+                clicked = clickRes.idx;
+                if (Array.isArray(clickRes.cds)) this._npcCds = clickRes.cds;
+            } else if (clickRes !== null && typeof clickRes === 'number') {
+                clicked = clickRes;
+            }
+            
+            // Check echo to see if there's any interaction failure
+            const echoHits = await this._checkNpcEcho();
+            for (const c of echoHits) {
+                if (/đang hồi|Còn\s*\d+\s*turn|chưa sẵn sàng|chưa hết/i.test(c)) {
+                    this.log(`[NPC] ⏳ Lỗi CD ảo, khôi phục CD...`);
+                    lastIterClicked = false;
+                }
+            }
+
+            await this.delay(this.rand(2500, 4000));
+            
+            if (clicked !== null && clicked !== -1) {
+                this.log(`[NPC] ✅ Click button ${btnNames[clicked]}`);
+                const fresh = await this._npcBattleState();
+                const freshFull = fresh ? (fresh.full || '') : '';
+                const freshInfo = this.parsePlayerHealth(freshFull);
+                if (freshInfo && freshInfo.maxHp > 0) lastInfo = freshInfo;
+            }
+            lastIterClicked = (clicked !== null && clicked !== -1);
         }
+        
         this._battleHpInit = false;
         return result || 'timeout';
     }
@@ -571,7 +518,7 @@ class XolaBotInstance extends DiscordBotBase {
         }
     }
 
-    toggleAutoNpc(target) {
+    async toggleAutoNpc(target) {
         if (target) {
             const seq = this.parseNpcSequence(target);
             if (!seq) return 'ignored';
@@ -583,8 +530,15 @@ class XolaBotInstance extends DiscordBotBase {
         this.state.autoNpc = !this.state.autoNpc;
         this.state.inBreak = false;
         this.log(`[NPC] Auto NPC: ${this.state.autoNpc ? 'BẬT' : 'TẮT'}`);
-        if (this.state.autoNpc && !this.loopRunning) this.startBot();
-        if (!this.state.autoNpc && !this.state.autoBoss && !this.state.autoGift && this.loopRunning) this.stop();
+        if (this.state.autoNpc) {
+            await this.startNpcDetector();
+            this._npcMsgId = null;
+            this._npcLastText = '';
+            if (!this.loopRunning) this.startBot();
+        } else {
+            await this.stopNpcDetector();
+            if (!this.state.autoTower && !this.state.autoBoss && !this.state.autoGift && this.loopRunning) this.stop();
+        }
         return this.state.autoNpc ? 'added' : 'removed';
     }
 
@@ -1819,38 +1773,80 @@ class XolaBotInstance extends DiscordBotBase {
         })()`);
     }
 
-    async startEmbedWatcher() {
+    async startNpcDetector() {
         return this.exec(`(() => {
-            if (window._xolaEmbedWatcher) return false;
-            window._xolaEmbedWatcher = true;
-            window._xolaQueue = window._xolaQueue || {};
+            if (window._npcDetector) return false;
+            window._npcDetector = true;
+            window._npcQueue = window._npcQueue || [];
             window._xolaEcho = window._xolaEcho || [];
             window._xolaEchoRead = window._xolaEchoRead || 0;
-            function upsert(msg) {
-                if (!msg || !msg.id) return;
-                if (!(msg.embeds && msg.embeds.length)) return;
-                var embedsText = '';
-                for (var i = 0; i < msg.embeds.length; i++) {
-                    var e = msg.embeds[i] || {};
-                    embedsText += ((e.title || '') + '\\n' + (e.description || '') + '\\n' + ((e.footer && e.footer.text) || '') + '\\n');
-                    if (e.fields && e.fields.length) {
-                        for (var fi = 0; fi < e.fields.length; fi++) {
-                            var f = e.fields[fi] || {};
-                            embedsText += ((f.name || '') + '\\n' + (f.value || '') + '\\n');
+            window._npcCmdId = null;
+            window._npcChannelId = null;
+            window._npcGuildId = null;
+            
+            try {
+                if (typeof webpackChunkdiscord_app != 'undefined') {
+                    var _mods = [];
+                    webpackChunkdiscord_app.push([[Math.random()], {}, function(e){ for (var _id in e.c) _mods.push(e.c[_id].exports); }]);
+                    for (var _i = 0; _i < _mods.length; _i++) {
+                        var _o = _mods[_i] || {};
+                        var _d = _o.default || _o.Z || _o;
+                        if (_d && typeof _d.getCurrentUser === 'function' && _d.getCurrentUser && _d.getCurrentUser()) {
+                            window._npcSelfId = _d.getCurrentUser().id;
+                            break;
                         }
                     }
                 }
-                var cur = window._xolaQueue[msg.id] || { n: 0 };
-                cur.n++;
-                cur.full = embedsText;
-                cur.content = msg.content || '';
-                cur.ts = Date.now();
-                window._xolaQueue[msg.id] = cur;
+            } catch(e) {}
+
+            function npcMatch(msg) {
+                if (!msg) return false;
+                var text = '';
+                if (msg.content) text += msg.content + ' ';
+                if (msg.content && window._npcSelfId && msg.author && String(msg.author.id) === String(window._npcSelfId) && /^!npc/i.test(msg.content.trim())) {
+                    window._npcCmdId = msg.id;
+                    if (msg.channel_id != null) window._npcChannelId = String(msg.channel_id);
+                    if (msg.guild_id != null) window._npcGuildId = String(msg.guild_id);
+                    return false;
+                }
+                if (msg.embeds && msg.embeds.length) {
+                    for (var i = 0; i < msg.embeds.length; i++) {
+                        var e = msg.embeds[i] || {};
+                        text += ((e.title || '') + ' ' + (e.description || '') + ' ' + ((e.footer && e.footer.text) || '') + ' ');
+                        if (e.fields && e.fields.length) {
+                            for (var fi = 0; fi < e.fields.length; fi++) {
+                                var f = e.fields[fi] || {};
+                                text += ((f.name || '') + ' ' + (f.value || '') + ' ');
+                            }
+                        }
+                    }
+                }
+                return /Trạng Thái|KẾT QUẢ TRẬN ĐẤU|thắng\s*NPC|thua\s*NPC/i.test(text);
             }
-            // Tin nhắn không-embed (ephemeral như "đang hồi!") — lưu riêng để log
+
+            function readCurrentChannel() {
+                try {
+                    var m = (window.location.pathname || '').match(/^\/channels\/([^\/]+)\/([^\/]+)/);
+                    if (m) {
+                        var newCh = m[2];
+                        var newG = m[1] !== '@me' ? m[1] : null;
+                        if ((newCh && newCh !== window._npcChannelId) || (newG && newG !== window._npcGuildId)) {
+                            window._npcQueue = [];
+                            window._npcCmdId = null;
+                        }
+                        window._npcChannelId = newCh;
+                        window._npcGuildId = newG;
+                    }
+                } catch (e) {}
+            }
+            
             function echo(msg) {
                 if (!msg || !msg.id) return;
                 if (!(msg.content && String(msg.content).trim())) return;
+                // Only consider as echo if it's not a command and not a result message
+                if (/^!npc/i.test(msg.content.trim())) return;
+                if (/thắng\s*NPC|thua\s*NPC/i.test(msg.content)) return;
+                
                 var seen = false;
                 for (var i = 0; i < window._xolaEcho.length; i++) {
                     if (window._xolaEcho[i].id === msg.id) { seen = true; break; }
@@ -1859,22 +1855,61 @@ class XolaBotInstance extends DiscordBotBase {
                 window._xolaEcho.push({ id: msg.id, content: msg.content, ts: Date.now() });
                 if (window._xolaEcho.length > 300) window._xolaEcho.splice(0, window._xolaEcho.length - 300);
             }
-            function onMsg(evt) { if (evt && evt.message) { upsert(evt.message); echo(evt.message); } }
-            if (!window.__jp) {
-                window.__jp = { orig: JSON.parse, handlers: {} };
-                JSON.parse = function() {
-                    var obj = window.__jp.orig.apply(this, arguments);
-                    for (var k in window.__jp.handlers) { try { window.__jp.handlers[k](obj); } catch(e){} }
-                    return obj;
-                };
-            }
-            window.__jp.handlers.xola = function(obj) {
-                if (!obj || typeof obj !== 'object') return;
-                if (obj.t === 'MESSAGE_CREATE' || obj.t === 'MESSAGE_UPDATE') {
-                    try { upsert(obj.d); echo(obj.d); } catch(e) {}
+
+            function handleNpcMsg(msg) {
+                if (!msg || !msg.id) return;
+                readCurrentChannel();
+                
+                echo(msg);
+
+                if (!window._npcChannelId) return;
+                if (String(msg.channel_id || '') !== window._npcChannelId) return;
+                if (window._npcGuildId && String(msg.guild_id || '') !== window._npcGuildId) return;
+                
+                // If it's a raw text result (win/lose)
+                var msgText = msg.content || '';
+                var isResult = /thắng\s*NPC|thua\s*NPC/i.test(msgText);
+
+                if (!npcMatch(msg) && !isResult) return;
+
+                var embedsText = '';
+                if (msg.embeds && msg.embeds.length) {
+                    for (var i = 0; i < msg.embeds.length; i++) {
+                        var e = msg.embeds[i] || {};
+                        embedsText += ((e.title || '') + '\n' + (e.description || '') + '\n' + ((e.footer && e.footer.text) || '') + '\n');
+                        if (e.fields && e.fields.length) {
+                            for (var fi = 0; fi < e.fields.length; fi++) {
+                                var f = e.fields[fi] || {};
+                                embedsText += ((f.name || '') + '\n' + (f.value || '') + '\n');
+                            }
+                        }
+                    }
                 }
-            };
-            var _d = window._xolaDispatcher;
+                
+                var entry = {
+                    id: msg.id,
+                    full: embedsText,
+                    content: msgText,
+                    message_id: msg.id,
+                    reply_to: (msg.message_reference && msg.message_reference.message_id) || ''
+                };
+                
+                var q = window._npcQueue;
+                for (var i = 0; i < q.length; i++) {
+                    if (q[i].id === msg.id) {
+                        if (q[i].reply_to) entry.reply_to = q[i].reply_to;
+                        q.splice(i, 1);
+                        break;
+                    }
+                }
+                q.push(entry);
+                if (q.length > 60) q.splice(0, q.length - 60);
+            }
+
+            function onNpcCreate(evt) { if (evt && evt.message) handleNpcMsg(evt.message); }
+            function onNpcUpdate(evt) { if (evt && evt.message) handleNpcMsg(evt.message); }
+
+            var _d = window._npcDispatcher;
             if (!_d) {
                 try {
                     if (typeof webpackChunkdiscord_app != 'undefined') {
@@ -1889,55 +1924,171 @@ class XolaBotInstance extends DiscordBotBase {
                         }
                     }
                 } catch(e) {}
-                window._xolaDispatcher = _d || null;
+                window._npcDispatcher = _d || null;
             }
-            if (_d && !_d._xolaHooked) {
-                _d._xolaHooked = true;
-                _d.subscribe('MESSAGE_CREATE', onMsg);
-                _d.subscribe('MESSAGE_UPDATE', onMsg);
+            if (_d && !_d._npcHooked) {
+                _d._npcHooked = true;
+                _d.subscribe('MESSAGE_CREATE', onNpcCreate);
+                _d.subscribe('MESSAGE_UPDATE', onNpcUpdate);
             }
+
+            if (!window.__jp) {
+                window.__jp = { orig: JSON.parse, handlers: {} };
+                JSON.parse = function() {
+                    var obj = window.__jp.orig.apply(this, arguments);
+                    for (var k in window.__jp.handlers) { try { window.__jp.handlers[k](obj); } catch(e){} }
+                    return obj;
+                };
+            }
+            window.__jp.handlers.npc = function(obj) {
+                if (!obj || !window._npcDetector || typeof obj !== 'object') return;
+                if (obj.t === 'MESSAGE_CREATE' || obj.t === 'MESSAGE_UPDATE') {
+                    try { handleNpcMsg(obj.d); } catch(e) {}
+                }
+            };
             return true;
         })()`);
     }
 
-    async _embedVersion(mid) {
-        if (!mid) return 0;
-        const midArg = JSON.stringify(String(mid));
+    async stopNpcDetector() {
         return this.exec(`(() => {
-            var q = window._xolaQueue || {};
-            var e = null;
-            var mid = ${midArg};
-            if (q[mid]) e = q[mid];
-            else {
-                var parts = String(mid).split('-');
-                if (parts.length > 1 && q[parts[parts.length - 1]]) e = q[parts[parts.length - 1]];
+            if (window.__jp && window.__jp.handlers) delete window.__jp.handlers.npc;
+            if (window.__jp && Object.keys(window.__jp.handlers).length === 0 && window.__jp.orig) {
+                JSON.parse = window.__jp.orig;
+                delete window.__jp;
             }
-            return e ? e.n : 0;
+            if (window._npcDispatcher && window._npcDispatcher._npcHooked) {
+                window._npcDispatcher._npcHooked = false;
+            }
+            window._npcDetector = false;
+            window._npcQueue = [];
+            window._npcCmdId = null;
+            window._npcChannelId = null;
+            window._npcGuildId = null;
+            return true;
         })()`);
     }
 
-    // Chờ game xử lý lượt: chờ WS MESSAGE_UPDATE trên chính embed target (mid giữ nguyên, embed bị edit)
-    // Trả về { n, full, content } bản mới nhất để dùng ngay cho lượt sau
-    async _waitEmbedUpdate(mid, prevN, timeout) {
-        const midArg = JSON.stringify(String(mid || ''));
-        const start = Date.now();
-        while (Date.now() - start < timeout) {
-            const res = await this.exec(`(() => {
-                var q = window._xolaQueue || {};
-                var e = null;
-                var mid = ${midArg};
-                if (q[mid]) e = q[mid];
-                else {
-                    var parts = String(mid).split('-');
-                    if (parts.length > 1 && q[parts[parts.length - 1]]) e = q[parts[parts.length - 1]];
+    async _npcReadLatest() {
+        return this.exec(`(() => {
+            const q = window._npcQueue || [];
+            if (!q.length) return null;
+            const cmdId = window._npcCmdId || '';
+            const bound = window._npcBoundMid || '';
+            if (cmdId) {
+                for (var i = q.length - 1; i >= 0; i--) {
+                    if (q[i].reply_to === cmdId) return q[i];
                 }
-                return e ? { n: e.n, full: e.full, content: e.content } : null;
-            })()`);
-            if (res && res.n > prevN) return res;
-            await this.delay(150);
-            if (this.state.paused || this.state.browserClosed) return null;
+            }
+            if (bound) {
+                for (var j = q.length - 1; j >= 0; j--) {
+                    if (q[j].message_id === bound) return q[j];
+                }
+            }
+            return q[q.length - 1];
+        })()`);
+    }
+
+    async _npcLatestState() {
+        const latest = await this._npcReadLatest();
+        if (latest && latest.message_id) {
+            if (latest.reply_to) {
+                const isReply = await this.exec(`(() => {
+                    const cmdId = window._npcCmdId || '';
+                    return !!cmdId && ${JSON.stringify(latest.reply_to)} === cmdId;
+                })()`);
+                if (isReply) {
+                    await this.exec(`(() => { window._npcBoundMid = ${JSON.stringify(latest.message_id)}; return true; })()`);
+                }
+            }
+            this._npcMsgId = latest.message_id;
         }
-        return null;
+        return latest || null;
+    }
+
+    async _npcBattleState() {
+        const current = this._npcMsgId || '';
+        const res = await this.exec(`(() => {
+            const q = window._npcQueue || [];
+            const mid = ${JSON.stringify(current)};
+            const cmdId = window._npcCmdId || '';
+            const bound = window._npcBoundMid || '';
+            if (cmdId) {
+                for (var i = q.length - 1; i >= 0; i--) {
+                    if (q[i].reply_to === cmdId && /Trạng Thái/.test(q[i].full || '')) return q[i];
+                }
+            }
+            if (mid) {
+                for (var j = q.length - 1; j >= 0; j--) {
+                    if (q[j].message_id === mid && /Trạng Thái/.test(q[j].full || '')) return q[j];
+                }
+            }
+            if (bound) {
+                for (var k = q.length - 1; k >= 0; k--) {
+                    if (q[k].message_id === bound && /Trạng Thái/.test(q[k].full || '')) return q[k];
+                }
+            }
+            for (var l = q.length - 1; l >= 0; l--) {
+                if (/Trạng Thái/.test(q[l].full || '')) return q[l];
+            }
+            return null;
+        })()`);
+        if (res && res.message_id) this._npcMsgId = res.message_id;
+        return res || null;
+    }
+
+    async _npcDomLatest() {
+        return this.exec(`(() => {
+            function textWithAlt(root) {
+                var out = '';
+                (function walk(n) {
+                    if (!n) return;
+                    if (n.nodeType === 3) { out += n.nodeValue; return; }
+                    if (n.nodeType !== 1) return;
+                    var tag = n.tagName;
+                    if (tag === 'IMG') { out += n.getAttribute('alt') || ''; return; }
+                    if (tag === 'BR') { out += '\n'; return; }
+                    var cc = n.childNodes;
+                    for (var c = 0; c < cc.length; c++) walk(cc[c]);
+                })(root);
+                return out;
+            }
+            var msgs = document.querySelectorAll('[role="article"]');
+            var npcRe = /Trạng Thái|KẾT QUẢ TRẬN ĐẤU/i;
+            var anchor = window._npcAnchorIndex || -1;
+            for (var i = msgs.length - 1; i >= 0; i--) {
+                if (anchor >= 0 && i <= anchor) continue;
+                var el = msgs[i];
+                var embed = el.querySelector('article[class*="embedFull"]');
+                if (!embed) continue;
+                var full = textWithAlt(embed);
+                if (!npcRe.test(full)) continue;
+                return { mid: el.getAttribute('data-list-item-id') || '', full: full };
+            }
+            return null;
+        })()`);
+    }
+
+    async _npcBindFromDom() {
+        const mid = await this.exec(`(() => {
+            const msgs = document.querySelectorAll('[role="article"]');
+            const anchor = window._npcAnchorIndex || -1;
+            for (let i = msgs.length - 1; i >= 0; i--) {
+                if (anchor >= 0 && i <= anchor) continue;
+                const did = msgs[i].getAttribute('data-list-item-id') || '';
+                if (!did) continue;
+                const embed = msgs[i].querySelector('article[class*="embedFull"]');
+                if (!embed) continue;
+                if (/Trạng Thái/.test(embed.textContent || '')) {
+                    window._npcBoundMid = did;
+                    return did;
+                }
+            }
+            return '';
+        })()`);
+        if (!mid) { this._npcMsgId = ''; return null; }
+        this._npcMsgId = mid;
+        return mid;
     }
 
     // Đọc các tin nhắn echo mới (ephemeral như "đang hồi!") và log nếu có
