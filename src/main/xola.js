@@ -162,13 +162,13 @@ class XolaBotInstance extends DiscordBotBase {
         return out;
     }
 
-    logStatus(embed) {
+    logStatus(embed, srcTag) {
         const text = embed?.full || '';
         const info = this.parsePlayerHealth(text);
         if (!info || !info.maxHp) return;
         const bar = this.renderHealthBar(info.hp, info.maxHp);
         const cdStatus = this._towerParseCdStatus(text);
-        const line = `❤️ ${info.hp}/${info.maxHp} ${bar}${cdStatus ? ' ' + cdStatus : ''}`;
+        const line = `❤️ ${info.hp}/${info.maxHp} ${bar}${cdStatus ? ' ' + cdStatus : ''}${srcTag ? ' [' + srcTag + ']' : ''}`;
         // Dedupe theo dòng status ĐÃ RENDER — 2 embed khác text nhưng render giống (turn/footer đổi, status không đổi) → không in lại
         if (line === this._lastStatusLine) return;
         this._lastStatusLine = line;
@@ -376,6 +376,7 @@ class XolaBotInstance extends DiscordBotBase {
             await this.delay(this.rand(500, 1000));
             
             const bLatest = await this._npcBattleState();
+            const bSrc = bLatest ? 'WS' : 'DOM';
             const bText = bLatest ? (bLatest.full || '') : ((await this.getLastEmbed(this._npcMsgId))?.full || '');
             let bMsgText = bLatest ? (bLatest.content || '') : (await this.getLastMessageText() || '');
             const bDomMsgText = await this.getLastMessageText() || '';
@@ -416,7 +417,7 @@ class XolaBotInstance extends DiscordBotBase {
                 lastInfo = info;
             }
             
-            this.logStatus(bEmbed);
+            this.logStatus(bEmbed, bSrc);
             const needHeal = lastInfo && (lastInfo.hp / lastInfo.maxHp) < 0.8;
             this._npcLastText = bText;
             
@@ -438,6 +439,7 @@ class XolaBotInstance extends DiscordBotBase {
                     lastIterClicked = false;
                 }
             }
+            await this._dismissEphemerals();
 
             await this.delay(this.rand(2500, 4000));
             
@@ -1059,18 +1061,21 @@ class XolaBotInstance extends DiscordBotBase {
                     if (!this.state.autoTower || this.state.paused) return;
 
                     const bLatest = await this._towerBattleState();
+                    const bSrc = bLatest ? 'WS' : 'DOM';
                     const bText = bLatest ? (bLatest.full || '') : ((await this.getLastEmbed(this._towerMsgId))?.full || '');
                     let bMsgText = bLatest ? (bLatest.content || '') : (await this.getLastMessageText() || '');
                     const bDomMsgText = await this.getLastMessageText() || '';
                     if (/Kết Thúc Luân Hồi|Ngã Xuống Luân Hồi/i.test(bDomMsgText)) bMsgText = bDomMsgText;
                     const bEmbed = bText ? { full: bText } : null;
 
+                    await this._dismissEphemerals();
+
                     // DBG: mid đang đọc, số article DOM, queue size — xem có nhảy sang tin mới không
                     const dbg = await this.exec(`(() => {
                         const all = document.querySelectorAll('[role="article"]');
                         const lastMid = all.length ? (all[all.length - 1].getAttribute('data-list-item-id') || '') : '';
                         const q = window._towerQueue || [];
-                        return JSON.stringify({ bound: window._towerBoundMid || '', msgId: ${JSON.stringify(this._towerMsgId || '')}, articles: all.length, lastMid, queue: q.length, lastReply: q.length ? (q[q.length - 1].reply_to || '') : '' });
+                        return JSON.stringify({ bound: window._towerBoundMid || '', msgId: ${JSON.stringify(this._towerMsgId || '')}, src: ${JSON.stringify(bSrc)}, articles: all.length, lastMid, queue: q.length, lastReply: q.length ? (q[q.length - 1].reply_to || '') : '' });
                     })()`);
                     this.log(`[TOWER] DBG ${dbg}`);
 
@@ -1123,7 +1128,7 @@ class XolaBotInstance extends DiscordBotBase {
                         if (!this._towerHpInit) this._towerHpInit = true;
                     }
                     // Log status HIỆN TẠI TRƯỚC khi click — logStatus dedupe nếu không đổi, đúng timeline (status trước, click sau)
-                    this.logStatus(bEmbed);
+                    this.logStatus(bEmbed, bSrc);
 
                     const needHeal = lastInfo && (lastInfo.hp / lastInfo.maxHp) < 0.8;
 
@@ -2124,6 +2129,21 @@ class XolaBotInstance extends DiscordBotBase {
         if (!mid) { this._npcMsgId = ''; return null; }
         this._npcMsgId = mid;
         return mid;
+    }
+
+    // Click "Dismiss message" trên các tin ephemeral (VD "🔱 Tuyệt Sát đang hồi! Còn 2 turn.").
+    // Ephemeral là article thật trong DOM — nếu ở vị trí cuối sẽ làm getLastMessageText/getLastEmbed đọc nhầm.
+    async _dismissEphemerals() {
+        return this.exec(`(() => {
+            var done = 0;
+            var links = document.querySelectorAll('a[role="link"]');
+            for (var i = 0; i < links.length; i++) {
+                if ((links[i].textContent || '').trim() === 'Dismiss message') {
+                    try { links[i].click(); done++; } catch(e) {}
+                }
+            }
+            return done;
+        })()`);
     }
 
     // Đọc các tin nhắn echo mới (ephemeral như "đang hồi!") và log nếu có
