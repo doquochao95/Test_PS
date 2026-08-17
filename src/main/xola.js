@@ -30,6 +30,8 @@ class XolaBotInstance extends DiscordBotBase {
         this.npcDelay = 60;
         this.towerSkill1Delay = 700;
         this._towerCds = new Array(8).fill(0);
+        this._towerLastSkill = -1;
+        this._npcLastSkill = -1;
         this.onCaptcha = null;
         this._interruptedAction = null;
         this.savedPauseState = null;
@@ -239,8 +241,9 @@ class XolaBotInstance extends DiscordBotBase {
         return this.exec(`(async () => {
             if (!window.__xolaNpcSkill) {
                 window.__xolaNpcSkill = {
-                    byCooldownStatic: async function(allBtns, order, cds, cdValues, healIdx) {
+                    byCooldownStatic: async function(allBtns, order, cds, cdValues, healIdx, skipIdx) {
                         var hi = healIdx == null ? -1 : healIdx;
+                        var fallback = -1;
                         for (var i = 0; i < order.length; i++) {
                             var idx = order[i];
                             if (cdValues[idx] == null) continue;
@@ -248,9 +251,15 @@ class XolaBotInstance extends DiscordBotBase {
                             if (idx !== hi && allBtns[idx].disabled) return -1;
                             if (allBtns[idx].disabled) continue;
                             if (cds[idx] > 0) continue;
+                            if (idx === skipIdx) { fallback = idx; continue; }
                             allBtns[idx].click();
                             cds[idx] = cdValues[idx];
                             return idx;
+                        }
+                        if (fallback >= 0) {
+                            allBtns[fallback].click();
+                            cds[fallback] = cdValues[fallback];
+                            return fallback;
                         }
                         return -1;
                     }
@@ -272,7 +281,7 @@ class XolaBotInstance extends DiscordBotBase {
             if (needHeal && healIdx >= 0) order.push(healIdx);
             for (let oi = 3; oi >= 0; oi--) if (oi !== healIdx) order.push(oi);
             
-            const idx = await window.__xolaNpcSkill.byCooldownStatic(allBtns, order, cds, cdValues, healIdx);
+            const idx = await window.__xolaNpcSkill.byCooldownStatic(allBtns, order, cds, cdValues, healIdx, ${JSON.stringify(this._npcLastSkill == null ? -1 : this._npcLastSkill)});
             return { idx: idx, cds: cds };
         })()`);
     }
@@ -348,6 +357,7 @@ class XolaBotInstance extends DiscordBotBase {
         this.log(`[NPC] ✅ Đã tìm thấy embed, bắt đầu click...`);
         
         this._npcCds = new Array(4).fill(0);
+        this._npcLastSkill = -1;
         
         const battleTimeout = 120000;
         const startTime = Date.now();
@@ -433,6 +443,7 @@ class XolaBotInstance extends DiscordBotBase {
             
             if (clicked !== null && clicked !== -1) {
                 this.log(`[NPC] ✅ Click button ${btnNames[clicked]}`);
+                this._npcLastSkill = clicked;
                 const fresh = await this._npcBattleState();
                 const freshFull = fresh ? (fresh.full || '') : '';
                 const freshInfo = this.parsePlayerHealth(freshFull);
@@ -640,8 +651,9 @@ class XolaBotInstance extends DiscordBotBase {
                         }
                         return -1;
                     },
-                    byCooldownStatic: async function(allBtns, order, cds, cdValues, healIdx) {
+                    byCooldownStatic: async function(allBtns, order, cds, cdValues, healIdx, skipIdx) {
                         var hi = healIdx == null ? -1 : healIdx;
+                        var fallback = -1;
                         for (var i = 0; i < order.length; i++) {
                             var idx = order[i];
                             if (cdValues[idx] == null) continue;
@@ -649,18 +661,26 @@ class XolaBotInstance extends DiscordBotBase {
                             if (idx !== hi && allBtns[idx].disabled) return -1;
                             if (allBtns[idx].disabled) continue;
                             if (cds[idx] > 0) continue;
+                            if (idx === skipIdx) { fallback = idx; continue; }
                             if (idx === 1) await new Promise(r => setTimeout(r, ${this.towerSkill1Delay}));
                             allBtns[idx].click();
                             cds[idx] = cdValues[idx];
                             return idx;
+                        }
+                        if (fallback >= 0) {
+                            if (fallback === 1) await new Promise(r => setTimeout(r, ${this.towerSkill1Delay}));
+                            allBtns[fallback].click();
+                            cds[fallback] = cdValues[fallback];
+                            return fallback;
                         }
                         return -1;
                     }
                 };
             }
             if (!window.__xolaSkill.byCooldownStatic) {
-                window.__xolaSkill.byCooldownStatic = async function(allBtns, order, cds, cdValues, healIdx) {
+                window.__xolaSkill.byCooldownStatic = async function(allBtns, order, cds, cdValues, healIdx, skipIdx) {
                     var hi = healIdx == null ? -1 : healIdx;
+                    var fallback = -1;
                     for (var i = 0; i < order.length; i++) {
                         var idx = order[i];
                         if (cdValues[idx] == null) continue;
@@ -668,9 +688,15 @@ class XolaBotInstance extends DiscordBotBase {
                         if (idx !== hi && allBtns[idx].disabled) return -1;
                         if (allBtns[idx].disabled) continue;
                         if (cds[idx] > 0) continue;
+                        if (idx === skipIdx) { fallback = idx; continue; }
                         allBtns[idx].click();
                         cds[idx] = cdValues[idx];
                         return idx;
+                    }
+                    if (fallback >= 0) {
+                        allBtns[fallback].click();
+                        cds[fallback] = cdValues[fallback];
+                        return fallback;
                     }
                     return -1;
                 };
@@ -689,7 +715,7 @@ class XolaBotInstance extends DiscordBotBase {
             const order = [];
             if (needHeal && healIdx >= 0) order.push(healIdx);
             for (let oi = cdValues.length - 1; oi >= 0; oi--) if (oi !== healIdx) order.push(oi);
-            const idx = await window.__xolaSkill.byCooldownStatic(allBtns, order, cds, cdValues, healIdx);
+            const idx = await window.__xolaSkill.byCooldownStatic(allBtns, order, cds, cdValues, healIdx, ${JSON.stringify(this._towerLastSkill == null ? -1 : this._towerLastSkill)});
             return { idx: idx, cds: cds };
         })()`);
     }
@@ -720,8 +746,9 @@ class XolaBotInstance extends DiscordBotBase {
             if (needHeal && healIdx >= 0) order.push(healIdx);
             for (let oi = cdValues.length - 1; oi >= 0; oi--) if (oi !== healIdx) order.push(oi);
             if (!window.__xolaSkill.byCooldownStatic) {
-                window.__xolaSkill.byCooldownStatic = async function(allBtns, order, cds, cdValues, healIdx) {
+                window.__xolaSkill.byCooldownStatic = async function(allBtns, order, cds, cdValues, healIdx, skipIdx) {
                     var hi = healIdx == null ? -1 : healIdx;
+                    var fallback = -1;
                     for (var i = 0; i < order.length; i++) {
                         var idx = order[i];
                         if (cdValues[idx] == null) continue;
@@ -729,14 +756,20 @@ class XolaBotInstance extends DiscordBotBase {
                         if (idx !== hi && allBtns[idx].disabled) return -1;
                         if (allBtns[idx].disabled) continue;
                         if (cds[idx] > 0) continue;
+                        if (idx === skipIdx) { fallback = idx; continue; }
                         allBtns[idx].click();
                         cds[idx] = cdValues[idx];
                         return idx;
                     }
+                    if (fallback >= 0) {
+                        allBtns[fallback].click();
+                        cds[fallback] = cdValues[fallback];
+                        return fallback;
+                    }
                     return -1;
                 };
             }
-            const idx = await window.__xolaSkill.byCooldownStatic(allBtns, order, cds, cdValues, healIdx);
+            const idx = await window.__xolaSkill.byCooldownStatic(allBtns, order, cds, cdValues, healIdx, ${JSON.stringify(this._towerLastSkill == null ? -1 : this._towerLastSkill)});
             return { idx: idx, cds: cds };
         })()`);
     }
@@ -1020,6 +1053,7 @@ class XolaBotInstance extends DiscordBotBase {
                 let lastInfo = null;
                 let lastIterClicked = false;
                 let turn = 0;
+                this._towerLastSkill = -1;
 
                 while (Date.now() - battleStart < battleTimeout) {
                     if (!this.state.autoTower || this.state.paused) return;
@@ -1110,6 +1144,7 @@ class XolaBotInstance extends DiscordBotBase {
                     if (clicked !== null && clicked !== -1) {
                         turn++;
                         this.log(`[TOWER] Turn ${turn}: ✅ Click skill ${clicked}`);
+                        this._towerLastSkill = clicked;
                         // Cập nhật lastInfo từ bản mới (không log — vòng kế log status trước click)
                         const fresh = await this._towerBattleState();
                         const freshFull = fresh ? (fresh.full || '') : '';
