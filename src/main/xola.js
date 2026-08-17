@@ -1826,7 +1826,7 @@ class XolaBotInstance extends DiscordBotBase {
 
             function readCurrentChannel() {
                 try {
-                    var m = (window.location.pathname || '').match(/^\/channels\/([^\/]+)\/([^\/]+)/);
+                    var m = (window.location.pathname || '').match(/^\\/channels\\/([^/]+)\\/([^/]+)/);
                     if (m) {
                         var newCh = m[2];
                         var newG = m[1] !== '@me' ? m[1] : null;
@@ -1876,11 +1876,11 @@ class XolaBotInstance extends DiscordBotBase {
                 if (msg.embeds && msg.embeds.length) {
                     for (var i = 0; i < msg.embeds.length; i++) {
                         var e = msg.embeds[i] || {};
-                        embedsText += ((e.title || '') + '\n' + (e.description || '') + '\n' + ((e.footer && e.footer.text) || '') + '\n');
+                        embedsText += ((e.title || '') + '\\n' + (e.description || '') + '\\n' + ((e.footer && e.footer.text) || '') + '\\n');
                         if (e.fields && e.fields.length) {
                             for (var fi = 0; fi < e.fields.length; fi++) {
                                 var f = e.fields[fi] || {};
-                                embedsText += ((f.name || '') + '\n' + (f.value || '') + '\n');
+                                embedsText += ((f.name || '') + '\\n' + (f.value || '') + '\\n');
                             }
                         }
                     }
@@ -2047,7 +2047,7 @@ class XolaBotInstance extends DiscordBotBase {
                     if (n.nodeType !== 1) return;
                     var tag = n.tagName;
                     if (tag === 'IMG') { out += n.getAttribute('alt') || ''; return; }
-                    if (tag === 'BR') { out += '\n'; return; }
+                    if (tag === 'BR') { out += '\\n'; return; }
                     var cc = n.childNodes;
                     for (var c = 0; c < cc.length; c++) walk(cc[c]);
                 })(root);
