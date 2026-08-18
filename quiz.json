@@ -163,5 +163,20 @@
     "Waifu có mấy loại rarity?": "4",
     "Lệnh Linux nào xem thư mục hiện tại?": "pwd",
     "Đổi slot trang bị 1 cần bao nhiêu đá?": "20",
-    "Số lớn nhất có 3 chữ số là?": "999"
+    "Số lớn nhất có 3 chữ số là?": "999",
+    "Giáp Chuối tăng bao nhiêu % DEF?": "50",
+    "Lệnh Docker nào xem danh sách image?": "docker images",
+    "Đá cường hóa cao nhất là đá gì?": "cao cấp",
+    "Waifu Bích Ngọc thuộc rarity gì?": "a",
+    "Class Phong Lôi thuộc nguyên tố nào?": "mộc",
+    "Xúc Xắc nhân mấy lần tỉ lệ legendary?": "2",
+    "Giải phóng miền Nam năm bao nhiêu?": "1975",
+    "Kim tự tháp nổi tiếng nằm ở nước nào?": "ai cập",
+    "async await trong C# dùng để làm gì?": "lập trình bất đồng bộ",
+    "JOIN trong SQL dùng để làm gì?": "kết hợp dữ liệu từ nhiều bảng",
+    "Thủ đô của nước Trung Quốc là gì?": "bắc kinh",
+    "Đơn vị tiền tệ của Mỹ là gì?": "usd",
+    "Lệnh git nào tạo branch mới?": "git branch",
+    "Ai nổi tiếng với thuyết tương đối?": "einstein",
+    "PEP8 trong Python là gì?": "style guide"
 }
