@@ -127,7 +127,7 @@ class XolaBotInstance extends DiscordBotBase {
         if (maxHp > 0 && hp > 0) filled = Math.floor(total * hp / maxHp);
         filled = Math.max(0, Math.min(total, filled));
         const empty = total - filled;
-        return '🟩'.repeat(filled) + '⬜'.repeat(empty);
+        return '▰'.repeat(filled) + '▱'.repeat(empty);
     }
 
     _towerParseCdStatus(text) {
@@ -135,7 +135,7 @@ class XolaBotInstance extends DiscordBotBase {
         text = this._towerCleanText(text);
         // Dòng status thật của player nằm ngay sau dòng HP "hp/max (xx%)" trong field "Trạng Thái":
         // "🟩...  🗡️✅ 🌊⏳2 🔥✅" — bắt cặp icon+trạng thái bất kể skill nào, giữ icon đi kèm
-        const m = text.match(/Trạng Thái[\s\S]*?\d+\s*\/\s*\d+(?:\s*\([^)]*\))?[^\S\r\n]*\r?\n[^\S\r\n]*((?:🟩|⬜)+)[^\S\r\n]*([^\r\n]*)/);
+        const m = text.match(/Trạng Thái[\s\S]*?\d+\s*\/\s*\d+(?:\s*\([^)]*\))?[^\S\r\n]*\r?\n[\s]*(?:[🟢🟡🔴][\s]*)?((?:🟩|⬜|▰|▱)+)[^\S\r\n]*([^\r\n]*)/u);
         if (!m) return '';
         const line = m[2].replace(/\s+/g, '');
         const pairs = [];
@@ -149,7 +149,7 @@ class XolaBotInstance extends DiscordBotBase {
         // Parse CD thật từ dòng status embed: "🟩... 🗡️⏳2 ☠️✅ 🔮✅"
         // Spec: idx0 = Kiếm Cơ Bản (luôn 0), idx1+ map THEO THỨ TỰ status 🗡️→1, ☠️→2, 🔮→3...
         text = this._towerCleanText(text);
-        const m = text.match(/Trạng Thái[\s\S]*?\d+\s*\/\s*\d+(?:\s*\([^)]*\))?[^\S\r\n]*\r?\n[^\S\r\n]*((?:🟩|⬜)+)[^\S\r\n]*([^\r\n]*)/);
+        const m = text.match(/Trạng Thái[\s\S]*?\d+\s*\/\s*\d+(?:\s*\([^)]*\))?[^\S\r\n]*\r?\n[\s]*(?:[🟢🟡🔴][\s]*)?((?:🟩|⬜|▰|▱)+)[^\S\r\n]*([^\r\n]*)/u);
         const out = [0];
         if (m) {
             const line = m[2].replace(/\s+/g, '');

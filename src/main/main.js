@@ -61,6 +61,32 @@ let mainWin = null;
 let loginWin = null;
 const botMap = {}; // idx → { bot: PokeBotInstance | XolaBotInstance }
 
+// Ctrl + mouse scroll để phóng to / thu nhỏ giao diện (Electron không hỗ trợ sẵn)
+function attachZoomControl(wc) {
+    if (!wc || wc.__zoomCtrlAttached) return;
+    wc.__zoomCtrlAttached = true;
+    wc.on('before-input-event', (event, input) => {
+        if (input.type !== 'mouseWheel' || !input.control) return;
+        event.preventDefault();
+        const deltaY = typeof input.wheelDeltaY === 'number' ? input.wheelDeltaY : (input.wheelDelta || 0);
+        let factor = wc.getZoomFactor();
+        factor = deltaY > 0 ? factor * 0.9 : factor * 1.1;
+        factor = Math.min(5, Math.max(0.2, factor));
+        wc.setZoomFactor(factor);
+    });
+    wc.on('before-input-event', (event, input) => {
+        if (input.type === 'keyDown' && input.control) {
+            if (input.key === '0') { event.preventDefault(); wc.setZoomFactor(1); }
+            if (input.key === '=' || input.key === '-') {
+                event.preventDefault();
+                let factor = wc.getZoomFactor();
+                factor = input.key === '=' ? Math.min(5, factor * 1.1) : Math.max(0.2, factor / 1.1);
+                wc.setZoomFactor(factor);
+            }
+        }
+    });
+}
+
 function createMainWindow() {
     mainWin = new BrowserWindow({
         frame: false,
@@ -75,6 +101,7 @@ function createMainWindow() {
     });
     mainWin.maximize();
     mainWin.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+    attachZoomControl(mainWin.webContents);
 
     mainWin.on('maximize', () => mainWin.webContents.send('maximize-change', true));
     mainWin.on('unmaximize', () => mainWin.webContents.send('maximize-change', false));
@@ -169,6 +196,7 @@ ipcMain.handle('register-webview', (e, idx, wcId) => {
         console.log(`[MAIN] register-webview(${idx}): webContents.fromId(${wcId}) returned null`);
         return;
     }
+    attachZoomControl(wc);
     const profile = profiles[idx];
     if (!profile) {
         console.log(`[MAIN] register-webview(${idx}): profile not found`);
