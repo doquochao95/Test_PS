@@ -248,7 +248,6 @@ class XolaBotInstance extends DiscordBotBase {
                             var idx = order[i];
                             if (cdValues[idx] == null) continue;
                             if (!allBtns[idx]) continue;
-                            if (idx !== hi && allBtns[idx].disabled) return -1;
                             if (allBtns[idx].disabled) continue;
                             if (cds[idx] > 0) continue;
                             if (idx === skipIdx) { fallback = idx; continue; }
@@ -267,7 +266,28 @@ class XolaBotInstance extends DiscordBotBase {
             }
             
             const msg = window.__xolaFindMsg ? window.__xolaFindMsg(${targetMid}) : (() => { const m = document.querySelectorAll('[role="article"]'); return m[m.length - 1] || null; })();
-            if (!msg) return null;
+            if (!msg || !msg.querySelector('button')) {
+                // mid không tìm thấy hoặc message không có button (bị virtualize / lạc message) →
+                // quét lại article battle theo embed "Trạng Thái" (tôn trọng anchor) rồi dùng chính article đó
+                var rebind = null;
+                var all = document.querySelectorAll('[role="article"]');
+                var anchor = window._npcAnchorIndex || -1;
+                for (var bi = all.length - 1; bi >= 0; bi--) {
+                    if (anchor >= 0 && bi <= anchor) continue;
+                    var e = all[bi].querySelector('article[class*="embedFull"]');
+                    if (!e) continue;
+                    if (/Trạng Thái/.test(e.textContent || '')) {
+                        rebind = all[bi];
+                        window._npcBoundMid = all[bi].getAttribute('data-list-item-id') || '';
+                        break;
+                    }
+                }
+                if (rebind && rebind.querySelector('button')) {
+                    window._npcRebindCount = (window._npcRebindCount || 0) + 1;
+                }
+                if (!rebind) return null;
+                msg = rebind;
+            }
             const allBtns = msg.querySelectorAll('button');
             const needHeal = ${needHealFlag};
             const cds = ${cdsState};
@@ -349,17 +369,17 @@ class XolaBotInstance extends DiscordBotBase {
         if (!embed) {
             this.log(`[NPC] ⚠️ Bot không phản hồi kịp thời.`);
             this._battleHpInit = false;
+            this.state.lastNpc = Date.now();
             return 'timeout';
         }
         
         this._lastStatusText = '';
-        this.state.lastNpc = Date.now();
         this.log(`[NPC] ✅ Đã tìm thấy embed, bắt đầu click...`);
         
         this._npcCds = new Array(4).fill(0);
         this._npcLastSkill = -1;
         
-        const battleTimeout = 120000;
+        const battleTimeout = 240000;
         const startTime = Date.now();
         const btnNames = ['1', '2', '3', '4'];
         let lastInfo = null;
@@ -377,7 +397,15 @@ class XolaBotInstance extends DiscordBotBase {
             
             const bLatest = await this._npcBattleState();
             const bSrc = bLatest ? 'WS' : 'DOM';
-            const bText = bLatest ? (bLatest.full || '') : ((await this.getLastEmbed(this._npcMsgId))?.full || '');
+            let bText = bLatest ? (bLatest.full || '') : ((await this.getLastEmbed(this._npcMsgId))?.full || '');
+            if (!bText) {
+                // WS queue rỗng + message bound không còn trong DOM (scroll/virtualize) → quét DOM theo anchor
+                const domLatest = await this._npcDomLatest();
+                if (domLatest && domLatest.full) {
+                    bText = domLatest.full;
+                    if (domLatest.mid) this._npcMsgId = domLatest.mid;
+                }
+            }
             let bMsgText = bLatest ? (bLatest.content || '') : (await this.getLastMessageText() || '');
             const bDomMsgText = await this.getLastMessageText() || '';
             if (/thắng\s*NPC|thua\s*NPC/i.test(bDomMsgText)) bMsgText = bDomMsgText;
@@ -401,7 +429,12 @@ class XolaBotInstance extends DiscordBotBase {
                 break;
             }
             
+            let clicked = -1;
+
             if (lastIterClicked) {
+                for (let j = 0; j < this._npcCds.length; j++) if (this._npcCds[j] > 0) this._npcCds[j] = Math.max(0, this._npcCds[j] - 1);
+            } else {
+                // Không click được gì vòng trước (mọi skill đang hồi) → vẫn tick CD để thoát kẹt dần
                 for (let j = 0; j < this._npcCds.length; j++) if (this._npcCds[j] > 0) this._npcCds[j] = Math.max(0, this._npcCds[j] - 1);
             }
             
@@ -418,10 +451,9 @@ class XolaBotInstance extends DiscordBotBase {
             }
             
             this.logStatus(bEmbed, bSrc);
-            const needHeal = lastInfo && (lastInfo.hp / lastInfo.maxHp) < 0.8;
+            const needHeal = lastInfo && (lastInfo.hp / lastInfo.maxHp) < 0.5;
             this._npcLastText = bText;
             
-            let clicked = -1;
             const clickRes = await this.clickNpcButton(needHeal, this._npcCds);
             
             if (clickRes && typeof clickRes === 'object') {
@@ -429,6 +461,9 @@ class XolaBotInstance extends DiscordBotBase {
                 if (Array.isArray(clickRes.cds)) this._npcCds = clickRes.cds;
             } else if (clickRes !== null && typeof clickRes === 'number') {
                 clicked = clickRes;
+            } else if (clickRes === null) {
+                // Không tìm thấy message/button → không click được, log để biết trạng thái DOM
+                this.log(`[NPC] ⚠️ Không tìm thấy msg/button (bText=${bText ? bText.length : 0})`);
             }
             
             // Check echo to see if there's any interaction failure
@@ -455,6 +490,8 @@ class XolaBotInstance extends DiscordBotBase {
         }
         
         this._battleHpInit = false;
+        // Đếm thời gian từ lúc TRẬN KẾT THÚC để tiến hành vòng mới (không tính từ lúc bắt đầu trận)
+        this.state.lastNpc = Date.now();
         return result || 'timeout';
     }
 
@@ -2325,7 +2362,7 @@ class XolaBotInstance extends DiscordBotBase {
             log('JSON.parse Hooked!');
 
             if (!window._quizSendTimer) {
-                window._quizSendTimer = setInterval(function() {
+                function _quizFlush() {
                     if (!window._quizDetector) return;
                     var q = window._quizSendQueue;
                     if (!q || !q.length) return;
@@ -2343,7 +2380,9 @@ class XolaBotInstance extends DiscordBotBase {
                             else r.text().then(function(t){ log('⚠️ Gửi s=' + r.status + ' ' + t.slice(0, 80)); });
                         }).catch(function(e){ log('Gửi err: ' + e.message); });
                     }
-                }, 100);
+                }
+                window._quizFlushNow = _quizFlush;
+                window._quizSendTimer = setInterval(_quizFlush, 50);
             }
 
             window._quizDetector = true;
@@ -2368,6 +2407,7 @@ class XolaBotInstance extends DiscordBotBase {
         return this.exec(`(() => {
             if (!window._quizSendQueue) window._quizSendQueue = [];
             window._quizSendQueue.push({ channel_id: ${JSON.stringify(channel_id)}, content: ${JSON.stringify(content)} });
+            if (window._quizFlushNow) window._quizFlushNow();
             return true;
         })()`);
     }
