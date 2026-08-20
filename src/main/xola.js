@@ -990,6 +990,9 @@ class XolaBotInstance extends DiscordBotBase {
         this._towerBossWait = false;
         await this.startTowerDetector();
         this._towerMsgId = null;
+        // Cờ: chỉ nhận "Kết Thúc/Ngã Xuống" sau khi đã thực sự bắt được embed trận NÀY đang thao tác.
+        // Chặn nhầm embed kết quả trận TRƯỚC còn sót trong DOM → tưởng đã kết thúc, gửi lại lệnh mới.
+        this._towerSawBattle = false;
         await this.exec(`(() => { window._towerCmdId = null; window._towerChannelId = null; window._towerGuildId = null; window._towerBoundMid = null; return true; })()`);
 
         // Gõ !luanhoi để bắt đầu
@@ -1060,7 +1063,18 @@ class XolaBotInstance extends DiscordBotBase {
                 this.state.autoTower = false;
                 return;
             }
-            if (embed) break;
+            if (embed) {
+                // CHỈ nhận embed trận ĐANG HOẠT ĐỘNG (battle/buff/boss) — bỏ qua embed kết quả trận TRƯỚC
+                // (tower-end-win/lose) còn sót trong DOM, tránh bind nhầm rồi thao tác lên embed đã kết thúc.
+                const waitPhase = this._towerDetectPhase(embedText);
+                if (waitPhase === 'battle' || waitPhase === 'boss-battle' || waitPhase === 'buff' || waitPhase === 'boss-defeated' || waitPhase === 'boss-gamble' || waitPhase === 'difficulty-select') {
+                    this._towerSawBattle = true;
+                    break;
+                }
+                embed = null;
+                embedText = '';
+                msgText = '';
+            }
             if (await this.handleRateLimit('[TOWER]', '!luanhoi')) continue;
         }
         if (!embed) {
@@ -1105,21 +1119,29 @@ class XolaBotInstance extends DiscordBotBase {
                 await this.exec(`(() => { window._towerBoundMid = ${JSON.stringify(domLatest.mid)}; return true; })()`);
             }
             const embedText = domLatest ? (domLatest.full || '') : (await this._towerFallbackEmbed());
-            let msgText = await this.getLastMessageText() || '';
-            // Bổ sung từ DOM: nếu tin Kết thúc/Ngã xuống là tin text riêng thì lấy luôn
-            const domMsgText = await this.getLastMessageText() || '';
+            const phaseChk = this._towerDetectPhase(embedText);
+            // Đã bắt được embed trận đang thao tác (battle/buff/boss/...) → cho phép nhận kết thúc trận này
+            if (phaseChk === 'battle' || phaseChk === 'boss-battle' || phaseChk === 'buff' || phaseChk === 'boss-defeated' || phaseChk === 'boss-gamble' || phaseChk === 'difficulty-select') {
+                this._towerSawBattle = true;
+            }
+            // Check text của ĐÚNG msg đang bind (_towerMsgId) — KHÔNG dùng getLastMessageText() (article cuối DOM)
+            // vì có thể bắt nhầm embed/text kết quả trận TRƯỚC còn sót → tưởng đã kết thúc, gửi lại lệnh mới.
+            let msgText = await this._towerBoundMsgText() || '';
+            const domMsgText = await this._towerBoundMsgText() || '';
             if (/Kết Thúc Luân Hồi|Ngã Xuống Luân Hồi/i.test(domMsgText)) msgText = domMsgText;
 
             // Check non-embed messages first (tower end results)
             const msgPhase = this._towerDetectPhase(msgText);
-            if (msgPhase === 'tower-end-win') {
+            // CHỈ chấp nhận "kết thúc" khi đã thực sự thao tác trận này (_towerSawBattle) — nếu chưa thì đó là
+            // embed kết quả trận TRƯỚC còn sót trong DOM → bỏ qua, tiếp tục chờ embed trận mới.
+            if (this._towerSawBattle && msgPhase === 'tower-end-win') {
                 this.log(`[TOWER] 🏆 Kết Thúc Luân Hồi Tháp! Nhận thưởng.`);
                 // Extract reward info from message
                 const rewardLines = msgText.split('\n').filter(l => /💰|💎|⭐/.test(l));
                 rewardLines.forEach(l => this.log(`[TOWER] ${l.trim()}`));
                 return;
             }
-            if (msgPhase === 'tower-end-lose') {
+            if (this._towerSawBattle && msgPhase === 'tower-end-lose') {
                 this.log(`[TOWER] 💀 Ngã Xuống Luân Hồi Tháp!`);
                 const rewardLines = msgText.split('\n').filter(l => /💰|💎|⭐/.test(l));
                 rewardLines.forEach(l => this.log(`[TOWER] ${l.trim()}`));
@@ -1130,13 +1152,13 @@ class XolaBotInstance extends DiscordBotBase {
 
             // Kết quả thắng/thua của tháp là EDIT chính embed battle (cùng message_id) — content rỗng nên msgText
             // không bắt được; phase (từ embed full) mới là nguồn đúng. Xử lý cả 2 nhánh để không phải chờ timeout.
-            if (phase === 'tower-end-win') {
+            if (this._towerSawBattle && phase === 'tower-end-win') {
                 this.log(`[TOWER] 🏆 Kết Thúc Luân Hồi Tháp! Nhận thưởng.`);
                 const rewardLines = embedText.split('\n').filter(l => /💰|💎|⭐/.test(l));
                 rewardLines.forEach(l => this.log(`[TOWER] ${l.trim()}`));
                 return;
             }
-            if (phase === 'tower-end-lose') {
+            if (this._towerSawBattle && phase === 'tower-end-lose') {
                 this.log(`[TOWER] 💀 Ngã Xuống Luân Hồi Tháp!`);
                 const rewardLines = embedText.split('\n').filter(l => /💰|💎|⭐/.test(l));
                 rewardLines.forEach(l => this.log(`[TOWER] ${l.trim()}`));
