@@ -61,19 +61,31 @@ let mainWin = null;
 let loginWin = null;
 const botMap = {}; // idx → { bot: PokeBotInstance | XolaBotInstance }
 
-// Ctrl + mouse scroll để phóng to / thu nhỏ giao diện (Electron không hỗ trợ sẵn)
+// Ctrl + mouse scroll để phóng to / thu nhỏ giao diện.
+// Lưu ý: before-input-event chỉ nhận keyboard — wheel phải inject vào trang và poll.
 function attachZoomControl(wc) {
     if (!wc || wc.__zoomCtrlAttached) return;
     wc.__zoomCtrlAttached = true;
-    wc.on('before-input-event', (event, input) => {
-        if (input.type !== 'mouseWheel' || !input.control) return;
-        event.preventDefault();
-        const deltaY = typeof input.wheelDeltaY === 'number' ? input.wheelDeltaY : (input.wheelDelta || 0);
-        let factor = wc.getZoomFactor();
-        factor = deltaY > 0 ? factor * 0.9 : factor * 1.1;
-        factor = Math.min(5, Math.max(0.2, factor));
-        wc.setZoomFactor(factor);
-    });
+
+    function injectZoomWheel() {
+        try {
+            wc.executeJavaScript(`(() => {
+                if (window.__zoomCtrlInjected) return;
+                window.__zoomCtrlInjected = true;
+                window.__zoomPending = 0;
+                window.addEventListener('wheel', (e) => {
+                    if (!e.ctrlKey) return;
+                    e.preventDefault();
+                    window.__zoomPending += (e.deltaY < 0 ? 1 : -1);
+                }, { passive: false });
+            })()`).catch(() => {});
+        } catch {}
+    }
+    injectZoomWheel();
+    wc.on('did-finish-load', injectZoomWheel);
+    wc.on('did-navigate', injectZoomWheel);
+
+    // Keyboard zoom (Ctrl+=, Ctrl+-, Ctrl+0) — before-input-event hoạt động cho keyboard
     wc.on('before-input-event', (event, input) => {
         if (input.type === 'keyDown' && input.control) {
             if (input.key === '0') { event.preventDefault(); wc.setZoomFactor(1); }
@@ -84,6 +96,22 @@ function attachZoomControl(wc) {
                 wc.setZoomFactor(factor);
             }
         }
+    });
+
+    // Poll biến pending trên trang rồi áp zoom — wheel không thể gửi trực tiếp lên main
+    if (!wc.__zoomPollTimer) {
+        wc.__zoomPollTimer = setInterval(() => {
+            wc.executeJavaScript('window.__zoomPending || 0').then(p => {
+                if (!p) return;
+                wc.executeJavaScript('window.__zoomPending = 0').catch(() => {});
+                let factor = wc.getZoomFactor();
+                factor = p > 0 ? Math.min(5, factor * 1.1) : Math.max(0.2, factor / 1.1);
+                wc.setZoomFactor(factor);
+            }).catch(() => {});
+        }, 120);
+    }
+    wc.on('destroyed', () => {
+        if (wc.__zoomPollTimer) { clearInterval(wc.__zoomPollTimer); wc.__zoomPollTimer = null; }
     });
 }
 
