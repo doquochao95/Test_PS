@@ -347,6 +347,22 @@ ipcMain.handle('bot-tower-max-stage', (e, idx, value) => {
     if (entry && entry.bot && entry.bot.updateTowerMaxStage) entry.bot.updateTowerMaxStage(value);
 });
 
+ipcMain.handle('bot-tower-cooldowns', (e, idx, arr) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot && entry.bot.updateTowerCooldowns) entry.bot.updateTowerCooldowns(arr);
+});
+
+ipcMain.handle('bot-auto-click-cooldowns', (e, idx, arr) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot && entry.bot.updateAutoClickCooldowns) entry.bot.updateAutoClickCooldowns(arr);
+});
+
+ipcMain.handle('bot-toggle-auto', (e, idx) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot && entry.bot.toggleAuto) return entry.bot.toggleAuto();
+    return 'ignored';
+});
+
 ipcMain.handle('bot-update-npc-target', (e, idx, name) => {
     const entry = botMap[idx];
     if (entry && entry.bot) entry.bot.npcTarget = name;

@@ -15,7 +15,7 @@ class XolaBotInstance extends DiscordBotBase {
     constructor(wc, profile) {
         super(wc, profile, 'xola');
         this.state = {
-            autoNpc: false, autoBoss: false, autoGift: false, autoTower: false, autoQuiz: false,
+            autoNpc: false, autoBoss: false, autoGift: false, autoTower: false, autoClick: false, autoQuiz: false,
             isRunning: false, lastNpc: 0,
             paused: false, browserClosed: false, inBreak: false,
             sessionStart: Date.now(), breakUntil: 0,
@@ -25,7 +25,8 @@ class XolaBotInstance extends DiscordBotBase {
         this.npcSequence = null;
         this.bossMode = false;
         this.bossCooldowns = [0, 9, 12, null, null, null, null, null];
-        this.towerCooldowns = [0, 2, 2, 2, null, null, null, null];
+        this.towerCooldowns = [null, null, null, null, null, null, null, null];
+        this.autoClickCooldowns = [null, null, null, null, null, null, null, null];
         this.towerMaxStage = 20;
         this.npcDelay = 60;
         this.towerSkill1Delay = 700;
@@ -696,6 +697,35 @@ class XolaBotInstance extends DiscordBotBase {
         this.log(`[TOWER] maxStage (tầng tối đa): ${this.towerMaxStage}`);
     }
 
+    updateTowerCooldowns(arr) {
+        if (!Array.isArray(arr) || arr.length !== 4) return;
+        const userCds = arr.map((v, i) => {
+            const n = parseInt(v, 10);
+            if (Number.isNaN(n)) return null;
+            if (n < 0) return null;
+            return n;
+        });
+        this.towerCooldowns = [null, null, null, null, ...userCds];
+        this.log(`[TOWER] CD input (skill 5-8): ${userCds.map(v => v === null ? '-' : v).join(', ')}`);
+    }
+
+    updateAutoClickCooldowns(arr) {
+        if (!Array.isArray(arr) || arr.length !== 8) return;
+        this.autoClickCooldowns = arr.map((v, i) => {
+            const n = parseInt(v, 10);
+            if (Number.isNaN(n)) return null;
+            if (n < 0) return null;
+            return n;
+        });
+        this.log(`[AUTO-CD] CD input: ${this.autoClickCooldowns.map(v => v === null ? '-' : v).join(', ')}`);
+    }
+
+    async toggleAuto() {
+        this.state.autoClick = !this.state.autoClick;
+        this.log(`[TOWER] Auto CD Mode: ${this.state.autoClick ? 'BẬT' : 'TẮT'}`);
+        return this.state.autoClick ? 'tower-auto-on' : 'tower-auto-off';
+    }
+
     _towerParseFloor(text) {
         if (!text) return 0;
         const m = text.match(/Tầng\s*(\d+)/i);
@@ -720,8 +750,20 @@ class XolaBotInstance extends DiscordBotBase {
         return this.state.autoTower ? 'tower-on' : 'tower-off';
     }
 
-    async clickTowerButton(needHeal) {
-        const cdValues = JSON.stringify(this.towerCooldowns);
+    async clickTowerButton(needHeal, realCdsFromEmbed = null) {
+        // Build cdValues: first 4 from embed (realCdsFromEmbed), last 4 from user input
+        const userCds = this.towerCooldowns.slice(4);
+        const baseCdValues = [];
+        for (let i = 0; i < 8; i++) {
+            if (i < 4 && realCdsFromEmbed && realCdsFromEmbed[i] !== undefined && realCdsFromEmbed[i] >= 0) {
+                baseCdValues[i] = realCdsFromEmbed[i];
+            } else if (i >= 4 && userCds[i - 4] !== null && userCds[i - 4] !== undefined) {
+                baseCdValues[i] = userCds[i - 4];
+            } else {
+                baseCdValues[i] = null;
+            }
+        }
+        const cdValues = JSON.stringify(baseCdValues);
         const cdsState = JSON.stringify(this._towerCds || new Array(8).fill(0));
         const needHealFlag = !!needHeal;
         const targetMid = JSON.stringify(this._towerMsgId || '');
@@ -825,17 +867,29 @@ class XolaBotInstance extends DiscordBotBase {
             const healIdx = allBtns.length >= 4 ? 3 : -1;
             const order = [];
             if (needHeal && healIdx >= 0) order.push(healIdx);
-            for (let oi = cdValues.length - 1; oi >= 0; oi--) if (oi !== healIdx) order.push(oi);
+            for (let oi = cdValues.length - 1; oi >= 1; oi--) if (oi !== healIdx) order.push(oi);
             const idx = await window.__xolaSkill.byCooldownStatic(allBtns, order, cds, cdValues, healIdx, ${JSON.stringify(this._towerLastSkill == null ? -1 : this._towerLastSkill)});
             return { idx: idx, cds: cds };
         })()`);
     }
 
-    async clickTowerBossButton(needHeal) {
+    async clickTowerBossButton(needHeal, realCdsFromEmbed = null) {
         if (!this.state.autoTower) return -1;
-        const needHealFlag = needHeal ? 'true' : 'false';
-        const cdValues = JSON.stringify(this.towerCooldowns || [0, 0, 0, 0, 0, 0, 0, 0]);
+        // Build cdValues: first 4 from embed (realCdsFromEmbed), last 4 from user input
+        const userCds = this.towerCooldowns.slice(4);
+        const baseCdValues = [];
+        for (let i = 0; i < 8; i++) {
+            if (i < 4 && realCdsFromEmbed && realCdsFromEmbed[i] !== undefined && realCdsFromEmbed[i] >= 0) {
+                baseCdValues[i] = realCdsFromEmbed[i];
+            } else if (i >= 4 && userCds[i - 4] !== null && userCds[i - 4] !== undefined) {
+                baseCdValues[i] = userCds[i - 4];
+            } else {
+                baseCdValues[i] = null;
+            }
+        }
+        const cdValues = JSON.stringify(baseCdValues);
         const cdsState = JSON.stringify(this._towerCds || new Array(8).fill(0));
+        const needHealFlag = needHeal ? 'true' : 'false';
         const targetMid = JSON.stringify(this._towerMsgId || '');
         return this.exec(`(async () => {
             const msg0 = window.__xolaFindMsg ? window.__xolaFindMsg(${targetMid}) : (() => { const m = document.querySelectorAll('[role="article"]'); return m[m.length - 1] || null; })();
@@ -859,7 +913,7 @@ class XolaBotInstance extends DiscordBotBase {
             const healIdx = allBtns.length >= 4 ? 3 : -1;
             const order = [];
             if (needHeal && healIdx >= 0) order.push(healIdx);
-            for (let oi = cdValues.length - 1; oi >= 0; oi--) if (oi !== healIdx) order.push(oi);
+            for (let oi = cdValues.length - 1; oi >= 1; oi--) if (oi !== healIdx) order.push(oi);
             if (!window.__xolaSkill.byCooldownStatic) {
                 window.__xolaSkill.byCooldownStatic = async function(allBtns, order, cds, cdValues, healIdx, skipIdx) {
                     var hi = healIdx == null ? -1 : healIdx;
@@ -886,6 +940,49 @@ class XolaBotInstance extends DiscordBotBase {
             }
             const idx = await window.__xolaSkill.byCooldownStatic(allBtns, order, cds, cdValues, healIdx, ${JSON.stringify(this._towerLastSkill == null ? -1 : this._towerLastSkill)});
             return { idx: idx, cds: cds };
+        })()`);
+    }
+
+    // Auto CD clicker: click skill trên embed đã bind (mid) theo CD input this.cooldowns
+    // - msg: embed đã bind (tìm qua __xolaFindMsg(mid))
+    // - cdValues: this.cooldowns (null=không dùng, 0=luôn sẵn sàng, >0=CD giây)
+    // - Trả về: true=clicked, false=không skill nào sẵn sàng, null=lỗi (embed mất/button disabled)
+    async clickAutoClickButton(boundMid) {
+        const cdValues = JSON.stringify(this.autoClickCooldowns || [null, null, null, null, null, null, null, null]);
+        const targetMid = JSON.stringify(boundMid || '');
+        return this.exec(`(async () => {
+            if (!window.__xolaFindMsg) return null;
+            const msg0 = window.__xolaFindMsg(${targetMid});
+            if (!msg0) return null;
+            // Chỉ cần có button là click được (không bắt buộc embed "Trạng Thái" như Tower)
+            if (!msg0.querySelector('button')) return null;
+            const msg = msg0;
+            const allPhysicalBtns = msg.querySelectorAll('button');
+            if (allPhysicalBtns.length === 0) return false;
+            // Auto CD: dùng tất cả button (không bỏ button đầu như Tower)
+            const allBtns = Array.from(allPhysicalBtns);
+            const cdValues = ${cdValues};
+            // CD state lưu trong window để persist giữa các lần gọi
+            if (!window._autoClickCds) window._autoClickCds = new Array(8).fill(0);
+            const cds = window._autoClickCds;
+            // Order: ưu tiên skill có CD input > 0, sau đó các skill còn lại
+            // Ưu tiên index cao hơn (skill mạnh hơn thường ở cuối)
+            const order = [];
+            for (let i = allBtns.length - 1; i >= 0; i--) {
+                if (cdValues[i] != null && cdValues[i] >= 0) order.push(i);
+            }
+            for (let i = allBtns.length - 1; i >= 0; i--) {
+                if (cdValues[i] == null) order.push(i);
+            }
+            for (const idx of order) {
+                if (!allBtns[idx]) continue;
+                if (allBtns[idx].disabled) continue;
+                const cd = cdValues[idx];
+                if (cd == null) { allBtns[idx].click(); return true; } // null = không dùng CD, click luôn
+                if (cd === 0) { allBtns[idx].click(); cds[idx] = 1; return true; } // 0 = luôn sẵn sàng
+                if (cds[idx] <= 0) { allBtns[idx].click(); cds[idx] = cd; return true; }
+            }
+            return false; // không skill nào sẵn sàng
         })()`);
     }
 
@@ -983,6 +1080,56 @@ class XolaBotInstance extends DiscordBotBase {
         if (hasHp) return 'battle';
         if (/Chọn 1 cổng|Càng hiếm buff càng mạnh|Buffs:|Phàm|Huyền/i.test(text)) return 'buff';
         return 'unknown';
+    }
+
+// Auto CD Mode: DOM-only clicker, không gửi lệnh.
+    // - Lấy article cuối DOM (embed cuối), bind và click skill theo CD input.
+    // - Nếu embed biến mất khỏi DOM → re-scan, lấy article cuối mới.
+    // - Dùng CD input: this.cooldowns (null/0/>0).
+    async execAutoClick() {
+        this.log(`[AUTO-CD] ⚡ Bắt đầu Auto CD clicker...`);
+        let boundMid = null;
+
+        while (this.state.autoClick && !this.state.paused && !this.state.browserClosed) {
+            // 1) Lấy article cuối DOM (embed cuối cùng) - KHÔNG filter tower
+            const result = await this.exec(`(() => {
+                const msgs = document.querySelectorAll('[role="article"]');
+                if (!msgs.length) return null;
+                const last = msgs[msgs.length - 1];
+                const embed = last.querySelector('article[class*="embedFull"]');
+                if (!embed) return null;
+                const mid = last.getAttribute('data-list-item-id') || '';
+                if (!mid) return null;
+                return { mid, full: embed.textContent || '' };
+            })()`);
+
+            if (!result) {
+                this.log(`[AUTO-CD] ⏳ Không tìm thấy embed cuối DOM, chờ...`);
+                await this.delay(this.rand(1000, 2000));
+                continue;
+            }
+
+            // 2) Bind: lần đầu hoặc embed cũ mất → lấy article cuối DOM
+            if (!boundMid || boundMid !== result.mid) {
+                boundMid = result.mid;
+                await this.exec(`(() => { window._autoClickBoundMid = ${JSON.stringify(boundMid)}; return true; })()`);
+                this.log(`[AUTO-CD] 🔗 Bind embed cuối: ${boundMid}`);
+            }
+
+            // 3) Click skill trên embed đã bind
+            const needHeal = false;
+            const clickRes = await this.clickAutoClickButton(needHeal, boundMid);
+            if (clickRes === null) {
+                boundMid = null;
+                await this.exec(`(() => { window._autoClickBoundMid = null; return true; })()`);
+                this.log(`[AUTO-CD] ⚠️ Click thất bại, reset bind`);
+            } else if (clickRes === false) {
+                // Không skill nào sẵn sàng
+            }
+
+await this.delay(this.rand(500, 1000));
+        }
+        this.log(`[AUTO-CD] 🛑 Dừng Auto CD clicker.`);
     }
 
     async execTower() {
@@ -1188,7 +1335,7 @@ class XolaBotInstance extends DiscordBotBase {
                     this.log(`[TOWER] ✅ Đã chọn ${stepLabel}: ${buffResult.text || buffResult.index}`);
                 }
                 lastBuffSig = buffSig;
-                await this.delay(this.rand(1500, 3000));
+                await this.delay(this.rand(1250, 2000));
                 continue;
             }
 
@@ -1200,6 +1347,12 @@ class XolaBotInstance extends DiscordBotBase {
                 // Bind message đang chiến từ DOM ngay đầu trận — không lệ thuộc queue WS (có thể rỗng)
                 const battleMid = await this._towerBindFromDom();
                 if (battleMid) this.log(`[TOWER] Bind battle msg: ${battleMid}`);
+
+                // Reset 4 skill cuối (indices 4-7) về sẵn sàng khi chuyển trận mới
+                if (this._towerCds && this._towerCds.length >= 8) {
+                    for (let ri = 4; ri < 8; ri++) this._towerCds[ri] = 0;
+                    this.log(`[TOWER] 🔄 Reset skill 5-8 CD về 0 cho trận mới`);
+                }
 
                 // Không reset cooldown giữa các tầng — chỉ khởi tạo CD ở start !luanhoi, CD giữ nguyên qua mọi battle
 
@@ -1269,9 +1422,10 @@ class XolaBotInstance extends DiscordBotBase {
                         this._towerTickAll();
                     }
                     // CD THẬT lấy từ embed ngay trước khi click — cùng snapshot bText (game là nguồn chân lý)
+                    // Chỉ cập nhật 4 skill đầu (indices 0-3) từ embed, 4 skill cuối (4-7) dùng input user + auto-reset
                     const realCds = this._towerRealCdsFromText(bText);
                     if (Array.isArray(realCds)) {
-                        for (let ci = 0; ci < this._towerCds.length; ci++) {
+                        for (let ci = 0; ci < 4 && ci < this._towerCds.length; ci++) {
                             if (realCds[ci] !== undefined && realCds[ci] >= 0) this._towerCds[ci] = realCds[ci];
                         }
                     }
@@ -1295,8 +1449,8 @@ class XolaBotInstance extends DiscordBotBase {
                     // Click skill button
                     let clicked = -1;
                     const clickRes = isBoss
-                        ? await this.clickTowerBossButton(needHeal)
-                        : await this.clickTowerButton(needHeal);
+                        ? await this.clickTowerBossButton(needHeal, realCds)
+                        : await this.clickTowerButton(needHeal, realCds);
                     if (clickRes && typeof clickRes === 'object') {
                         clicked = clickRes.idx;
                         if (Array.isArray(clickRes.cds)) this._towerCds = clickRes.cds;
@@ -1304,7 +1458,7 @@ class XolaBotInstance extends DiscordBotBase {
                         clicked = clickRes;
                     }
 
-                    await this.delay(this.rand(2500, 4000));
+                    await this.delay(this.rand(1250, 2000));
 
                     if (clicked !== null && clicked !== -1) {
                         turn++;
@@ -1345,7 +1499,7 @@ class XolaBotInstance extends DiscordBotBase {
                     // Chọn cửa cược — click nút đầu tiên (⬆️) để tiếp tục leo
                     this.log(`[TOWER] 🎲 Đánh cược độ khó — tự chọn cửa đầu tiên.`);
                     await this._towerClickContinueOrEnd('continue');
-                    await this.delay(this.rand(1500, 3000));
+                    await this.delay(this.rand(1250, 2000));
                     continue;
                 }
 
@@ -1382,7 +1536,7 @@ class XolaBotInstance extends DiscordBotBase {
                 if (diffResult && diffResult.index >= 0) {
                     this.log(`[TOWER] ✅ Đã chọn độ khó: ${diffResult.text || diffResult.index}`);
                 }
-                await this.delay(this.rand(1500, 3000));
+                await this.delay(this.rand(1250, 2000));
                 continue;
             }
 
@@ -2524,6 +2678,15 @@ class XolaBotInstance extends DiscordBotBase {
                     await this.safeDelay(this.rand(3000, 5000));
                     continue;
                 }
+                if (this.state.autoClick && !this.state.isRunning) {
+                    this.state.isRunning = true;
+                    this.state.currentAction = 'auto-click';
+                    try {
+                        await this.execAutoClick();
+                    } finally { this.state.isRunning = false; this.state.currentAction = ''; }
+                    await this.safeDelay(this.rand(1000, 2000));
+                    continue;
+                }
                 if (this.state.autoNpc && !this.state.isRunning && this.npcSequence) {
                     const npcCooldown = this.npcDelay * 1000;
                     if (now - this.state.lastNpc >= npcCooldown) {
@@ -2617,6 +2780,7 @@ class XolaBotInstance extends DiscordBotBase {
             autoBoss: this.state.autoBoss,
             autoGift: this.state.autoGift,
             autoTower: this.state.autoTower,
+            autoClick: this.state.autoClick,
             autoQuiz: this.state.autoQuiz,
             running: this.loopRunning,
             inBreak: this.state.inBreak || false,

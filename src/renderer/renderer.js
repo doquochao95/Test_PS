@@ -210,7 +210,24 @@ function buildProfileCards() {
                 <div class="p-btns-row">
                     <span title="Tầng tối đa cần vượt (bội số 10) — hạ boss tầng này xong sẽ tự Rút lui" style="font-size:10px;color:#888;line-height:22px">🏰 Tối đa</span>
                     <input id="tms-${i}" type="number" min="10" step="10" value="20" oninput="updateTowerMaxStage(${i})" style="width:55px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Tầng tối đa cần vượt (bội số 10)">
+                    <span title="Auto CD: 4 skill cuối (skill 5-8). Skill 1-4 lấy CD từ embed. Khi chuyển trận mới, 4 skill cuối tự reset sẵn sàng." style="font-size:10px;color:#888;line-height:22px">🏰 CD</span>
+                    <input id="tcd5-${i}" type="number" min="0" oninput="updateTowerCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD skill 5 (giây), 0 = luôn sẵn sàng">
+                    <input id="tcd6-${i}" type="number" min="0" oninput="updateTowerCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD skill 6">
+                    <input id="tcd7-${i}" type="number" min="0" oninput="updateTowerCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD skill 7">
+                    <input id="tcd8-${i}" type="number" min="0" oninput="updateTowerCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="CD skill 8">
                     <button id="towerbtn-${i}" onclick="toggleTower(${i})" title="Bật/tắt chế độ Luân Hồi Tháp" disabled style="display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">🏰 Tower</button>
+                </div>
+                <div class="p-btns-row">
+                    <span title="Auto click skill trên embed cuối DOM theo CD riêng (để trống = không dùng, 0 = luôn sẵn sàng)" style="font-size:10px;color:#888;line-height:22px">⚡ CD</span>
+                    <input id="acd1-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 1 (giây), để trống = không dùng, 0 = luôn sẵn sàng">
+                    <input id="acd2-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 2">
+                    <input id="acd3-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 3">
+                    <input id="acd4-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 4">
+                    <input id="acd5-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 5">
+                    <input id="acd6-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 6">
+                    <input id="acd7-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 7">
+                    <input id="acd8-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 8">
+                    <button id="autobtn-${i}" onclick="toggleAuto(${i})" title="Bật/tắt Auto CD (click skill theo CD input)" disabled style="display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">⚡ Auto</button>
                 </div>
                 </div>
             </div>
@@ -324,7 +341,8 @@ async function updateNpcTarget(idx) {
 }
 
 function readCds(prefix, idx) {
-    return [1, 2, 3, 4, 5, 6, 7, 8].map(i => {
+    const indices = prefix === 'tcd' ? [5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7, 8];
+    return indices.map(i => {
         const el = document.getElementById(`${prefix}${i}-${idx}`);
         const v = el ? el.value.trim() : '';
         if (v === '') return NaN;
@@ -368,6 +386,24 @@ async function updateTowerMaxStage(idx) {
     const el = document.getElementById(`tms-${idx}`);
     if (!el) return;
     await window.api.botTowerMaxStage(idx, parseInt(el.value, 10) || 20);
+}
+
+async function updateTowerCooldowns(idx) {
+    const cds = readCds('tcd', idx);
+    await window.api.botTowerCooldowns(idx, cds);
+}
+
+async function updateAutoClickCooldowns(idx) {
+    const cds = readCds('acd', idx);
+    await window.api.botAutoClickCooldowns(idx, cds);
+}
+
+async function toggleAuto(idx) {
+    const result = await window.api.botToggleAuto(idx);
+    const btn = document.getElementById(`towerautobtn-${idx}`);
+    if (result === 'tower-auto-on' && btn) { btn.style.background = '#5a1a2e'; btn.style.borderColor = '#7a2a3e'; }
+    else if (result === 'tower-auto-off' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
+    pollStatus();
 }
 
 async function toggleTower(idx) {
@@ -590,6 +626,12 @@ async function pollStatus() {
             if (giftBtn) { giftBtn.disabled = true; giftBtn.style.background = '#0f3460'; giftBtn.style.borderColor = '#1a1a4e'; }
             if (quizBtn) { quizBtn.disabled = true; quizBtn.style.background = '#0f3460'; quizBtn.style.borderColor = '#1a1a4e'; }
             if (towerBtn) { towerBtn.disabled = true; towerBtn.style.background = '#0f3460'; towerBtn.style.borderColor = '#1a1a4e'; }
+            const autoBtn = document.getElementById(`autobtn-${i}`);
+            if (autoBtn) { autoBtn.disabled = true; autoBtn.style.background = '#0f3460'; autoBtn.style.borderColor = '#1a1a4e'; autoBtn.textContent = '⚡ Auto'; }
+            [5, 6, 7, 8].forEach(j => {
+                const cdEl = document.getElementById(`tcd${j}-${i}`);
+                if (cdEl) cdEl.disabled = true;
+            });
             const npcInput = document.getElementById(`npcinput-${i}`);
             if (npcInput) npcInput.disabled = true;
             [1, 2, 3, 4].forEach(j => {
@@ -693,6 +735,16 @@ async function pollStatus() {
             towerBtn.style.background = s.autoTower ? '#5a1a2e' : '#0f3460';
             towerBtn.style.borderColor = s.autoTower ? '#7a2a3e' : '#1a1a4e';
         }
+        const autoBtn = document.getElementById(`autobtn-${i}`);
+        if (autoBtn) {
+            autoBtn.disabled = false;
+            autoBtn.style.background = s.autoClick ? '#5a1a2e' : '#0f3460';
+            autoBtn.style.borderColor = s.autoClick ? '#7a2a3e' : '#1a1a4e';
+        }
+        [5, 6, 7, 8].forEach(j => {
+            const cdEl = document.getElementById(`tcd${j}-${i}`);
+            if (cdEl) cdEl.disabled = false;
+        });
         const tmsEl = document.getElementById(`tms-${i}`);
         if (tmsEl && s.towerMaxStage) tmsEl.value = s.towerMaxStage;
         const npcInput = document.getElementById(`npcinput-${i}`);
