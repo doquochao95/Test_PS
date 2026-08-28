@@ -723,6 +723,7 @@ class XolaBotInstance extends DiscordBotBase {
     async toggleAuto() {
         this.state.autoClick = !this.state.autoClick;
         this.log(`[TOWER] Auto CD Mode: ${this.state.autoClick ? 'BẬT' : 'TẮT'}`);
+        if (this.state.autoClick && !this.loopRunning) this.startBot();
         return this.state.autoClick ? 'tower-auto-on' : 'tower-auto-off';
     }
 
@@ -1095,16 +1096,20 @@ class XolaBotInstance extends DiscordBotBase {
             const result = await this.exec(`(() => {
                 const msgs = document.querySelectorAll('[role="article"]');
                 if (!msgs.length) return null;
-                const last = msgs[msgs.length - 1];
-                const embed = last.querySelector('article[class*="embedFull"]');
-                if (!embed) return null;
-                const mid = last.getAttribute('data-list-item-id') || '';
-                if (!mid) return null;
-                return { mid, full: embed.textContent || '' };
+                // Tìm embed có button (battle-like) từ cuối lên
+                for (let i = msgs.length - 1; i >= 0; i--) {
+                    const embed = msgs[i].querySelector('article[class*="embedFull"]');
+                    if (!embed) continue;
+                    if (!msgs[i].querySelector('button')) continue;
+                    const mid = msgs[i].getAttribute('data-list-item-id') || '';
+                    if (!mid) continue;
+                    return { mid, full: embed.textContent || '' };
+                }
+                return null;
             })()`);
 
             if (!result) {
-                this.log(`[AUTO-CD] ⏳ Không tìm thấy embed cuối DOM, chờ...`);
+                this.log(`[AUTO-CD] ⏳ Không tìm thấy embed có button, chờ...`);
                 await this.delay(this.rand(1000, 2000));
                 continue;
             }
@@ -1228,7 +1233,7 @@ await this.delay(this.rand(500, 1000));
             const dbg = await this.exec(`(() => {
                 const all = document.querySelectorAll('[role="article"]');
                 const last = all.length ? all[all.length - 1] : null;
-                return { cmdId: window._towerCmdId || '', bound: window._towerBoundMid || '', articles: all.length, lastText: last ? (last.textContent || '').slice(0, 80) : '' };
+                return { cmdId: window._towerCmdId || '', bound: ${JSON.stringify(this._towerMsgId || '')}, articles: all.length, lastText: last ? (last.textContent || '').slice(0, 80) : '' };
             })()`);
             this.log(`[TOWER] ⚠️ Bot không phản hồi kịp thời. DBG ${JSON.stringify(dbg)}`);
             return;
@@ -1259,12 +1264,7 @@ await this.delay(this.rand(500, 1000));
             // CHỈ DOM: đọc embed tower mới nhất SAU anchor (reply lệnh !luanhoi của mình).
             // _towerDomLatest ưu tiên article reply lệnh mình (refSel cmdId) nên không bắt nhầm tower người khác.
             const domLatest = await this._towerDomLatest();
-            // Bind message đang xử lý (battle/buff/gamble) từ DOM — đảm bảo _towerMsgId luôn là tin tower
-            // mới nhất, không phải tin chat xen vào. Click sau đó nhắm đúng message này.
-            if (domLatest && domLatest.mid) {
-                this._towerMsgId = domLatest.mid;
-                await this.exec(`(() => { window._towerBoundMid = ${JSON.stringify(domLatest.mid)}; return true; })()`);
-            }
+            // Bind message 1 lần duy nhất ở start. Không re-bind giữa chừng.
             const embedText = domLatest ? (domLatest.full || '') : (await this._towerFallbackEmbed());
             const phaseChk = this._towerDetectPhase(embedText);
             // Đã bắt được embed trận đang thao tác (battle/buff/boss/...) → cho phép nhận kết thúc trận này
@@ -1344,10 +1344,7 @@ await this.delay(this.rand(500, 1000));
                 const tag = isBoss ? '💀 BOSS' : '⚔️';
                 this.log(`[TOWER] ${tag} Bắt đầu battle...`);
 
-                // Bind message đang chiến từ DOM ngay đầu trận — không lệ thuộc queue WS (có thể rỗng)
-                const battleMid = await this._towerBindFromDom();
-                if (battleMid) this.log(`[TOWER] Bind battle msg: ${battleMid}`);
-
+                // Bind chỉ 1 lần ở đầu tower (đã bind ở startTowerDetector). Không re-bind giữa chừng.
                 // Reset 4 skill cuối (indices 4-7) về sẵn sàng khi chuyển trận mới
                 if (this._towerCds && this._towerCds.length >= 8) {
                     for (let ri = 4; ri < 8; ri++) this._towerCds[ri] = 0;
@@ -1370,16 +1367,8 @@ await this.delay(this.rand(500, 1000));
                     // STRICT BINDING: CHỈ đọc embed của ĐÚNG message đang chiến (_towerMsgId). Không bao giờ
                     // quét _towerDomLatest() giữa trận — nó có thể bắt tower của người khác trong cùng channel.
                     const bText = this._towerMsgId ? ((await this.getLastEmbed(this._towerMsgId))?.full || '') : '';
-                    // Msg đang bind KHÔNG còn embed trong DOM (game delete+create thật) → bám embed tower mới SAU anchor
-                    if (!bText && this._towerMsgId) {
-                        const rebind = await this._towerBindFromDom();
-                        if (rebind && !(rebind === this._towerMsgId || String(this._towerMsgId || '').indexOf(rebind) >= 0 || String(rebind).indexOf(this._towerMsgId || '') >= 0)) {
-                            this.log(`[TOWER] 🔄 Re-bind battle msg (DOM): ${rebind}`);
-                            this._towerMsgId = rebind;
-                            await this.exec(`(() => { window._towerBoundMid = ${JSON.stringify(rebind)}; return true; })()`);
-                            continue;
-                        }
-                    }
+                    // Msg đang bind KHÔNG còn embed trong DOM (game delete+create thật) — trong Tower message ID không đổi, không re-bind
+                    // if (!bText && this._towerMsgId) { ... }
                     let bMsgText = await this._towerBoundMsgText();
                     const bDomMsgText = await this._towerBoundMsgText();
                     if (/Kết Thúc Luân Hồi|Ngã Xuống Luân Hồi/i.test(bDomMsgText)) bMsgText = bDomMsgText;
@@ -1391,7 +1380,7 @@ await this.delay(this.rand(500, 1000));
                     const dbg = await this.exec(`(() => {
                         const all = document.querySelectorAll('[role="article"]');
                         const lastMid = all.length ? (all[all.length - 1].getAttribute('data-list-item-id') || '') : '';
-                        return JSON.stringify({ bound: window._towerBoundMid || '', msgId: ${JSON.stringify(this._towerMsgId || '')}, src: ${JSON.stringify(bSrc)}, articles: all.length, lastMid });
+                        return JSON.stringify({ bound: ${JSON.stringify(this._towerMsgId || '')}, src: ${JSON.stringify(bSrc)}, articles: all.length, lastMid });
                     })()`);
                     this.log(`[TOWER] DBG ${dbg}`);
 
@@ -1521,6 +1510,7 @@ await this.delay(this.rand(500, 1000));
                         break;
                     }
                     if (newPhase !== phase) {
+                        // Tower: message ID KHÔNG ĐỔI suốt quá trình — không re-bind khi phase đổi
                         this._towerBossWait = false;
                         break;
                     }
@@ -1917,6 +1907,8 @@ await this.delay(this.rand(500, 1000));
         })()`);
     }
 
+    // Tìm message battle MỚI nhất (có embed "Trạng Thái") xuất hiện SAU message hiện tại
+    // Dùng khi chuyển từ boss-defeated/buff sang battle mới
     async _towerDomLatest() {
         return this.exec(`(() => {
             function textWithAlt(root) {
