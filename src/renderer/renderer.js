@@ -218,12 +218,8 @@ function buildProfileCards() {
                     <button id="towerbtn-${i}" onclick="toggleTower(${i})" title="Bật/tắt chế độ Luân Hồi Tháp" disabled style="display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">🏰 Tower</button>
                 </div>
                 <div class="p-btns-row">
-                    <span title="Auto click skill trên embed cuối DOM theo CD riêng (để trống = không dùng, 0 = luôn sẵn sàng)" style="font-size:10px;color:#888;line-height:22px">⚡ CD</span>
-                    <input id="acd1-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 1 (giây), để trống = không dùng, 0 = luôn sẵn sàng">
-                    <input id="acd2-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 2">
-                    <input id="acd3-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 3">
-                    <input id="acd4-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 4">
-                    <input id="acd5-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 5">
+                    <span title="Auto CD: 4 skill cuối (skill 5-8). Skill 1-4 không dùng CD (click ngay khi sẵn sàng). Khi chuyển embed mới, 4 skill cuối tự reset sẵn sàng." style="font-size:10px;color:#888;line-height:22px">⚡ CD</span>
+                    <input id="acd5-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 5 (giây), 0 = luôn sẵn sàng">
                     <input id="acd6-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 6">
                     <input id="acd7-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 7">
                     <input id="acd8-${i}" type="number" min="0" oninput="updateAutoClickCooldowns(${i})" style="width:35px;background:#0a0a1a;border:1px solid #1a1a4e;color:#eee;font-size:10px;border-radius:3px;text-align:center;padding:2px" title="Auto CD skill 8">
@@ -341,7 +337,7 @@ async function updateNpcTarget(idx) {
 }
 
 function readCds(prefix, idx) {
-    const indices = prefix === 'tcd' ? [5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7, 8];
+    const indices = (prefix === 'tcd' || prefix === 'acd') ? [5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7, 8];
     return indices.map(i => {
         const el = document.getElementById(`${prefix}${i}-${idx}`);
         const v = el ? el.value.trim() : '';

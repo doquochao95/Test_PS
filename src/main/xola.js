@@ -710,14 +710,14 @@ class XolaBotInstance extends DiscordBotBase {
     }
 
     updateAutoClickCooldowns(arr) {
-        if (!Array.isArray(arr) || arr.length !== 8) return;
+        if (!Array.isArray(arr) || arr.length !== 4) return;
         this.autoClickCooldowns = arr.map((v, i) => {
             const n = parseInt(v, 10);
             if (Number.isNaN(n)) return null;
             if (n < 0) return null;
             return n;
         });
-        this.log(`[AUTO-CD] CD input: ${this.autoClickCooldowns.map(v => v === null ? '-' : v).join(', ')}`);
+        this.log(`[AUTO-CD] CD input (skill 5-8): ${this.autoClickCooldowns.map(v => v === null ? '-' : v).join(', ')}`);
     }
 
     async toggleAuto() {
@@ -944,49 +944,6 @@ class XolaBotInstance extends DiscordBotBase {
         })()`);
     }
 
-    // Auto CD clicker: click skill trên embed đã bind (mid) theo CD input this.cooldowns
-    // - msg: embed đã bind (tìm qua __xolaFindMsg(mid))
-    // - cdValues: this.cooldowns (null=không dùng, 0=luôn sẵn sàng, >0=CD giây)
-    // - Trả về: true=clicked, false=không skill nào sẵn sàng, null=lỗi (embed mất/button disabled)
-    async clickAutoClickButton(boundMid) {
-        const cdValues = JSON.stringify(this.autoClickCooldowns || [null, null, null, null, null, null, null, null]);
-        const targetMid = JSON.stringify(boundMid || '');
-        return this.exec(`(async () => {
-            if (!window.__xolaFindMsg) return null;
-            const msg0 = window.__xolaFindMsg(${targetMid});
-            if (!msg0) return null;
-            // Chỉ cần có button là click được (không bắt buộc embed "Trạng Thái" như Tower)
-            if (!msg0.querySelector('button')) return null;
-            const msg = msg0;
-            const allPhysicalBtns = msg.querySelectorAll('button');
-            if (allPhysicalBtns.length === 0) return false;
-            // Auto CD: dùng tất cả button (không bỏ button đầu như Tower)
-            const allBtns = Array.from(allPhysicalBtns);
-            const cdValues = ${cdValues};
-            // CD state lưu trong window để persist giữa các lần gọi
-            if (!window._autoClickCds) window._autoClickCds = new Array(8).fill(0);
-            const cds = window._autoClickCds;
-            // Order: ưu tiên skill có CD input > 0, sau đó các skill còn lại
-            // Ưu tiên index cao hơn (skill mạnh hơn thường ở cuối)
-            const order = [];
-            for (let i = allBtns.length - 1; i >= 0; i--) {
-                if (cdValues[i] != null && cdValues[i] >= 0) order.push(i);
-            }
-            for (let i = allBtns.length - 1; i >= 0; i--) {
-                if (cdValues[i] == null) order.push(i);
-            }
-            for (const idx of order) {
-                if (!allBtns[idx]) continue;
-                if (allBtns[idx].disabled) continue;
-                const cd = cdValues[idx];
-                if (cd == null) { allBtns[idx].click(); return true; } // null = không dùng CD, click luôn
-                if (cd === 0) { allBtns[idx].click(); cds[idx] = 1; return true; } // 0 = luôn sẵn sàng
-                if (cds[idx] <= 0) { allBtns[idx].click(); cds[idx] = cd; return true; }
-            }
-            return false; // không skill nào sẵn sàng
-        })()`);
-    }
-
     _towerTickAll() {
         for (let j = 0; j < this._towerCds.length; j++) if (this._towerCds[j] > 0) this._towerCds[j] = Math.max(0, this._towerCds[j] - 1);
     }
@@ -998,7 +955,7 @@ class XolaBotInstance extends DiscordBotBase {
             const msg = window.__xolaFindMsg ? window.__xolaFindMsg(${targetMid}) : (() => { const m = document.querySelectorAll('[role="article"]'); return m[m.length - 1] || null; })();
             if (!msg) return null;
             const btns = msg.querySelectorAll('button');
-            if (btns.length < 2) return null;
+            if (btns.length < 1) return null;
 
             // Màn chọn buff rarity: các button có emoji màu hiếm (🟢🔵🟣🟡)
             // Màn chọn skill: button là tên skill — ưu tiên THEO VỊ TRÍ như battle, không hardcode tên
@@ -1084,55 +1041,102 @@ class XolaBotInstance extends DiscordBotBase {
     }
 
 // Auto CD Mode: DOM-only clicker, không gửi lệnh.
-    // - Lấy article cuối DOM (embed cuối), bind và click skill theo CD input.
-    // - Nếu embed biến mất khỏi DOM → re-scan, lấy article cuối mới.
-    // - Dùng CD input: this.cooldowns (null/0/>0).
+    // - Lấy article cuối DOM có embed + button và click skill theo CD input.
     async execAutoClick() {
         this.log(`[AUTO-CD] ⚡ Bắt đầu Auto CD clicker...`);
-        let boundMid = null;
 
         while (this.state.autoClick && !this.state.paused && !this.state.browserClosed) {
-            // 1) Lấy article cuối DOM (embed cuối cùng) - KHÔNG filter tower
-            const result = await this.exec(`(() => {
+            // Tìm embed cuối có button và click skill ngay trong browser
+            const clickRes = await this.exec(`(async () => {
                 const msgs = document.querySelectorAll('[role="article"]');
-                if (!msgs.length) return null;
-                // Tìm embed có button (battle-like) từ cuối lên
+                if (!msgs.length) return { status: 'no-msgs' };
+                
+                // Tìm embed có button từ cuối lên
+                let msg0 = null;
                 for (let i = msgs.length - 1; i >= 0; i--) {
                     const embed = msgs[i].querySelector('article[class*="embedFull"]');
                     if (!embed) continue;
                     if (!msgs[i].querySelector('button')) continue;
-                    const mid = msgs[i].getAttribute('data-list-item-id') || '';
-                    if (!mid) continue;
-                    return { mid, full: embed.textContent || '' };
+                    msg0 = msgs[i];
+                    break;
                 }
-                return null;
+                if (!msg0) return { status: 'no-embed-with-buttons' };
+                
+                const buttons = msg0.querySelectorAll('button');
+                console.log('[AUTO-CD] Buttons found:', buttons.length);
+                if (buttons.length === 0) return { status: 'no-buttons' };
+                
+                // Parse user CD inputs (skills 5-8 = last 4 buttons)
+                const userCds = ${JSON.stringify(this.autoClickCooldowns || [null, null, null, null])};
+                const skillBtnCount = Math.min(8, buttons.length);
+                const allBtns = Array.from(buttons).slice(-skillBtnCount);
+                
+                // Build cdValues: first 4 from embed status, last 4 from user input
+                const cdValues = new Array(skillBtnCount).fill(null);
+                
+                // Parse embed text for real CD (skills 1-4)
+                const embed = msg0.querySelector('article[class*="embedFull"]');
+                if (embed) {
+                    const text = embed.textContent || '';
+                    const hpMatch = text.match(/(\\d+\\s*\\/\\s*\\d+)/);
+                    if (hpMatch) {
+                        const afterHp = text.slice(hpMatch.index + hpMatch[0].length).replace(/\\s+/g, ' ');
+                        const re = /([^✅❌🔒⏳0-9]+?)((?:⏳[0-9]+)|✅|❌|🔒)/gu;
+                        let mm;
+                        let idx = 0;
+                        while ((mm = re.exec(afterHp)) !== null && idx < 4) {
+                            const cd = /⏳[0-9]+/.test(mm[2]) ? parseInt(mm[2].replace('⏳', '')) : 0;
+                            if (idx < skillBtnCount) cdValues[idx] = cd;
+                            idx++;
+                        }
+                    }
+                }
+                
+                // User's 4 inputs -> last 4 skill buttons
+                const userCount = Math.min(4, skillBtnCount);
+                for (let i = 0; i < userCount; i++) {
+                    const btnIdx = skillBtnCount - 4 + i;
+                    const userVal = userCds[i];
+                    if (userVal !== null && userVal !== undefined) cdValues[btnIdx] = userVal;
+                }
+                
+                // CD state persist in window
+                if (!window._autoClickCds) window._autoClickCds = new Array(8).fill(0);
+                const cds = window._autoClickCds;
+                for (let ti = 0; ti < cds.length; ti++) if (cds[ti] > 0) cds[ti] = Math.max(0, cds[ti] - 1);
+                
+                // Order: skills with CD > 0 first (high index first), then no-CD skills
+                const order = [];
+                for (let i = skillBtnCount - 1; i >= 0; i--) {
+                    if (cdValues[i] != null && cdValues[i] >= 0) order.push(i);
+                }
+                for (let i = skillBtnCount - 1; i >= 0; i--) {
+                    if (cdValues[i] == null) order.push(i);
+                }
+                
+                for (const idx of order) {
+                    if (!allBtns[idx]) continue;
+                    if (allBtns[idx].disabled) continue;
+                    const cd = cdValues[idx];
+                    if (cd == null) { allBtns[idx].click(); console.log('[AUTO-CD] Clicked skill', idx, '(no CD)'); return { status: 'clicked', skill: idx }; }
+                    if (cd === 0) { allBtns[idx].click(); cds[idx] = 1; console.log('[AUTO-CD] Clicked skill', idx, '(cd=0)'); return { status: 'clicked', skill: idx }; }
+                    if (cds[idx] <= 0) { allBtns[idx].click(); cds[idx] = cd; console.log('[AUTO-CD] Clicked skill', idx, '(cd='+cd+')'); return { status: 'clicked', skill: idx }; }
+                }
+                return { status: 'no-ready-skills' };
             })()`);
-
-            if (!result) {
+            
+            if (!clickRes) {
+                this.log(`[AUTO-CD] ⚠️ Exec returned null`);
+            } else if (clickRes.status === 'clicked') {
+                this.log(`[AUTO-CD] ✅ Clicked skill ${clickRes.skill}`);
+            } else if (clickRes.status === 'no-ready-skills') {
+                // No skills ready
+            } else if (clickRes.status === 'no-embed-with-buttons') {
                 this.log(`[AUTO-CD] ⏳ Không tìm thấy embed có button, chờ...`);
                 await this.delay(this.rand(1000, 2000));
-                continue;
             }
-
-            // 2) Bind: lần đầu hoặc embed cũ mất → lấy article cuối DOM
-            if (!boundMid || boundMid !== result.mid) {
-                boundMid = result.mid;
-                await this.exec(`(() => { window._autoClickBoundMid = ${JSON.stringify(boundMid)}; return true; })()`);
-                this.log(`[AUTO-CD] 🔗 Bind embed cuối: ${boundMid}`);
-            }
-
-            // 3) Click skill trên embed đã bind
-            const needHeal = false;
-            const clickRes = await this.clickAutoClickButton(needHeal, boundMid);
-            if (clickRes === null) {
-                boundMid = null;
-                await this.exec(`(() => { window._autoClickBoundMid = null; return true; })()`);
-                this.log(`[AUTO-CD] ⚠️ Click thất bại, reset bind`);
-            } else if (clickRes === false) {
-                // Không skill nào sẵn sàng
-            }
-
-await this.delay(this.rand(500, 1000));
+            
+            await this.delay(this.rand(1250, 2000));
         }
         this.log(`[AUTO-CD] 🛑 Dừng Auto CD clicker.`);
     }
@@ -1333,8 +1337,10 @@ await this.delay(this.rand(500, 1000));
                 if (buffResult && buffResult.index >= 0) {
                     const stepLabel = buffResult.mode === 'rarity' ? 'buff' : 'skill';
                     this.log(`[TOWER] ✅ Đã chọn ${stepLabel}: ${buffResult.text || buffResult.index}`);
+                    lastBuffSig = buffSig;
+                } else {
+                    this.log(`[TOWER] ⚠️ Chọn buff thất bại — thử lại...`);
                 }
-                lastBuffSig = buffSig;
                 await this.delay(this.rand(1250, 2000));
                 continue;
             }
