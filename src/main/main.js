@@ -320,6 +320,12 @@ ipcMain.handle('bot-toggle-quiz', (e, idx) => {
     return 'ignored';
 });
 
+ipcMain.handle('bot-toggle-dragon', (e, idx) => {
+    const entry = botMap[idx];
+    if (entry && entry.bot && entry.bot.toggleAutoDragon) return entry.bot.toggleAutoDragon();
+    return 'ignored';
+});
+
 ipcMain.handle('bot-toggle-boss', (e, idx) => {
     const entry = botMap[idx];
     if (entry && entry.bot && entry.bot.toggleBossMode) return entry.bot.toggleBossMode();

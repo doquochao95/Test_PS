@@ -1,0 +1,287 @@
+const fs = require('fs');
+const path = require('path');
+const { generateBreedingMapHtml } = require('./dragon-map');
+
+const ROOT_DIR = path.join(__dirname, '..', '..');
+const DEX_PATH = path.join(ROOT_DIR, 'dragon_dex.json');
+const OUT_USERSCRIPT = path.join(ROOT_DIR, 'dragon_realm_helper.user.js');
+
+function buildUserscript() {
+    if (!fs.existsSync(DEX_PATH)) {
+        throw new Error('Không tìm thấy dragon_dex.json — hãy chạy node src/main/build-dragon-map.js trước.');
+    }
+    const dex = JSON.parse(fs.readFileSync(DEX_PATH, 'utf8'));
+
+    // Generate clean HTML in-memory using a temp path
+    const tmpHtmlPath = path.join(ROOT_DIR, '.userscript_inner_tmp.html');
+    generateBreedingMapHtml(dex, tmpHtmlPath, { source: 'userscript', syncedAt: new Date().toISOString() });
+    let innerHtml = fs.readFileSync(tmpHtmlPath, 'utf8');
+    fs.unlinkSync(tmpHtmlPath);
+
+    // Remove manual copy-paste import button in userscript (liveSyncPortal runs automatically)
+    // and add Live Sync + Close buttons in the header for the overlay mode.
+    innerHtml = innerHtml.replace(
+        '<div class="header-meta" id="hdr-meta"></div>',
+        `<div class="header-meta" id="hdr-meta"></div>
+  <button onclick="liveSyncPortal(true)" id="btn-live-sync" style="background:rgba(16,185,129,0.18);color:#6ee7b7;border:1px solid rgba(52,211,153,0.45);border-radius:999px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700;white-space:nowrap" title="Đồng bộ trực tiếp từ phiên đăng nhập Portal">🔄 Sync Live</button>
+  <button onclick="window.parent.postMessage('DR_HELPER_CLOSE','*')" style="background:rgba(248,113,113,0.16);color:#fca5a5;border:1px solid rgba(248,113,113,0.45);border-radius:999px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700;white-space:nowrap" title="Đóng (Esc)">✕ Đóng</button>`
+    );
+
+    innerHtml = innerHtml.replace(
+        '<button id="btn-portal-import" onclick="openPortalImportModal()" style="background:rgba(16,185,129,0.16);border-color:rgba(52,211,153,0.45);color:#6ee7b7">📥 Đồng bộ Portal</button>',
+        ''
+    );
+
+    // Inject live same-origin Portal sync script right before </body>
+    const liveScript = `
+<script>
+(function() {
+  async function liveSyncPortal(manual) {
+    const btn = document.getElementById('btn-live-sync');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang sync...'; }
+    try {
+      // 1. Live dragons catalog (/api/portal/dragons)
+      try {
+        const rDrag = await fetch('/api/portal/dragons', { credentials: 'include' });
+        if (rDrag.ok) {
+          const pd = await rDrag.json();
+          if (pd && Array.isArray(pd.dragons) && pd.dragons.length) {
+            mergePortalDragonsClient(pd);
+            ['t-select', 'c-a', 'c-b', 'en-0', 'en-1', 'en-2'].forEach(sid => {
+              const sel = document.getElementById(sid);
+              if (!sel) return;
+              const curVal = sel.value;
+              sel.innerHTML = '';
+              DATA.dragons.forEach(d => {
+                const o = document.createElement('option');
+                o.value = d.id;
+                o.textContent = d.code + ' ' + d.name + ' (' + (d.tier || '?') + ')';
+                sel.appendChild(o);
+              });
+              if (curVal) sel.value = curVal;
+              if (_dselRegistry[sid]) _dselRegistry[sid].sync();
+            });
+          }
+        }
+      } catch (e) {}
+
+      // 2. Live player profile & owned dragons (/api/portal/me)
+      let userTag = 'Chưa đăng nhập Portal';
+      try {
+        const rMe = await fetch('/api/portal/me', { credentials: 'include' });
+        if (rMe.ok) {
+          const me = await rMe.json();
+          if (me && (me.logged_in || me.player || (Array.isArray(me.dragons) && me.dragons.length))) {
+            const ownedMap = {};
+            const lists = [me.dragons, me.my_dragons, me.owned_dragons].filter(Array.isArray);
+            lists.forEach(arr => {
+              arr.forEach(item => {
+                if (!item) return;
+                const rawId = item.species_id ?? item.dragon_id ?? item.species ?? item.id;
+                const id = parseInt(String(rawId || '').replace(/[^\\d]/g, ''), 10);
+                if (!id || id > 999) return;
+                const lv = Number(item.level ?? item.lv ?? 1) || 1;
+                const st = Number(item.stars ?? item.star ?? 0) || 0;
+                const sh = !!(item.is_shiny ?? item.shiny);
+                if (!ownedMap[id]) ownedMap[id] = { count: 1, maxLevel: lv, maxStars: st, shiny: sh };
+                else {
+                  ownedMap[id].count++;
+                  if (lv > ownedMap[id].maxLevel) ownedMap[id].maxLevel = lv;
+                  if (st > ownedMap[id].maxStars) ownedMap[id].maxStars = st;
+                  if (sh) ownedMap[id].shiny = true;
+                }
+              });
+            });
+            (Array.isArray(me.owned_species_ids) ? me.owned_species_ids : []).forEach(rawId => {
+              const id = parseInt(String(rawId || '').replace(/[^\\d]/g, ''), 10);
+              if (id && id <= 999 && !ownedMap[id]) ownedMap[id] = { count: 1, maxLevel: 1, maxStars: 0, shiny: false };
+            });
+            const ids = Object.keys(ownedMap).map(Number);
+            ownedSet = new Set(ids);
+            DATA.dragons.forEach(d => { d.owned = ownedMap[d.id] || null; });
+            document.getElementById('owned-count').textContent = ownedSet.size;
+            const chk = document.getElementById('ct-owned-only');
+            if (chk && ids.length > 0 && !manual) chk.checked = true;
+            const uname = me.player?.display_name || me.player?.username || me.player?.name || 'Đã đăng nhập';
+            userTag = '👤 ' + uname + ' (' + ids.length + '/' + DATA.count + ' loài)';
+          }
+        }
+      } catch (e) {}
+
+      const sigEdges = DATA.edges.filter(e => e.type === 'signature').length;
+      document.getElementById('hdr-meta').textContent =
+        DATA.count + ' rồng • ' + sigEdges + ' Signature • ' + userTag;
+
+      renderGraph();
+      renderTree();
+      renderCalc();
+      renderCounter();
+      renderTable();
+      if (selectedId) selectDragon(selectedId);
+
+      if (btn) {
+        btn.textContent = '✅ Đã sync';
+        setTimeout(() => { btn.textContent = '🔄 Sync Live'; }, 2000);
+      }
+    } catch (err) {
+      if (btn) {
+        btn.textContent = '⚠️ Lỗi sync';
+        setTimeout(() => { btn.textContent = '🔄 Sync Live'; }, 2500);
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  // On-demand lookup for brand-new species (#127+) that don't have embedded sources/recipes yet
+  const _origSelectDragon = window.selectDragon;
+  const _fetchedLookup = new Set();
+  window.selectDragon = function(id) {
+    _origSelectDragon(id);
+    const d = BY_ID[id];
+    if (d && (!d.sources || !d.sources.length) && !_fetchedLookup.has(id)) {
+      _fetchedLookup.add(id);
+      const padId = String(id).padStart(3, '0');
+      fetch('/api/portal/lookup/' + padId, { credentials: 'include' })
+        .then(r => r.ok ? r.json() : null)
+        .then(lk => {
+          if (!lk || !lk.ok) return;
+          d.breeding = d.breeding || { signatures: [], freeRuleText: '', freeElements: [], suggested: [], raw: '' };
+          d.breeding.signatures = (lk.signature_recipes || []).map(r => ({
+            parentA: parseInt(String(r.p1_id || '').replace(/[^\\d]/g, ''), 10),
+            parentAName: r.p1_name || '',
+            parentB: parseInt(String(r.p2_id || '').replace(/[^\\d]/g, ''), 10),
+            parentBName: r.p2_name || '',
+            rate: r.pct != null ? Number(r.pct) : null,
+          })).filter(s => s.parentA && s.parentB);
+          d.sources = [...(lk.obtain_lines || []), ...(lk.drop_sources || [])]
+            .map(s => String(s).replace(/\`|\\*\\*/g, '').trim()).filter(Boolean);
+          if (selectedId === id) _origSelectDragon(id);
+        }).catch(() => {});
+    }
+  };
+
+  window.liveSyncPortal = liveSyncPortal;
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') window.parent.postMessage('DR_HELPER_CLOSE', '*');
+  });
+  window.addEventListener('message', e => {
+    if (e.data === 'DR_HELPER_REFRESH') liveSyncPortal(false);
+  });
+
+  // Auto-sync on initial open
+  setTimeout(() => liveSyncPortal(false), 120);
+})();
+</script>`;
+
+    innerHtml = innerHtml.replace('</body>', liveScript + '\n</body>');
+
+    const userscript = `// ==UserScript==
+// @name         Dragon Realm — Sơ Đồ Lai Tạo & Khắc Chế 3v3
+// @namespace    https://daoverse.duckdns.org/
+// @version      1.0.0
+// @description  Tích hợp Sơ Đồ Phả Hệ, Lộ Trình Lai, Ghép Cặp Ngược, Khắc Chế 3v3 (Ma trận 12x12) & Hồ Sơ đồng bộ real-time ngay trên Dragon Realm Web Portal
+// @match        https://daoverse.duckdns.org/*
+// @grant        none
+// @run-at       document-idle
+// ==/UserScript==
+
+(function () {
+  'use strict';
+  if (window.__DR_HELPER_INSTALLED__) return;
+  window.__DR_HELPER_INSTALLED__ = true;
+
+  const INNER_HTML = ${JSON.stringify(innerHtml)};
+
+  // Floating toggle button
+  const fab = document.createElement('button');
+  fab.id = 'dr-helper-fab';
+  fab.type = 'button';
+  fab.textContent = '🐉 Sơ Đồ & 3v3';
+  fab.title = 'Mở Sơ Đồ Lai Tạo & Khắc Chế 3v3 (Alt+D)';
+  Object.assign(fab.style, {
+    position: 'fixed',
+    right: '18px',
+    bottom: '18px',
+    zIndex: '2147483640',
+    padding: '10px 18px',
+    borderRadius: '999px',
+    border: '1.5px solid rgba(246, 213, 142, 0.55)',
+    background: 'linear-gradient(135deg, #171323 0%, #201a30 100%)',
+    color: '#f6d58e',
+    font: '700 13px/1 "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif',
+    cursor: 'pointer',
+    boxShadow: '0 8px 26px rgba(0,0,0,0.65), 0 0 14px rgba(229,184,92,0.22)',
+    transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+  });
+  fab.addEventListener('mouseenter', () => { fab.style.transform = 'translateY(-2px)'; });
+  fab.addEventListener('mouseleave', () => { fab.style.transform = 'translateY(0)'; });
+
+  // Fullscreen overlay container
+  const overlay = document.createElement('div');
+  overlay.id = 'dr-helper-overlay';
+  Object.assign(overlay.style, {
+    position: 'fixed',
+    inset: '0',
+    zIndex: '2147483645',
+    background: 'rgba(8, 7, 13, 0.94)',
+    display: 'none',
+    flexDirection: 'column',
+  });
+
+  let iframe = null;
+  function openOverlay() {
+    if (!iframe) {
+      iframe = document.createElement('iframe');
+      Object.assign(iframe.style, {
+        width: '100%',
+        height: '100%',
+        border: 'none',
+        background: '#08070d',
+      });
+      iframe.srcdoc = INNER_HTML;
+      overlay.appendChild(iframe);
+    } else if (iframe.contentWindow) {
+      iframe.contentWindow.postMessage('DR_HELPER_REFRESH', '*');
+    }
+    overlay.style.display = 'flex';
+  }
+
+  function closeOverlay() {
+    overlay.style.display = 'none';
+  }
+
+  function toggleOverlay() {
+    if (overlay.style.display === 'flex') closeOverlay();
+    else openOverlay();
+  }
+
+  fab.addEventListener('click', toggleOverlay);
+  window.addEventListener('message', (e) => {
+    if (e.data === 'DR_HELPER_CLOSE') closeOverlay();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.altKey && (e.key === 'd' || e.key === 'D')) {
+      e.preventDefault();
+      toggleOverlay();
+    } else if (e.key === 'Escape' && overlay.style.display === 'flex') {
+      closeOverlay();
+    }
+  });
+
+  document.body.appendChild(overlay);
+  document.body.appendChild(fab);
+})();
+`;
+
+    fs.writeFileSync(OUT_USERSCRIPT, userscript, 'utf8');
+    const sizeKB = (fs.statSync(OUT_USERSCRIPT).size / 1024).toFixed(1);
+    console.log(`[USERSCRIPT] Generated ${OUT_USERSCRIPT} (${sizeKB} KB)`);
+    return { outputPath: OUT_USERSCRIPT, sizeKB };
+}
+
+if (require.main === module) {
+    buildUserscript();
+}
+
+module.exports = { buildUserscript };

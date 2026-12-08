@@ -1,4 +1,5 @@
 const { DiscordBotBase } = require('./bot-base');
+const { net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { isDev } = require('./token');
@@ -6,6 +7,10 @@ const { isDev } = require('./token');
 const QUIZ_PATH = isDev()
     ? path.join(__dirname, '..', '..', 'quiz.json')
     : path.join(process.resourcesPath, 'app.asar.unpacked', 'quiz.json');
+
+const DRAGON_IMG_DIR = isDev()
+    ? path.join(__dirname, '..', '..', 'dragon_images')
+    : path.join(path.dirname(process.execPath), 'dragon_images');
 
 function loadQuizDB() {
     try { return JSON.parse(fs.readFileSync(QUIZ_PATH, 'utf8')); } catch { return {}; }
@@ -15,7 +20,7 @@ class XolaBotInstance extends DiscordBotBase {
     constructor(wc, profile) {
         super(wc, profile, 'xola');
         this.state = {
-            autoNpc: false, autoBoss: false, autoGift: false, autoTower: false, autoClick: false, autoQuiz: false,
+            autoNpc: false, autoBoss: false, autoGift: false, autoTower: false, autoClick: false, autoQuiz: false, autoDragon: false,
             isRunning: false, lastNpc: 0,
             paused: false, browserClosed: false, inBreak: false,
             sessionStart: Date.now(), breakUntil: 0,
@@ -46,6 +51,7 @@ class XolaBotInstance extends DiscordBotBase {
         this._npcRejected = [];
         this._quizPending = {};
         this._lastQuizCheck = 0;
+        this._lastDragonCheck = 0;
         this._quizDB = loadQuizDB();
     }
 
@@ -656,7 +662,7 @@ class XolaBotInstance extends DiscordBotBase {
             if (!this.loopRunning) this.startBot();
         } else {
             await this.stopNpcDetector();
-            if (!this.state.autoTower && !this.state.autoBoss && !this.state.autoGift && this.loopRunning) this.stop();
+            if (!this.state.autoTower && !this.state.autoBoss && !this.state.autoGift && !this.state.autoQuiz && !this.state.autoDragon && this.loopRunning) this.stop();
         }
         return this.state.autoNpc ? 'added' : 'removed';
     }
@@ -666,7 +672,7 @@ class XolaBotInstance extends DiscordBotBase {
         this.state.inBreak = false;
         this.log(`[BOSS] Auto Boss: ${this.state.autoBoss ? 'BẬT' : 'TẮT'}`);
         if (this.state.autoBoss && !this.loopRunning) this.startBot();
-        if (!this.state.autoBoss && !this.state.autoNpc && !this.state.autoGift && this.loopRunning) this.stop();
+        if (!this.state.autoBoss && !this.state.autoNpc && !this.state.autoGift && !this.state.autoTower && !this.state.autoQuiz && !this.state.autoDragon && this.loopRunning) this.stop();
         return this.state.autoBoss ? 'boss-on' : 'boss-off';
     }
 
@@ -746,7 +752,7 @@ class XolaBotInstance extends DiscordBotBase {
             if (!this.loopRunning) this.startBot();
         } else {
             await this.stopTowerDetector();
-            if (!this.state.autoNpc && !this.state.autoBoss && !this.state.autoGift && this.loopRunning) this.stop();
+            if (!this.state.autoNpc && !this.state.autoBoss && !this.state.autoGift && !this.state.autoQuiz && !this.state.autoDragon && this.loopRunning) this.stop();
         }
         return this.state.autoTower ? 'tower-on' : 'tower-off';
     }
@@ -2554,6 +2560,333 @@ class XolaBotInstance extends DiscordBotBase {
         }
     }
 
+    async startDragonDetector() {
+        return this.exec(`(() => {
+            if (window._dragonDetector) return false;
+            var _seen = new Set();
+            function log(m) {
+                var arr = window._dragonLogs || (window._dragonLogs = []);
+                arr.push(m);
+                console.log('[DRAGON]', m);
+            }
+            var _ms = null, _cs = null, _token = '', _sid = '', _superProps = '';
+            var _ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) poke-bot/1.0.0 Chrome/146.0.7680.216 Electron/41.8.0 Safari/537.36';
+            var _dispatcher = null;
+            try {
+                if (typeof webpackChunkdiscord_app != 'undefined') {
+                    var a = [];
+                    webpackChunkdiscord_app.push([[Math.random()], {}, function(e){ for (var id in e.c) a.push(e.c[id].exports); }]);
+                    for (var i = 0; i < a.length; i++) { var o = a[i]; var d = (o||{}).default || (o||{}).Z || o;
+                        if (d && typeof d == 'object') {
+                            try {
+                                var dn = d.constructor && d.constructor.displayName;
+                                if (dn === 'MessageStore') _ms = d;
+                                if (dn === 'ChannelStore') _cs = d;
+                            } catch(e){}
+                            if (!_ms && typeof d.getMessage == 'function' && typeof d.getMessages == 'function' && typeof d.acknowledgeMessage == 'function') _ms = d;
+                            if (!_cs && typeof d.getChannel == 'function' && typeof d.getDMChannel == 'function') _cs = d;
+                            if (!_sid) { try { if (typeof d.getSessionId == 'function') { var s = d.getSessionId(); if (typeof s == 'string' && s.length > 10) _sid = s; } } catch(e){} }
+                            if (!_sid) { try { if (d.sessionId && d.sessionId.length > 10) _sid = d.sessionId; } catch(e){} }
+                            if (!_token && typeof d.getToken == 'function') { try { var t = d.getToken(); if (t && t.length > 20) _token = t; } catch(e){} }
+                        } else if (typeof d == 'string' && d.indexOf('MTA') === 0 && d.length > 20 && !_token) {
+                            _token = d;
+                        }
+                    }
+                    if (!_dispatcher && _ms) {
+                        if (_ms._dispatcher) _dispatcher = _ms._dispatcher;
+                        else if (_ms.dispatcher) _dispatcher = _ms.dispatcher;
+                        else {
+                            for (var k in _ms) {
+                                if (_ms[k] && typeof _ms[k] == 'object' && typeof _ms[k].dispatch == 'function' && typeof _ms[k].subscribe == 'function') {
+                                    _dispatcher = _ms[k]; break;
+                                }
+                            }
+                        }
+                    }
+                    if (!_dispatcher && _cs) {
+                        if (_cs._dispatcher) _dispatcher = _cs._dispatcher;
+                        else if (_cs.dispatcher) _dispatcher = _cs.dispatcher;
+                        else {
+                            for (var k in _cs) {
+                                if (_cs[k] && typeof _cs[k] == 'object' && typeof _cs[k].dispatch == 'function' && typeof _cs[k].subscribe == 'function') {
+                                    _dispatcher = _cs[k]; break;
+                                }
+                            }
+                        }
+                    }
+                }
+                try { var lt = window.localStorage.getItem('token'); if (lt && lt.length > 20) _token = lt; } catch(e){}
+                _superProps = btoa(JSON.stringify({ os: 'Windows', browser: 'Chrome', device: '', system_locale: 'en-US', browser_user_agent: _ua, browser_version: '41.8.0', os_version: '10', referrer: '', referring_domain: '', referrer_current: '', referring_domain_current: '', release_channel: 'stable', client_build_number: 345551, client_event_source: null }));
+                log('Init: disp=' + !!_dispatcher + ' tok=' + (_token ? 'Y' : 'N') + ' sid=' + (_sid || 'N'));
+            } catch(e){ log('InitErr: ' + e.message); }
+
+            function buildBody(payload) {
+                var nonce = String((Date.now() - 1420070400000) * 4194304 + Math.floor(Math.random() * 4194304));
+                var b = {
+                    type: 3,
+                    nonce: nonce,
+                    channel_id: payload.channel_id,
+                    message_flags: 0,
+                    message_id: payload.message_id,
+                    application_id: payload.application_id,
+                    session_id: _sid,
+                    data: {
+                        component_type: 2,
+                        custom_id: payload.custom_id
+                    }
+                };
+                if (payload.guild_id) b.guild_id = payload.guild_id;
+                return JSON.stringify(b);
+            }
+
+            function fireXHR(bodyStr, src) {
+                if (!_token || !_sid) { log('[' + src + '] ⚠️ Thiếu token/sid'); return; }
+                try {
+                    var xhr = new XMLHttpRequest();
+                    xhr.open('POST', 'https://discord.com/api/v9/interactions', true);
+                    xhr.setRequestHeader('authorization', _token);
+                    xhr.setRequestHeader('content-type', 'application/json');
+                    xhr.setRequestHeader('x-super-properties', _superProps);
+                    xhr.setRequestHeader('x-discord-locale', 'en-US');
+                    xhr.setRequestHeader('x-debug-options', 'bugReporterEnabled');
+                    xhr.onload = function() {
+                        if (xhr.status !== 204) log('[' + src + '] XHR s=' + xhr.status);
+                        else log('[' + src + '] ✅ Click OK');
+                    };
+                    xhr.onerror = function() { log('[' + src + '] XHR err'); };
+                    xhr.send(bodyStr);
+                } catch(e) { log('[' + src + '] XHR ex: ' + e.message); }
+            }
+
+            function collectButtons(comps, out) {
+                if (!Array.isArray(comps)) return;
+                for (var i = 0; i < comps.length; i++) {
+                    var c = comps[i];
+                    if (!c) continue;
+                    if (c.type === 2 && c.custom_id) {
+                        out.push(c);
+                    } else if (Array.isArray(c.components)) {
+                        collectButtons(c.components, out);
+                    }
+                }
+            }
+
+            function extractImages(msg) {
+                var urls = [];
+                var added = {};
+                function addUrl(u) {
+                    if (!u || typeof u !== 'string') return;
+                    if (!/^https?:\\/\\//i.test(u)) return;
+                    var key = u.split('?')[0].replace(/^https?:\\/\\/(cdn\\.discordapp\\.com|media\\.discordapp\\.net)/i, '');
+                    if (added[key]) return;
+                    added[key] = true;
+                    urls.push(u);
+                }
+                var ems = msg.embeds || [];
+                for (var i = 0; i < ems.length; i++) {
+                    var e = ems[i];
+                    if (!e) continue;
+                    if (e.image) { addUrl(e.image.url); addUrl(e.image.proxy_url); }
+                    if (e.thumbnail) { addUrl(e.thumbnail.url); addUrl(e.thumbnail.proxy_url); }
+                }
+                var atts = msg.attachments || [];
+                for (var j = 0; j < atts.length; j++) {
+                    var a = atts[j];
+                    if (!a) continue;
+                    var ct = String(a.content_type || '');
+                    var fn = String(a.filename || '');
+                    if (ct.indexOf('image/') === 0 || /\\.(png|jpe?g|webp|gif)$/i.test(fn) || a.width > 0) {
+                        addUrl(a.url);
+                        addUrl(a.proxy_url);
+                    }
+                }
+                function walkMedia(comps) {
+                    if (!Array.isArray(comps)) return;
+                    for (var k = 0; k < comps.length; k++) {
+                        var c = comps[k];
+                        if (!c) continue;
+                        if (c.media) { addUrl(c.media.url); addUrl(c.media.proxy_url); }
+                        if (Array.isArray(c.items)) {
+                            for (var m = 0; m < c.items.length; m++) {
+                                if (c.items[m] && c.items[m].media) {
+                                    addUrl(c.items[m].media.url);
+                                    addUrl(c.items[m].media.proxy_url);
+                                }
+                            }
+                        }
+                        if (Array.isArray(c.components)) walkMedia(c.components);
+                    }
+                }
+                walkMedia(msg.components);
+                return urls;
+            }
+
+            function getActiveChannelId() {
+                var p = window.location.pathname || '';
+                var mt = p.match(/\\/threads\\/(\\d+)/);
+                if (mt) return mt[1];
+                var mc = p.match(/^\\/channels\\/[^/]+\\/(\\d+)/);
+                return mc ? mc[1] : '';
+            }
+
+            function handleDragonMsg(msg) {
+                if (!msg || !msg.id || !window._dragonDetector) return;
+                var activeCh = getActiveChannelId();
+                if (!activeCh || String(msg.channel_id || '') !== activeCh) return;
+                if (_seen.has(msg.id)) return;
+                if (!msg.components || !msg.components.length) return;
+                var btns = [];
+                collectButtons(msg.components, btns);
+                if (!btns.length) return;
+                var hasGoldenNet = false;
+                for (var i = 0; i < btns.length; i++) {
+                    var lbl = String(btns[i].label || '');
+                    if (/\\(lưới\\s*vàng\\)/i.test(lbl)) { hasGoldenNet = true; break; }
+                }
+                if (!hasGoldenNet) return;
+
+                var first4 = btns.slice(0, 4).filter(function(b) { return !b.disabled; });
+                if (!first4.length) return;
+
+                _seen.add(msg.id);
+                if (_seen.size > 500) {
+                    var firstKey = _seen.values().next().value;
+                    if (firstKey) _seen.delete(firstKey);
+                }
+
+                var gid = msg.guild_id || '';
+                if (!gid && _cs && typeof _cs.getChannel === 'function') {
+                    try { var chObj = _cs.getChannel(msg.channel_id); if (chObj && chObj.guild_id) gid = chObj.guild_id; } catch(e){}
+                }
+                var aid = msg.application_id || (msg.author && msg.author.id) || '';
+                log('🐉 Phát hiện Lưới Vàng (mid=' + msg.id + ') — click ' + first4.length + ' nút đầu: ' + first4.map(function(b){ return b.label || b.custom_id; }).join(', '));
+
+                var imgUrls = extractImages(msg);
+                if (imgUrls.length) {
+                    var imgArr = window._dragonImages || (window._dragonImages = []);
+                    imgArr.push({ mid: msg.id, urls: imgUrls });
+                }
+
+                for (var bi = 0; bi < first4.length; bi++) {
+                    var btn = first4[bi];
+                    var payload = {
+                        message_id: msg.id,
+                        channel_id: msg.channel_id,
+                        guild_id: gid,
+                        application_id: aid,
+                        custom_id: btn.custom_id
+                    };
+                    var src = '#' + (bi + 1) + ' ' + (btn.label || btn.custom_id);
+                    fireXHR(buildBody(payload), src);
+                }
+            }
+
+            function onDispatchMsg(evt) { if (evt && evt.message) handleDragonMsg(evt.message); }
+            function onDispatchUpd(evt) { if (evt && evt.message) handleDragonMsg(evt.message); }
+            if (_dispatcher && !_dispatcher._dragonHooked) {
+                _dispatcher._dragonHooked = true;
+                _dispatcher.subscribe('MESSAGE_CREATE', onDispatchMsg);
+                _dispatcher.subscribe('MESSAGE_UPDATE', onDispatchUpd);
+                log('Dispatcher Hooked!');
+            }
+
+            function chainInstall(key, handler) {
+                if (!window.__jp) {
+                    window.__jp = { orig: JSON.parse, handlers: {} };
+                    JSON.parse = function() {
+                        var obj = window.__jp.orig.apply(this, arguments);
+                        for (var k in window.__jp.handlers) { try { window.__jp.handlers[k](obj); } catch(e){} }
+                        return obj;
+                    };
+                }
+                window.__jp.handlers[key] = handler;
+            }
+            chainInstall('dragon', function(obj) {
+                if (!obj || !window._dragonDetector || typeof obj !== 'object') return;
+                if (obj.t === 'MESSAGE_CREATE' || obj.t === 'MESSAGE_UPDATE') {
+                    try { handleDragonMsg(obj.d); } catch(e) {}
+                }
+            });
+            log('JSON.parse Hooked!');
+
+            window._dragonDetector = true;
+            return true;
+        })()`);
+    }
+
+    async stopDragonDetector() {
+        return this.exec(`(() => {
+            if (window.__jp && window.__jp.handlers) delete window.__jp.handlers.dragon;
+            if (window.__jp && Object.keys(window.__jp.handlers).length === 0 && window.__jp.orig) {
+                JSON.parse = window.__jp.orig;
+                delete window.__jp;
+            }
+            window._dragonDetector = false;
+            return true;
+        })()`);
+    }
+
+    async _saveDragonImages(item) {
+        if (!item || !Array.isArray(item.urls) || !item.urls.length) return;
+        try {
+            fs.mkdirSync(DRAGON_IMG_DIR, { recursive: true });
+        } catch (e) {
+            this.log(`[DRAGON] ⚠️ Không tạo được thư mục lưu ảnh: ${e.message}`);
+            return;
+        }
+        const now = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+        const mid = String(item.mid || Date.now()).replace(/[^0-9a-zA-Z_-]/g, '');
+        for (let i = 0; i < item.urls.length; i++) {
+            const url = item.urls[i];
+            try {
+                const fetcher = (this.wc && this.wc.session && typeof this.wc.session.fetch === 'function')
+                    ? this.wc.session.fetch.bind(this.wc.session)
+                    : (net && typeof net.fetch === 'function' ? net.fetch.bind(net) : fetch);
+                const res = await fetcher(url, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+                if (!res.ok) {
+                    this.log(`[DRAGON] ⚠️ Tải ảnh thất bại (HTTP ${res.status}): ${url.slice(0, 80)}`);
+                    continue;
+                }
+                const ct = String(res.headers.get('content-type') || '').toLowerCase();
+                let ext = '.png';
+                if (ct.includes('jpeg') || ct.includes('jpg')) ext = '.jpg';
+                else if (ct.includes('webp')) ext = '.webp';
+                else if (ct.includes('gif')) ext = '.gif';
+                else if (ct.includes('png')) ext = '.png';
+                else {
+                    const m = url.split('?')[0].match(/\.(png|jpe?g|webp|gif)$/i);
+                    if (m) ext = '.' + m[1].toLowerCase().replace('jpeg', 'jpg');
+                }
+                const buf = Buffer.from(await res.arrayBuffer());
+                const suffix = item.urls.length > 1 ? `_${i + 1}` : '';
+                const filename = `${stamp}_${mid}${suffix}${ext}`;
+                const fullPath = path.join(DRAGON_IMG_DIR, filename);
+                fs.writeFileSync(fullPath, buf);
+                this.log(`[DRAGON] 💾 Đã lưu ảnh: dragon_images/${filename}`);
+            } catch (e) {
+                const detail = e.cause ? `${e.message} (${e.cause.message || e.cause.code || e.cause})` : e.message;
+                this.log(`[DRAGON] ⚠️ Lỗi lưu ảnh: ${detail} | ${url.slice(0, 80)}`);
+            }
+        }
+    }
+
+    async toggleAutoDragon() {
+        this.state.autoDragon = !this.state.autoDragon;
+        this.state.inBreak = false;
+        if (this.state.autoDragon) {
+            this.log(`[DRAGON] Auto Dragon: BẬT`);
+            await this.startDragonDetector();
+            if (!this.loopRunning) this.startBot();
+        } else {
+            this.log(`[DRAGON] Auto Dragon: TẮT`);
+            await this.stopDragonDetector();
+            if (!this.state.autoNpc && !this.state.autoBoss && !this.state.autoGift && !this.state.autoTower && !this.state.autoQuiz && this.loopRunning) this.stop();
+        }
+        return this.state.autoDragon ? 'added' : 'removed';
+    }
+
     async toggleAutoQuiz() {
         this.state.autoQuiz = !this.state.autoQuiz;
         this.state.inBreak = false;
@@ -2564,7 +2897,7 @@ class XolaBotInstance extends DiscordBotBase {
         } else {
             this.log(`[QUIZ] Auto Quiz: TẮT`);
             await this.stopQuizDetector();
-            if (!this.state.autoNpc && !this.state.autoBoss && !this.state.autoGift && !this.state.autoTower && this.loopRunning) this.stop();
+            if (!this.state.autoNpc && !this.state.autoBoss && !this.state.autoGift && !this.state.autoTower && !this.state.autoDragon && this.loopRunning) this.stop();
         }
         return this.state.autoQuiz ? 'added' : 'removed';
     }
@@ -2579,7 +2912,7 @@ class XolaBotInstance extends DiscordBotBase {
         } else {
             this.log(`[GIFT] Gift detector: TẮT`);
             await this.stopGiftDetector();
-            if (!this.state.autoNpc && this.loopRunning) this.stop();
+            if (!this.state.autoNpc && !this.state.autoBoss && !this.state.autoTower && !this.state.autoQuiz && !this.state.autoDragon && this.loopRunning) this.stop();
         }
         return this.state.autoGift ? 'added' : 'removed';
     }
@@ -2588,6 +2921,7 @@ class XolaBotInstance extends DiscordBotBase {
         this.state.sessionStart = Date.now();
         this._lastGiftCheck = 0;
         this._lastQuizCheck = 0;
+        this._lastDragonCheck = 0;
         while (true) {
             if (this.state.browserClosed) break;
             try {
@@ -2658,6 +2992,29 @@ class XolaBotInstance extends DiscordBotBase {
                         }
                     } catch { }
                 }
+                if (this.state.autoDragon && now - this._lastDragonCheck >= 500) {
+                    this._lastDragonCheck = now;
+                    const data = await this.exec(`(() => {
+                        const logs = window._dragonLogs || [];
+                        window._dragonLogs = [];
+                        const images = window._dragonImages || [];
+                        window._dragonImages = [];
+                        return JSON.stringify({ alive: !!window._dragonDetector, logs, images });
+                    })()`);
+                    try {
+                        const { alive, logs, images } = JSON.parse(data);
+                        if (logs) logs.forEach(l => this.log('[DRAGON] ' + l));
+                        if (Array.isArray(images) && images.length) {
+                            for (const imgItem of images) {
+                                this._saveDragonImages(imgItem).catch(() => { });
+                            }
+                        }
+                        if (!alive) {
+                            this.log('[DRAGON] Đang khởi động lại dragon detector...');
+                            await this.startDragonDetector();
+                        }
+                    } catch { }
+                }
                 if (this.state.autoBoss && !this.state.isRunning) {
                     this.state.isRunning = true;
                     this.state.currentAction = 'boss';
@@ -2713,11 +3070,12 @@ class XolaBotInstance extends DiscordBotBase {
         this.state.autoGift = false;
         this.state.autoTower = false;
         this.state.autoQuiz = false;
+        this.state.autoDragon = false;
         this._towerBossWait = false;
         this.state.paused = false;
         this.savedPauseState = null;
         this.exec(`(() => {
-            if (window.__jp && window.__jp.handlers) { delete window.__jp.handlers.gift; delete window.__jp.handlers.quiz; delete window.__jp.handlers.tower; }
+            if (window.__jp && window.__jp.handlers) { delete window.__jp.handlers.gift; delete window.__jp.handlers.quiz; delete window.__jp.handlers.tower; delete window.__jp.handlers.dragon; }
             if (window.__jp && Object.keys(window.__jp.handlers).length === 0 && window.__jp.orig) {
                 JSON.parse = window.__jp.orig;
                 delete window.__jp;
@@ -2726,6 +3084,7 @@ class XolaBotInstance extends DiscordBotBase {
             window._giftDetector = false;
             window._quizDetector = false;
             window._towerDetector = false;
+            window._dragonDetector = false;
             window._towerQueue = [];
             return true;
         })()`).catch(() => { });
@@ -2733,7 +3092,7 @@ class XolaBotInstance extends DiscordBotBase {
 
     handlePause() {
         if (!this.savedPauseState) {
-            this.savedPauseState = { autoNpc: this.state.autoNpc, autoBoss: this.state.autoBoss, autoGift: this.state.autoGift, autoTower: this.state.autoTower, autoQuiz: this.state.autoQuiz, npcSequence: this.npcSequence ? [...this.npcSequence] : null };
+            this.savedPauseState = { autoNpc: this.state.autoNpc, autoBoss: this.state.autoBoss, autoGift: this.state.autoGift, autoTower: this.state.autoTower, autoQuiz: this.state.autoQuiz, autoDragon: this.state.autoDragon, npcSequence: this.npcSequence ? [...this.npcSequence] : null };
         }
         if (this.state.currentAction && !this._interruptedAction) {
             this._interruptedAction = this.state.currentAction;
@@ -2741,10 +3100,12 @@ class XolaBotInstance extends DiscordBotBase {
         if (this.state.autoGift) this.stopGiftDetector();
         if (this.state.autoQuiz) this.stopQuizDetector();
         if (this.state.autoTower) this.stopTowerDetector();
+        if (this.state.autoDragon) this.stopDragonDetector();
         this.state.autoNpc = false;
         this.state.autoGift = false;
         this.state.autoTower = false;
         this.state.autoQuiz = false;
+        this.state.autoDragon = false;
         this.state.inBreak = false;
         this.state.breakUntil = 0;
         this.state.paused = true;
@@ -2758,14 +3119,16 @@ class XolaBotInstance extends DiscordBotBase {
             this.state.autoGift = this.savedPauseState.autoGift || false;
             this.state.autoTower = this.savedPauseState.autoTower || false;
             this.state.autoQuiz = this.savedPauseState.autoQuiz || false;
+            this.state.autoDragon = this.savedPauseState.autoDragon || false;
             this.npcSequence = this.savedPauseState.npcSequence ? [...this.savedPauseState.npcSequence] : null;
             this.state.paused = false;
             const resumeAction = this._interruptedAction || '';
-            this.log(`[PAUSE] ▶ Resumed: NPC ${this.state.autoNpc ? 'ON' : 'OFF'} | Gift ${this.state.autoGift ? 'ON' : 'OFF'} | Quiz ${this.state.autoQuiz ? 'ON' : 'OFF'}${resumeAction ? ` (tiếp tục ${resumeAction})` : ''}`);
-            const needStart = this.state.autoNpc || this.state.autoBoss || this.state.autoGift || this.state.autoTower || this.state.autoQuiz;
+            this.log(`[PAUSE] ▶ Resumed: NPC ${this.state.autoNpc ? 'ON' : 'OFF'} | Gift ${this.state.autoGift ? 'ON' : 'OFF'} | Quiz ${this.state.autoQuiz ? 'ON' : 'OFF'} | Dragon ${this.state.autoDragon ? 'ON' : 'OFF'}${resumeAction ? ` (tiếp tục ${resumeAction})` : ''}`);
+            const needStart = this.state.autoNpc || this.state.autoBoss || this.state.autoGift || this.state.autoTower || this.state.autoQuiz || this.state.autoDragon;
             if (needStart && !this.loopRunning) this.startBot();
             if (this.state.autoGift) this.startGiftDetector();
             if (this.state.autoQuiz) this.startQuizDetector();
+            if (this.state.autoDragon) this.startDragonDetector();
             if (this.state.autoTower) { await this.startTowerDetector(); this._towerMsgId = null; }
         }
         this.savedPauseState = null;
@@ -2780,6 +3143,7 @@ class XolaBotInstance extends DiscordBotBase {
             autoTower: this.state.autoTower,
             autoClick: this.state.autoClick,
             autoQuiz: this.state.autoQuiz,
+            autoDragon: this.state.autoDragon,
             running: this.loopRunning,
             inBreak: this.state.inBreak || false,
             currentAction: this.state.currentAction,

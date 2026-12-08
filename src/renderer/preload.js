@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('api', {
     botToggleNpc: (idx, target) => ipcRenderer.invoke('bot-toggle-npc', idx, target),
     botToggleGift: (idx) => ipcRenderer.invoke('bot-toggle-gift', idx),
     botToggleQuiz: (idx) => ipcRenderer.invoke('bot-toggle-quiz', idx),
+    botToggleDragon: (idx) => ipcRenderer.invoke('bot-toggle-dragon', idx),
     botToggleBoss: (idx) => ipcRenderer.invoke('bot-toggle-boss', idx),
     botToggleTower: (idx) => ipcRenderer.invoke('bot-toggle-tower', idx),
     botTowerMaxStage: (idx, value) => ipcRenderer.invoke('bot-tower-max-stage', idx, value),

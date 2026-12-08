@@ -1,0 +1,2691 @@
+const fs = require('fs');
+const path = require('path');
+
+function stripMd(s) {
+    return String(s || '')
+        .replace(/`([^`]*)`/g, '$1')
+        .replace(/\*\*([^*]*)\*\*/g, '$1')
+        .replace(/\*([^*]*)\*/g, '$1')
+        .replace(/__([^_]*)__/g, '$1')
+        .replace(/\r/g, '')
+        .trim();
+}
+
+function parseNumber(s) {
+    if (s == null) return 0;
+    const n = parseInt(String(s).replace(/[^\d]/g, ''), 10);
+    return Number.isFinite(n) ? n : 0;
+}
+
+function splitTokens(str) {
+    return String(str || '')
+        .split(/[•|,]/)
+        .map(s => stripMd(s).trim())
+        .filter(Boolean);
+}
+
+function parseHatchMinutes(text) {
+    const t = String(text || '');
+    let total = 0;
+    const h = t.match(/(\d+)\s*(?:giờ|h)/i);
+    const m = t.match(/(\d+)\s*(?:phút|p|m)/i);
+    const d = t.match(/(\d+)\s*(?:ngày|d)/i);
+    if (d) total += parseInt(d[1], 10) * 1440;
+    if (h) total += parseInt(h[1], 10) * 60;
+    if (m) total += parseInt(m[1], 10);
+    if (!total) {
+        const bare = t.match(/(\d+)/);
+        if (bare) total = parseInt(bare[1], 10);
+    }
+    return total;
+}
+
+function cleanDragonName(raw) {
+    return stripMd(raw || '')
+        .replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+const ELEMENT_META = [
+    { key: 'Lửa',         emoji: '🔥', color: '#ff5722', strong: ['Tự Nhiên', 'Băng'] },
+    { key: 'Biển',        emoji: '🌊', color: '#03a9f4', strong: ['Lửa', 'Đất'] },
+    { key: 'Tự Nhiên',    emoji: '🌿', color: '#4caf50', strong: ['Biển', 'Sấm'] },
+    { key: 'Đất',         emoji: '🪨', color: '#a1887f', strong: ['Lửa', 'Sấm'] },
+    { key: 'Sấm',         emoji: '⚡', color: '#ffb300', strong: ['Biển', 'Băng'] },
+    { key: 'Băng',        emoji: '❄️', color: '#26c6da', strong: ['Tự Nhiên', 'Đất'] },
+    { key: 'Ánh Sáng',    emoji: '☀️', color: '#ffd54f', strong: ['Bóng Tối', 'Hỗn Mang'] },
+    { key: 'Bóng Tối',    emoji: '🌑', color: '#7e57c2', strong: ['Ánh Sáng', 'Nguyên Thủy'] },
+    { key: 'Hỗn Mang',    emoji: '🌀', color: '#ec407a', strong: ['Thời Không', 'Thuần Khiết'] },
+    { key: 'Thời Không',  emoji: '⏳', color: '#26a69a', strong: ['Ánh Sáng', 'Nguyên Thủy'] },
+    { key: 'Thuần Khiết', emoji: '✨', color: '#29b6f6', strong: ['Bóng Tối', 'Thời Không'] },
+    { key: 'Nguyên Thủy', emoji: '🦖', color: '#d32f2f', strong: ['Hỗn Mang', 'Thuần Khiết'] },
+];
+
+const ELEMENT_BY_KEY = {};
+for (const m of ELEMENT_META) ELEMENT_BY_KEY[m.key] = m;
+
+const ELEMENT_TOKEN_RE = /Nguyên\s*Thủy|Thuần\s*Khiết|Thời\s*Không|Hỗn\s*Mang|Ánh\s*Sáng|Bóng\s*Tối|Tự\s*Nhiên|Lửa|Biển|Thủy|Mộc|Đất|Thổ|Sấm|Điện|Lôi|Băng/gi;
+
+function canonicalElementKey(tok) {
+    const t = String(tok || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (t === 'nguyên thủy') return 'Nguyên Thủy';
+    if (t === 'thuần khiết') return 'Thuần Khiết';
+    if (t === 'thời không') return 'Thời Không';
+    if (t === 'hỗn mang') return 'Hỗn Mang';
+    if (t === 'ánh sáng') return 'Ánh Sáng';
+    if (t === 'bóng tối') return 'Bóng Tối';
+    if (t === 'tự nhiên' || t === 'mộc') return 'Tự Nhiên';
+    if (t === 'lửa') return 'Lửa';
+    if (t === 'biển' || t === 'thủy') return 'Biển';
+    if (t === 'đất' || t === 'thổ') return 'Đất';
+    if (t === 'sấm' || t === 'điện' || t === 'lôi') return 'Sấm';
+    if (t === 'băng') return 'Băng';
+    return '';
+}
+
+function parseOrderedElements(input) {
+    const rawStr = Array.isArray(input) ? input.join(' ') : String(input || '');
+    const s = stripMd(rawStr);
+    const keys = [];
+    ELEMENT_TOKEN_RE.lastIndex = 0;
+    let m;
+    while ((m = ELEMENT_TOKEN_RE.exec(s)) !== null) {
+        const key = canonicalElementKey(m[0]);
+        if (key && !keys.includes(key)) keys.push(key);
+    }
+    const displays = keys.map(k => {
+        const meta = ELEMENT_BY_KEY[k];
+        return meta ? `${meta.emoji} ${meta.key}` : k;
+    });
+    return {
+        keys,
+        displays,
+        primary: keys[0] || '',
+        secondaries: keys.slice(1),
+    };
+}
+
+function extractElementsFromText(text) {
+    return parseOrderedElements(text).keys;
+}
+
+function normalizeElementName(raw) {
+    const parsed = parseOrderedElements(raw);
+    return parsed.keys[0] || cleanDragonName(raw);
+}
+
+function parseDragonEmbed(embed, fallbackId = 0) {
+    if (!embed || typeof embed !== 'object') return null;
+    const titleRaw = stripMd(embed.title || '');
+    let id = fallbackId;
+    let name = '';
+    let tier = '';
+    let tierLabel = '';
+
+    const tm = titleRaw.match(/#(\d+)\s+(.+?)\s*\(([^)—-]+?)(?:\s*[—-]\s*([^)]+))?\)/);
+    if (tm) {
+        id = parseInt(tm[1], 10);
+        name = tm[2].trim();
+        tier = tm[3].trim();
+        tierLabel = (tm[4] || '').trim();
+    } else {
+        const tm2 = titleRaw.match(/#(\d+)\s+(.+)/);
+        if (tm2) {
+            id = parseInt(tm2[1], 10);
+            name = tm2[2].trim();
+        }
+    }
+    if (!id) return null;
+
+    const code = '#' + String(id).padStart(3, '0');
+    const desc = stripMd(embed.description || '');
+
+    let englishName = '';
+    const enM = desc.match(/Tên tiếng Anh:\s*([^\n•|]+)/i);
+    if (enM) englishName = enM[1].trim();
+
+    let elements = [];
+    let primaryElement = '';
+    let secondaryElements = [];
+    const elM = desc.match(/Nguyên tố:\s*([^\n]+)/i);
+    if (elM) {
+        const parsedEl = parseOrderedElements(elM[1]);
+        elements = parsedEl.displays.length ? parsedEl.displays : splitTokens(elM[1]);
+        primaryElement = parsedEl.primary;
+        secondaryElements = parsedEl.secondaries;
+    }
+
+    let strongAgainst = [];
+    const stM = desc.match(/Khắc hệ[^:]*:\s*([^|\n]+)/i);
+    if (stM) strongAgainst = splitTokens(stM[1]);
+
+    let weakAgainst = [];
+    const wkM = desc.match(/Yếu trước:\s*([^\n]+)/i);
+    if (wkM) weakAgainst = splitTokens(wkM[1]);
+
+    let hp0 = 0, hp5 = 0, atk0 = 0, atk5 = 0, spd = 0;
+    const hpM = desc.match(/❤️\s*([\d,]+)(?:\s*(?:→|->)\s*([\d,]+))?/);
+    if (hpM) { hp0 = parseNumber(hpM[1]); hp5 = hpM[2] ? parseNumber(hpM[2]) : hp0; }
+    const atkM = desc.match(/⚔️\s*([\d,]+)(?:\s*(?:→|->)\s*([\d,]+))?/);
+    if (atkM) { atk0 = parseNumber(atkM[1]); atk5 = atkM[2] ? parseNumber(atkM[2]) : atk0; }
+    const spdM = desc.match(/⚡\s*([\d,]+)/);
+    if (spdM) spd = parseNumber(spdM[1]);
+
+    let goldPerMin = 0;
+    const goldM = desc.match(/Sản lượng Vàng[^:]*:\s*[^\d]*([\d,]+)/i);
+    if (goldM) goldPerMin = parseNumber(goldM[1]);
+
+    let hatchText = '';
+    let hatchMinutes = 0;
+    const hatchM = desc.match(/Thời gian ấp[^:]*:\s*([^\n•]+)/i);
+    if (hatchM) {
+        hatchText = hatchM[1].replace(/⏳/g, '').trim();
+        hatchMinutes = parseHatchMinutes(hatchText);
+    }
+
+    const signatures = [];
+    const suggested = [];
+    let freeRuleText = '';
+    let freeElements = [];
+    let breedingRaw = '';
+    const sources = [];
+
+    const fields = Array.isArray(embed.fields) ? embed.fields : [];
+    for (const f of fields) {
+        const fname = stripMd(f.name || '');
+        const fval = stripMd(f.value || '');
+        if (/Công Thức Lai Tạo/i.test(fname)) {
+            breedingRaw = fval;
+            const lines = fval.split('\n').map(l => l.trim()).filter(Boolean);
+            let mode = 'none';
+            for (const line of lines) {
+                if (/Công Thức Lai Đặc Biệt|Signature/i.test(line)) {
+                    mode = 'sig';
+                    continue;
+                }
+                if (/Lai Tự Do Theo Hệ/i.test(line)) {
+                    mode = 'free';
+                    const fm = line.match(/Lai Tự Do Theo Hệ:\s*(.+)/i);
+                    freeRuleText = fm ? fm[1].trim() : line;
+                    if (!/không thể lai/i.test(freeRuleText)) {
+                        const reqM = freeRuleText.match(/chứa đủ\s+(.+?)\.?$/i);
+                        if (reqM) {
+                            const parts = splitTokens(reqM[1].replace(/\s+và\s+/gi, ' • '));
+                            freeElements = parts.length ? parts : extractElementsFromText(reqM[1]);
+                        } else {
+                            freeElements = extractElementsFromText(freeRuleText);
+                        }
+                    }
+                    continue;
+                }
+                if (/Gợi ý cặp bố mẹ/i.test(line)) {
+                    mode = 'sug';
+                    continue;
+                }
+                const pairM = line.match(/#(\d+)\s+([^+\n]+?)\s*\+\s*#(\d+)\s+([^(\n]+?)(?:\s*\(([^)]+)\))?$/);
+                if (pairM) {
+                    const parentA = parseInt(pairM[1], 10);
+                    const parentAName = cleanDragonName(pairM[2]);
+                    const parentB = parseInt(pairM[3], 10);
+                    const parentBName = cleanDragonName(pairM[4]);
+                    const meta = pairM[5] || '';
+                    const rateM = meta.match(/([\d.]+)\s*%/);
+                    const rate = rateM ? parseFloat(rateM[1]) : null;
+                    if (mode === 'sig' || rate !== null) {
+                        signatures.push({ parentA, parentAName, parentB, parentBName, rate });
+                    } else if (mode === 'sug') {
+                        suggested.push({ parentA, parentAName, parentB, parentBName });
+                    } else {
+                        signatures.push({ parentA, parentAName, parentB, parentBName, rate });
+                    }
+                }
+            }
+        } else if (/Cách Sở Hữu|Săn Mảnh/i.test(fname)) {
+            const lines = fval.split('\n').map(l => l.trim()).filter(Boolean);
+            for (const l of lines) sources.push(l);
+        }
+    }
+
+    let imageUrl = '';
+    const candidates = [
+        embed.image && embed.image.proxy_url,
+        embed.image && embed.image.url,
+        embed.thumbnail && embed.thumbnail.proxy_url,
+        embed.thumbnail && embed.thumbnail.url,
+    ];
+    for (const c of candidates) {
+        if (c && typeof c === 'string' && /^https?:\/\//i.test(c)) {
+            imageUrl = c;
+            break;
+        }
+    }
+
+    return {
+        id,
+        code,
+        name,
+        englishName,
+        tier,
+        tierLabel,
+        elements,
+        primaryElement,
+        secondaryElements,
+        strongAgainst,
+        weakAgainst,
+        stats: { hp0, hp5, atk0, atk5, spd },
+        goldPerMin,
+        hatchMinutes,
+        hatchText,
+        breeding: {
+            signatures,
+            freeRuleText,
+            freeElements,
+            suggested,
+            raw: breedingRaw,
+        },
+        sources,
+        imageUrl,
+        avatarPath: '',
+        cardPath: '',
+        updatedAt: Date.now(),
+    };
+}
+
+function saveAndCropDragonImage(buf, id, imgDir, nativeImage) {
+    const padId = String(id).padStart(3, '0');
+    fs.mkdirSync(imgDir, { recursive: true });
+    const cardFile = `${padId}_card.png`;
+    const avatarFile = `${padId}_avatar.png`;
+    const cardFull = path.join(imgDir, cardFile);
+    const avatarFull = path.join(imgDir, avatarFile);
+
+    fs.writeFileSync(cardFull, buf);
+
+    let avatarSaved = false;
+    if (nativeImage && typeof nativeImage.createFromBuffer === 'function') {
+        try {
+            const img = nativeImage.createFromBuffer(buf);
+            if (!img.isEmpty()) {
+                const { width, height } = img.getSize();
+                if (width >= 60 && height >= 60) {
+                    const side = Math.min(Math.round(width * 0.36), Math.round(height * 0.62));
+                    const cx = width * 0.215;
+                    const cy = height * 0.47;
+                    const cropX = Math.max(0, Math.min(width - side, Math.round(cx - side / 2)));
+                    const cropY = Math.max(0, Math.min(height - side, Math.round(cy - side / 2)));
+                    const cropped = img.crop({ x: cropX, y: cropY, width: side, height: side });
+                    const resized = cropped.resize({ width: 128, height: 128, quality: 'good' });
+                    fs.writeFileSync(avatarFull, resized.toPNG());
+                    avatarSaved = true;
+                }
+            }
+        } catch {
+            avatarSaved = false;
+        }
+    }
+
+    return {
+        cardRel: `dragon_dex_images/${cardFile}`,
+        avatarRel: avatarSaved ? `dragon_dex_images/${avatarFile}` : `dragon_dex_images/${cardFile}`,
+        avatarSaved,
+    };
+}
+
+const TIER_ORDER = ['C', 'R', 'VR', 'E', 'L', 'M', 'H'];
+
+function tierRank(tier) {
+    const t = String(tier || '').toUpperCase().trim();
+    const idx = TIER_ORDER.indexOf(t);
+    return idx >= 0 ? idx : 99;
+}
+
+function synthesizeDex(dexMap) {
+    const dragons = Object.values(dexMap || {})
+        .filter(d => d && d.id)
+        .sort((a, b) => a.id - b.id);
+
+    const byId = {};
+    for (const d of dragons) {
+        const parsedEl = parseOrderedElements(d.elements || []);
+        const elemKeys = parsedEl.keys;
+        const elemDisplays = parsedEl.displays.length ? parsedEl.displays : (d.elements || []);
+        byId[d.id] = {
+            ...d,
+            elements: elemDisplays,
+            elementKeys: elemKeys,
+            primaryElement: parsedEl.primary,
+            secondaryElements: parsedEl.secondaries,
+            usedAsParentIn: [],
+            hubScore: 0,
+            isRoot: false,
+        };
+    }
+
+    const edges = [];
+    for (const d of dragons) {
+        const cur = byId[d.id];
+        const srcJoined = (d.sources || []).join(' ').toLowerCase();
+        const isEasySource = /khởi đầu|gold_shop|shop vàng|săn rồng lạc/i.test(srcJoined);
+        cur.isRoot = isEasySource || (String(d.tier || '').toUpperCase() === 'C' && (!d.breeding?.signatures?.length));
+
+        const sigs = d.breeding?.signatures || [];
+        for (const s of sigs) {
+            edges.push({
+                type: 'signature',
+                child: d.id,
+                parentA: s.parentA,
+                parentB: s.parentB,
+                rate: s.rate,
+            });
+            if (byId[s.parentA]) {
+                byId[s.parentA].usedAsParentIn.push({
+                    childId: d.id,
+                    childCode: d.code,
+                    childName: d.name,
+                    childTier: d.tier,
+                    partnerId: s.parentB,
+                    partnerName: s.parentBName || (byId[s.parentB]?.name || `#${s.parentB}`),
+                    type: 'signature',
+                    rate: s.rate,
+                });
+            }
+            if (s.parentB !== s.parentA && byId[s.parentB]) {
+                byId[s.parentB].usedAsParentIn.push({
+                    childId: d.id,
+                    childCode: d.code,
+                    childName: d.name,
+                    childTier: d.tier,
+                    partnerId: s.parentA,
+                    partnerName: s.parentAName || (byId[s.parentA]?.name || `#${s.parentA}`),
+                    type: 'signature',
+                    rate: s.rate,
+                });
+            }
+        }
+
+        const sugs = d.breeding?.suggested || [];
+        for (const s of sugs) {
+            edges.push({
+                type: 'suggested',
+                child: d.id,
+                parentA: s.parentA,
+                parentB: s.parentB,
+                rate: null,
+            });
+            if (byId[s.parentA]) {
+                byId[s.parentA].usedAsParentIn.push({
+                    childId: d.id,
+                    childCode: d.code,
+                    childName: d.name,
+                    childTier: d.tier,
+                    partnerId: s.parentB,
+                    partnerName: s.parentBName || (byId[s.parentB]?.name || `#${s.parentB}`),
+                    type: 'suggested',
+                    rate: null,
+                });
+            }
+            if (s.parentB !== s.parentA && byId[s.parentB]) {
+                byId[s.parentB].usedAsParentIn.push({
+                    childId: d.id,
+                    childCode: d.code,
+                    childName: d.name,
+                    childTier: d.tier,
+                    partnerId: s.parentA,
+                    partnerName: s.parentAName || (byId[s.parentA]?.name || `#${s.parentA}`),
+                    type: 'suggested',
+                    rate: null,
+                });
+            }
+        }
+    }
+
+    const tiers = new Set();
+    const elements = new Set();
+    for (const id of Object.keys(byId)) {
+        const cur = byId[id];
+        const sigUse = cur.usedAsParentIn.filter(x => x.type === 'signature').length;
+        cur.hubScore = sigUse;
+        cur.totalUseScore = cur.usedAsParentIn.length;
+        if (cur.tier) tiers.add(cur.tier);
+        for (const el of cur.elementKeys) elements.add(el);
+    }
+
+    const sortedList = Object.values(byId).sort((a, b) => a.id - b.id);
+    const tierList = Array.from(tiers).sort((a, b) => tierRank(a) - tierRank(b));
+    const elementOrder = ELEMENT_META.map(m => m.key);
+    const elementList = Array.from(elements).sort((a, b) => {
+        const ia = elementOrder.indexOf(a);
+        const ib = elementOrder.indexOf(b);
+        if (ia >= 0 && ib >= 0) return ia - ib;
+        if (ia >= 0) return -1;
+        if (ib >= 0) return 1;
+        return a.localeCompare(b, 'vi');
+    });
+
+    return {
+        generatedAt: new Date().toISOString(),
+        count: sortedList.length,
+        tiers: tierList,
+        elements: elementList,
+        elementMeta: ELEMENT_META,
+        dragons: sortedList,
+        edges,
+    };
+}
+
+function fileToDataUrl(absPath) {
+    try {
+        if (!absPath || !fs.existsSync(absPath)) return '';
+        const ext = path.extname(absPath).toLowerCase();
+        const mime = ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg'
+            : ext === '.webp' ? 'image/webp'
+            : ext === '.gif' ? 'image/gif'
+            : 'image/png';
+        const b64 = fs.readFileSync(absPath).toString('base64');
+        return `data:${mime};base64,${b64}`;
+    } catch {
+        return '';
+    }
+}
+
+function generateBreedingMapHtml(dexMap, outputPath, portalMeta = null) {
+    const data = synthesizeDex(dexMap);
+    data.portalMeta = portalMeta || null;
+    const baseDir = path.dirname(path.resolve(outputPath));
+    for (const d of data.dragons) {
+        if (d.avatarPath && !d.avatarPath.startsWith('data:') && !/^https?:\/\//i.test(d.avatarPath)) {
+            const abs = path.isAbsolute(d.avatarPath) ? d.avatarPath : path.join(baseDir, d.avatarPath);
+            const dataUrl = fileToDataUrl(abs);
+            if (dataUrl) d.avatarPath = dataUrl;
+        }
+        if (!d.avatarPath && d.sprites) {
+            d.avatarPath = d.sprites.lord || d.sprites.warrior || d.sprites.baby || '';
+        }
+    }
+    const jsonData = JSON.stringify(data).replace(/</g, '\\u003c');
+
+    const html = `<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dragon Realm — Sơ Đồ Lai Tạo Tổng Hợp (${data.count} Rồng)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=Philosopher:wght@700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #08070d;
+  --panel: #13101d;
+  --panel2: #171323;
+  --elevated: #201a30;
+  --inset: #0d0a15;
+  --border: rgba(229, 184, 92, 0.22);
+  --border-strong: rgba(246, 213, 142, 0.48);
+  --border-subtle: rgba(226, 216, 240, 0.09);
+  --text: #f6f2eb;
+  --muted: #b6aec4;
+  --dim: #78708a;
+  --accent: #38bdf8;
+  --gold: #e5b85c;
+  --gold-light: #f6d58e;
+  --green: #34d399;
+  --red: #f87171;
+  --purple: #a78bfa;
+  --font-display: "Philosopher", Georgia, serif;
+  --font-body: "Be Vietnam Pro", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font: 13px/1.45 var(--font-body);
+  background: var(--bg);
+  background-image:
+    radial-gradient(ellipse 75% 50% at 72% -8%, rgba(124, 58, 237, 0.14), transparent 62%),
+    radial-gradient(ellipse 60% 45% at 15% 105%, rgba(200, 147, 50, 0.10), transparent 58%),
+    radial-gradient(ellipse 40% 30% at 50% 45%, rgba(30, 22, 52, 0.45), transparent 70%);
+  color: var(--text);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  background: rgba(12, 10, 19, 0.88);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+header h1 {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--gold-light);
+  letter-spacing: 0.3px;
+  text-shadow: 0 2px 10px rgba(229, 184, 92, 0.25);
+  margin-right: 8px;
+  white-space: nowrap;
+}
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab-btn {
+  background: rgba(32, 26, 48, 0.72);
+  color: var(--muted);
+  border: 1px solid var(--border-subtle);
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  transition: all 0.16s ease;
+}
+.tab-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text);
+  background: var(--elevated);
+}
+.tab-btn.active {
+  background: linear-gradient(90deg, #f59e0b, #eab308);
+  color: #08070d;
+  border-color: transparent;
+  box-shadow: 0 4px 14px rgba(229, 184, 92, 0.28);
+}
+.header-meta {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+.view {
+  display: none;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+.view.active { display: flex; }
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(19, 16, 29, 0.85);
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+.toolbar input, .toolbar select, .toolbar button {
+  background: var(--inset);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-family: inherit;
+  outline: none;
+}
+.toolbar input:focus, .toolbar select:focus { border-color: var(--gold); }
+.toolbar button { cursor: pointer; font-weight: 700; background: var(--elevated); transition: all 0.15s; }
+.toolbar button:hover { background: #2a2240; border-color: var(--border-strong); }
+.toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+/* Graph view */
+.graph-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 25%, rgba(124, 58, 237, 0.14) 0%, transparent 55%),
+    radial-gradient(circle at 20% 80%, rgba(200, 147, 50, 0.08) 0%, transparent 50%),
+    #08070d;
+  cursor: grab;
+}
+.graph-wrap.dragging { cursor: grabbing; }
+svg#graph-svg { width: 100%; height: 100%; display: block; }
+.tier-band-label {
+  fill: var(--gold);
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  opacity: 0.78;
+}
+.edge-sig { stroke: #e5b85c; stroke-opacity: 0.14; fill: none; stroke-width: 1.3; }
+.edge-sug { stroke: #38bdf8; stroke-opacity: 0.12; fill: none; stroke-width: 1.1; stroke-dasharray: 4 4; }
+.edge-dim { stroke-opacity: 0.03 !important; }
+.edge-hi-in { stroke: #34d399 !important; stroke-opacity: 0.95 !important; stroke-width: 2.6 !important; }
+.edge-hi-out { stroke: #e5b85c !important; stroke-opacity: 0.92 !important; stroke-width: 2.4 !important; }
+.edge-hi-sub { stroke-opacity: 0.35 !important; stroke-width: 1.4 !important; }
+.node-g { cursor: pointer; transition: opacity .15s; }
+.node-g.dim { opacity: 0.14; }
+.node-g.selected circle.ring { stroke: #fef0c7 !important; stroke-width: 4 !important; filter: drop-shadow(0 0 10px rgba(229, 184, 92, 0.8)); }
+.node-label { fill: #f6f2eb; font-size: 11px; font-weight: 600; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #08070d; stroke-width: 4px; stroke-linejoin: round; }
+.node-code { fill: #b6aec4; font-size: 10px; font-weight: 600; text-anchor: middle; pointer-events: none; paint-order: stroke; stroke: #08070d; stroke-width: 4px; stroke-linejoin: round; }
+.edge-rate-lbl { fill: #f6d58e; font-size: 10px; font-weight: 700; text-anchor: middle; pointer-events: none; }
+
+/* Right detail drawer */
+#drawer {
+  width: 390px;
+  max-width: 42vw;
+  background: var(--panel);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 14px;
+  gap: 12px;
+  flex-shrink: 0;
+}
+#drawer.empty { justify-content: center; align-items: center; color: var(--muted); text-align: center; }
+.card-preview {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  display: block;
+  background: var(--inset);
+}
+.d-header { display: flex; align-items: center; gap: 10px; }
+.d-avatar {
+  width: 56px; height: 56px; border-radius: 50%; object-fit: cover;
+  border: 2px solid var(--gold); background: var(--inset); flex-shrink: 0;
+}
+.d-title { font-family: var(--font-display); font-size: 18px; font-weight: 700; color: var(--gold-light); }
+.d-sub { font-size: 12px; color: var(--muted); }
+.badge {
+  display: inline-block; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; margin-right: 4px; margin-bottom: 4px;
+  background: var(--elevated); border: 1px solid var(--border-subtle);
+}
+.tier-C { border-color: #90a4ae; color: #cfd8dc; }
+.tier-R { border-color: #34d399; color: #34d399; }
+.tier-VR { border-color: #38bdf8; color: #38bdf8; }
+.tier-E { border-color: #a78bfa; color: #c4b5fd; }
+.tier-L { border-color: #e5b85c; color: #f6d58e; }
+.tier-M { border-color: #ec407a; color: #f48fb1; }
+.tier-H { border-color: #ff2e93; color: #fef0c7; background: rgba(255, 46, 147, 0.22); }
+
+.sec {
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 11px;
+}
+.sec h3 {
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 0.4px;
+  color: var(--gold-light);
+  margin-bottom: 7px;
+}
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  font-size: 12px;
+}
+.stat-box {
+  background: var(--inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 6px;
+  text-align: center;
+}
+.stat-box b { display: block; font-size: 13px; color: #fff; }
+.recipe-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--inset);
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 5px;
+  font-size: 12px;
+  flex-wrap: wrap;
+}
+.chip-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 2px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+}
+.chip-link:hover { border-color: var(--gold-light); background: #2a2240; }
+.chip-link img { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; }
+.rate-pill {
+  background: rgba(229, 184, 92, 0.16);
+  color: var(--gold-light);
+  border: 1px solid rgba(229, 184, 92, 0.45);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* Tree view */
+.tree-body {
+  flex: 1;
+  overflow: auto;
+  padding: 18px;
+}
+.tree-node {
+  margin-left: 22px;
+  border-left: 2px solid var(--border);
+  padding-left: 14px;
+  margin-top: 8px;
+}
+.tree-node.root-node { margin-left: 0; border-left: none; padding-left: 0; }
+.tree-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px 11px;
+  cursor: pointer;
+}
+.tree-card:hover { border-color: var(--gold-light); background: var(--elevated); }
+.tree-card img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; }
+.tree-pair-box {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--inset);
+  border: 1px dashed var(--border);
+}
+.tree-pair-title { font-size: 11px; color: var(--gold-light); font-weight: 700; margin-bottom: 4px; }
+
+/* Calculator view */
+.calc-body {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-content: start;
+}
+.calc-card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 13px;
+}
+.calc-card h3 { font-family: var(--font-display); color: var(--gold-light); font-size: 14px; margin-bottom: 8px; }
+.calc-list { display: flex; flex-direction: column; gap: 6px; }
+
+/* Table view */
+.table-body { flex: 1; overflow: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid var(--border-subtle); text-align: left; white-space: nowrap; }
+th {
+  position: sticky; top: 0; background: #141021; color: var(--gold-light);
+  cursor: pointer; user-select: none; z-index: 2; border-bottom: 1px solid var(--border);
+}
+th:hover { background: var(--elevated); }
+tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
+.tbl-av { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; vertical-align: middle; margin-right: 6px; }
+
+.legend {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  background: rgba(12, 10, 19, 0.90);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  gap: 12px;
+  pointer-events: none;
+}
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.lg-line { width: 18px; height: 2px; display: inline-block; }
+
+/* Primary / Secondary element badges */
+.el-badge {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  margin-right: 4px; margin-bottom: 3px;
+  background: var(--elevated); border: 1px solid var(--border-subtle); color: var(--text);
+}
+.el-badge.el-primary {
+  background: rgba(229, 184, 92, 0.16);
+  border: 1.5px solid var(--gold);
+  color: #fef0c7;
+  box-shadow: 0 0 8px rgba(229, 184, 92, 0.24);
+}
+.el-badge.el-primary::after {
+  content: 'CHÍNH';
+  font-size: 8px;
+  font-weight: 800;
+  background: var(--gold);
+  color: #08070d;
+  padding: 0 4px;
+  border-radius: 3px;
+  margin-left: 2px;
+}
+.el-badge.el-sub {
+  background: var(--inset);
+  border: 1px dashed rgba(182, 174, 196, 0.35);
+  color: var(--muted);
+}
+
+/* 3v3 Counter Team view */
+.counter-body {
+  flex: 1;
+  overflow: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.enemy-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.enemy-slot {
+  background: var(--panel);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 12px;
+  padding: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.enemy-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--red);
+}
+.enemy-slot select {
+  width: 100%;
+  background: var(--inset);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  outline: none;
+}
+.enemy-mini {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--inset);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 7px;
+}
+.enemy-mini img { width: 42px; height: 42px; border-radius: 50%; object-fit: cover; border: 2px solid var(--red); flex-shrink: 0; }
+.matchup-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.matchup-card {
+  background: var(--panel);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.matchup-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.matchup-top img {
+  width: 50px; height: 50px; border-radius: 50%; object-fit: cover;
+  border: 2.5px solid var(--green); flex-shrink: 0;
+}
+.tag-2x { background: rgba(52, 211, 153, 0.16); color: #34d399; border: 1px solid #34d399; border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 700; display: inline-block; }
+.tag-safe { background: rgba(56, 189, 248, 0.14); color: #38bdf8; border: 1px solid #38bdf8; border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 700; display: inline-block; }
+.tag-warn { background: rgba(248, 113, 113, 0.16); color: #f87171; border: 1px solid #f87171; border-radius: 6px; padding: 2px 7px; font-size: 11px; font-weight: 700; display: inline-block; }
+.alt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 6px;
+}
+.alt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: var(--inset);
+  border: 1px solid transparent;
+  font-size: 11px;
+  cursor: pointer;
+}
+.alt-row:hover { background: var(--elevated); border-color: var(--border); }
+.alt-row img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
+
+/* 12x12 Matrix */
+.matrix-box {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  overflow-x: auto;
+  overflow-y: visible;
+  flex-shrink: 0;
+}
+.matrix-tbl { width: 100%; border-collapse: collapse; font-size: 11px; text-align: center; }
+.matrix-tbl th, .matrix-tbl td { border: 1px solid var(--border-subtle); padding: 5px 4px; text-align: center; }
+.matrix-tbl th { background: var(--inset); color: var(--gold-light); font-weight: 700; }
+.m-2x { background: rgba(16, 185, 129, 0.28); color: #6ee7b7; font-weight: 800; }
+.m-05x { background: rgba(248, 113, 113, 0.26); color: #fca5a5; font-weight: 700; }
+.m-1x { color: #564d68; }
+
+/* Owned dragons modal */
+.modal-bg {
+  display: none; position: fixed; inset: 0; background: rgba(4, 3, 8, 0.78);
+  backdrop-filter: blur(4px);
+  z-index: 99; align-items: center; justify-content: center;
+}
+.modal-bg.open { display: flex; }
+.modal-card {
+  width: 680px; max-width: 92vw; max-height: 82vh;
+  background: var(--panel); border: 1.5px solid var(--border-strong); border-radius: 14px;
+  display: flex; flex-direction: column; padding: 15px; gap: 10px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
+}
+.owned-grid {
+  flex: 1; overflow-y: auto; display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 6px; padding-right: 4px;
+}
+.owned-item {
+  display: flex; align-items: center; gap: 6px;
+  background: var(--inset); border: 1px solid var(--border-subtle); border-radius: 8px;
+  padding: 5px 7px; cursor: pointer; font-size: 11px;
+}
+.owned-item.checked { border-color: var(--green); background: rgba(52, 211, 153, 0.14); }
+.owned-item img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; }
+
+/* Searchable dragon combobox */
+.dsel-wrap { position: relative; display: inline-block; min-width: 220px; width: 100%; max-width: 100%; }
+.toolbar .dsel-wrap { width: 260px; }
+.dsel-btn {
+  width: 100%; display: flex; align-items: center; gap: 6px;
+  background: var(--inset); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 5px 9px; font-size: 12px; cursor: pointer; text-align: left;
+}
+.dsel-btn:hover, .dsel-wrap.open .dsel-btn { border-color: var(--gold-light); }
+.dsel-btn img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.dsel-btn .dsel-txt { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsel-btn .dsel-arr { color: var(--muted); font-size: 10px; flex-shrink: 0; }
+.dsel-pop {
+  display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 60;
+  background: var(--panel); border: 1px solid var(--gold); border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0,0,0,0.72); overflow: hidden; min-width: 260px;
+}
+.dsel-wrap.open .dsel-pop { display: flex; flex-direction: column; }
+.dsel-inp {
+  width: 100%; background: var(--inset); color: var(--text); border: none;
+  border-bottom: 1px solid var(--border); padding: 8px 10px; font-size: 12px; outline: none;
+}
+.dsel-list { max-height: 260px; overflow-y: auto; }
+.dsel-opt {
+  display: flex; align-items: center; gap: 7px; padding: 6px 9px; cursor: pointer;
+  font-size: 12px; border-bottom: 1px solid var(--border-subtle);
+}
+.dsel-opt:hover, .dsel-opt.active { background: var(--elevated); }
+.dsel-opt img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.dsel-opt-main { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsel-opt-sub { font-size: 10px; color: var(--muted); }
+
+/* Skills/passive + 3-stage sprite viewer */
+.stage-box {
+  background: radial-gradient(circle at 50% 45%, rgba(124, 58, 237, 0.16) 0%, var(--inset) 75%);
+  border: 1px solid var(--border); border-radius: 10px; padding: 8px;
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.stage-box img { max-height: 155px; max-width: 100%; object-fit: contain; filter: drop-shadow(0 6px 12px rgba(0,0,0,0.65)); }
+.stage-btns { display: flex; gap: 4px; width: 100%; }
+.stage-btn {
+  flex: 1; background: var(--inset); color: var(--muted); border: 1px solid var(--border-subtle);
+  border-radius: 6px; padding: 4px 6px; font-size: 11px; font-weight: 700; cursor: pointer;
+}
+.stage-btn.active { background: linear-gradient(90deg, #f59e0b, #eab308); color: #08070d; border-color: transparent; }
+.skill-item {
+  background: var(--inset); border: 1px solid var(--border-subtle); border-radius: 8px;
+  padding: 7px 9px; margin-bottom: 5px; font-size: 11.5px;
+}
+.skill-item.sig { border-color: rgba(229, 184, 92, 0.55); background: rgba(229, 184, 92, 0.08); }
+.skill-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 2px; }
+.skill-meta { font-size: 10.5px; color: var(--gold-light); font-weight: 700; white-space: nowrap; }
+.passive-box {
+  background: rgba(229, 184, 92, 0.10); border: 1px solid rgba(229, 184, 92, 0.45);
+  border-radius: 8px; padding: 8px; font-size: 12px;
+}
+.owned-pill {
+  display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+  background: rgba(52, 211, 153, 0.16); color: var(--green); border: 1px solid var(--green);
+  margin-right: 4px; margin-bottom: 4px;
+}
+@media (max-width: 1000px) {
+  .enemy-grid, .matchup-grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>🐉 Dragon Realm — Sơ Đồ Lai Tạo</h1>
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('graph')">🕸️ Sơ Đồ Phả Hệ</button>
+    <button class="tab-btn" onclick="switchTab('tree')">🌳 Lộ Trình Lai</button>
+    <button class="tab-btn" onclick="switchTab('calc')">🧬 Ghép Cặp Ngược</button>
+    <button class="tab-btn" onclick="switchTab('counter')">⚔️ Khắc Chế 3v3</button>
+    <button class="tab-btn" onclick="switchTab('table')">📊 Bách Khoa & Trụ Cột</button>
+  </div>
+  <div class="header-meta" id="hdr-meta"></div>
+</header>
+
+<div class="main">
+  <!-- TAB 1: GRAPH -->
+  <div id="view-graph" class="view active">
+    <div class="toolbar">
+      <input id="g-search" type="text" placeholder="Tìm #mã hoặc tên rồng..." oninput="onGraphFilter()" style="width:190px">
+      <select id="g-tier" onchange="onGraphFilter()"><option value="">Tất cả Bậc</option></select>
+      <select id="g-elem" onchange="onGraphFilter()"><option value="">Tất cả Nguyên tố</option></select>
+      <select id="g-elem-mode" onchange="onGraphFilter()">
+        <option value="any">Hệ: Chính + Phụ</option>
+        <option value="primary">Chỉ Hệ Chính</option>
+        <option value="secondary">Chỉ Hệ Phụ</option>
+      </select>
+      <select id="g-depth" onchange="renderGraphHighlight()">
+        <option value="1" selected>Focus: 1 đời</option>
+        <option value="2">Focus: 2 đời</option>
+        <option value="99">Focus: Toàn bộ gốc</option>
+      </select>
+      <label><input id="g-show-sig" type="checkbox" checked onchange="renderGraph()"> Signature</label>
+      <label><input id="g-show-sug" type="checkbox" onchange="renderGraph()"> Gợi ý dễ kiếm</label>
+      <button onclick="clearSelection()">Bỏ chọn</button>
+      <button onclick="resetZoom()">Reset Zoom</button>
+    </div>
+    <div class="graph-wrap" id="graph-wrap">
+      <svg id="graph-svg"></svg>
+      <div class="legend">
+        <span><i class="lg-line" style="background:#f5b942"></i> Signature</span>
+        <span><i class="lg-line" style="border-top:2px dashed #4cc9f0"></i> Gợi ý</span>
+        <span><i class="lg-line" style="background:#3ddc97;height:3px"></i> Bố mẹ tạo ra (Focus)</span>
+        <span><i class="lg-line" style="background:#f5b942;height:3px"></i> Lai ra con (Focus)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: BREEDING PATH TREE -->
+  <div id="view-tree" class="view">
+    <div class="toolbar">
+      <span style="color:var(--muted)">Chọn rồng mục tiêu:</span>
+      <select id="t-select" onchange="renderTree()" style="min-width:260px"></select>
+      <select id="t-depth" onchange="renderTree()">
+        <option value="2">Độ sâu: 2 tầng</option>
+        <option value="3" selected>Độ sâu: 3 tầng</option>
+        <option value="5">Độ sâu: 5 tầng</option>
+      </select>
+      <label><input id="t-inc-sug" type="checkbox" checked onchange="renderTree()"> Hiện cả cặp gợi ý</label>
+    </div>
+    <div class="tree-body" id="tree-body"></div>
+  </div>
+
+  <!-- TAB 3: REVERSE CALCULATOR -->
+  <div id="view-calc" class="view">
+    <div class="toolbar">
+      <span style="color:var(--muted)">Rồng A:</span>
+      <select id="c-a" onchange="renderCalc()" style="min-width:220px"></select>
+      <span style="color:var(--gold);font-weight:700">+</span>
+      <span style="color:var(--muted)">Rồng B:</span>
+      <select id="c-b" onchange="renderCalc()" style="min-width:220px"></select>
+      <button onclick="swapCalc()">⇄ Đổi</button>
+    </div>
+    <div class="calc-body" id="calc-body"></div>
+  </div>
+
+  <!-- TAB 4: 3v3 COUNTER TEAM -->
+  <div id="view-counter" class="view">
+    <div class="toolbar">
+      <span style="color:var(--muted)">Bậc tối thiểu:</span>
+      <select id="ct-mintier" onchange="renderCounter()">
+        <option value="">Tất cả Bậc</option>
+        <option value="R">Từ R trở lên</option>
+        <option value="VR">Từ VR trở lên</option>
+        <option value="E">Từ E trở lên</option>
+        <option value="L">Từ L trở lên</option>
+        <option value="M">Từ M trở lên</option>
+      </select>
+      <span style="color:var(--muted)">Ưu tiên:</span>
+      <select id="ct-mode" onchange="renderCounter()">
+        <option value="balanced" selected>Cân bằng (Khắc hệ + Chỉ số)</option>
+        <option value="element">Ưu tiên Khắc hệ tuyệt đối</option>
+        <option value="stats">Ưu tiên Chỉ số (HP/ATK/SPD)</option>
+      </select>
+      <label><input id="ct-owned-only" type="checkbox" onchange="renderCounter()"> Chỉ rồng tôi có (<span id="owned-count">0</span>)</label>
+      <button onclick="openOwnedModal()">🎒 Chọn rồng sở hữu</button>
+      <button id="btn-portal-import" onclick="openPortalImportModal()" style="background:rgba(16,185,129,0.16);border-color:rgba(52,211,153,0.45);color:#6ee7b7">📥 Đồng bộ Portal</button>
+      <button onclick="toggleMatrix()">📊 Ma trận 12×12</button>
+    </div>
+    <div class="counter-body">
+      <div id="matrix-wrap" class="matrix-box" style="display:none"></div>
+      <div>
+        <div style="font-size:12px;font-weight:700;color:var(--red);margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px">🎯 Chọn Đội Hình Đối Phương (3 Rồng)</div>
+        <div class="enemy-grid">
+          <div class="enemy-slot">
+            <div class="enemy-slot-head"><span>Địch #1</span><span id="en-weak-0" style="font-weight:500;color:var(--muted)"></span></div>
+            <select id="en-0" onchange="renderCounter()"></select>
+            <div id="en-info-0" class="enemy-mini"></div>
+          </div>
+          <div class="enemy-slot">
+            <div class="enemy-slot-head"><span>Địch #2</span><span id="en-weak-1" style="font-weight:500;color:var(--muted)"></span></div>
+            <select id="en-1" onchange="renderCounter()"></select>
+            <div id="en-info-1" class="enemy-mini"></div>
+          </div>
+          <div class="enemy-slot">
+            <div class="enemy-slot-head"><span>Địch #3</span><span id="en-weak-2" style="font-weight:500;color:var(--muted)"></span></div>
+            <select id="en-2" onchange="renderCounter()"></select>
+            <div id="en-info-2" class="enemy-mini"></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
+          <span style="font-size:12px;font-weight:700;color:var(--green);text-transform:uppercase;letter-spacing:.6px">⚔️ Đội Hình Khắc Chế Tối Ưu (3 Rồng)</span>
+          <span id="ct-summary" style="font-size:12px;color:var(--muted)"></span>
+        </div>
+        <div id="matchup-grid" class="matchup-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 5: TABLE -->
+  <div id="view-table" class="view">
+    <div class="toolbar">
+      <input id="tb-search" type="text" placeholder="Tìm tên / mã / nguyên tố..." oninput="renderTable()" style="width:220px">
+      <select id="tb-tier" onchange="renderTable()"><option value="">Tất cả Bậc</option></select>
+      <select id="tb-elem" onchange="renderTable()"><option value="">Tất cả Nguyên tố</option></select>
+      <select id="tb-elem-mode" onchange="renderTable()">
+        <option value="any">Hệ: Chính + Phụ</option>
+        <option value="primary">Chỉ Hệ Chính</option>
+        <option value="secondary">Chỉ Hệ Phụ</option>
+      </select>
+      <button onclick="exportCSV()">⬇ Xuất CSV</button>
+      <button onclick="exportJSON()">⬇ Xuất JSON</button>
+    </div>
+    <div class="table-body">
+      <table>
+        <thead>
+          <tr>
+            <th onclick="sortTable('id')">#</th>
+            <th onclick="sortTable('name')">Rồng</th>
+            <th onclick="sortTable('tier')">Bậc</th>
+            <th onclick="sortTable('primaryElement')">Hệ Chính (Thủ)</th>
+            <th>Hệ Phụ (Công)</th>
+            <th onclick="sortTable('hp5')">HP 5★</th>
+            <th onclick="sortTable('atk5')">ATK 5★</th>
+            <th onclick="sortTable('spd')">SPD</th>
+            <th onclick="sortTable('goldPerMin')">Vàng/p</th>
+            <th onclick="sortTable('hatchMinutes')">Ấp (p)</th>
+            <th onclick="sortTable('sigCount')">CT Sig</th>
+            <th onclick="sortTable('hubScore')">Trụ cột (Sig)</th>
+            <th onclick="sortTable('totalUseScore')">Tổng liên kết</th>
+          </tr>
+        </thead>
+        <tbody id="tb-rows"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- PORTAL IMPORT MODAL -->
+  <div id="portal-import-modal" class="modal-bg" onclick="if(event.target===this)closePortalImportModal()">
+    <div class="modal-card" style="width:580px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <b style="color:var(--green);font-size:14px">📥 Đồng bộ Rồng Sở Hữu từ Web Portal (không cần tool)</b>
+        <button onclick="closePortalImportModal()" style="background:#2a2a4a;color:#eee;border:1px solid var(--border);border-radius:5px;padding:3px 9px;cursor:pointer;font-size:12px">✕</button>
+      </div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.65;background:#0d1428;border:1px solid #1d2b4e;border-radius:7px;padding:10px">
+        <b>Bước 1:</b> <a href="https://daoverse.duckdns.org/portal?tab=my" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">Mở trang Web Portal</a> và đăng nhập bằng OTP (nếu muốn đồng bộ rồng đang sở hữu).<br>
+        <b>Bước 2:</b> Mở link cần đồng bộ → nhấn <b>Ctrl+A</b> rồi <b>Ctrl+C</b>:<br>
+        <div style="margin:4px 0;display:flex;gap:8px;flex-wrap:wrap">
+          <a href="https://daoverse.duckdns.org/api/portal/me" target="_blank" rel="noopener" style="display:inline-block;background:#1d3560;color:#fff;padding:2px 9px;border-radius:4px;text-decoration:none;font-weight:700">🔗 /api/portal/me (Rồng sở hữu)</a>
+          <a href="https://daoverse.duckdns.org/api/portal/dragons" target="_blank" rel="noopener" style="display:inline-block;background:#2a3556;color:#fff;padding:2px 9px;border-radius:4px;text-decoration:none;font-weight:700">🔗 /api/portal/dragons (Danh sách rồng &amp; Skill)</a>
+        </div>
+        <b>Bước 3:</b> Dán (<b>Ctrl+V</b>) vào ô bên dưới rồi bấm <b>✅ Áp dụng</b> (tự nhận diện loại JSON).
+      </div>
+      <textarea id="portal-import-json" rows="7" placeholder='Dán JSON từ /api/portal/me hoặc /api/portal/dragons vào đây...' style="width:100%;background:#091022;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:8px;font:12px monospace;resize:vertical;outline:none"></textarea>
+      <div id="portal-import-msg" style="font-size:12px;min-height:18px"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button onclick="clearPortalImport()" style="background:#4a1d2a;color:#fff;border:1px solid #7a2a3e;border-radius:5px;padding:6px 10px;cursor:pointer;font-size:12px">Xóa dữ liệu đã lưu</button>
+        <button onclick="applyPortalImport()" style="background:#1a5a3e;color:#fff;border:1px solid #2a8a5e;border-radius:5px;padding:6px 14px;cursor:pointer;font-size:12px;font-weight:700">✅ Áp dụng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- OWNED DRAGONS MODAL -->
+  <div id="owned-modal" class="modal-bg" onclick="if(event.target===this)closeOwnedModal()">
+    <div class="modal-card">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <b style="color:var(--gold);font-size:14px">🎒 Chọn các rồng bạn đang sở hữu</b>
+        <div style="display:flex;gap:6px">
+          <input id="owned-search" type="text" placeholder="Tìm rồng..." oninput="renderOwnedGrid()" style="background:var(--panel2);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:4px 8px;font-size:12px">
+          <button onclick="clearOwned()" style="background:#4a1d2a;color:#fff;border:1px solid #7a2a3e;border-radius:5px;padding:4px 8px;cursor:pointer;font-size:11px">Bỏ chọn hết</button>
+          <button onclick="closeOwnedModal()" style="background:#1d3560;color:#fff;border:1px solid var(--accent);border-radius:5px;padding:4px 10px;cursor:pointer;font-size:12px">Xong</button>
+        </div>
+      </div>
+      <div id="owned-grid" class="owned-grid"></div>
+    </div>
+  </div>
+
+  <!-- DETAIL DRAWER -->
+  <aside id="drawer" class="empty">
+    <div>
+      <div style="font-size:28px;margin-bottom:6px">🐉</div>
+      <div>Click vào bất kỳ con rồng nào để xem ảnh thẻ, công thức lai tạo và các rồng liên quan.</div>
+    </div>
+  </aside>
+</div>
+
+<script>
+const DATA = ${jsonData};
+const BY_ID = {};
+DATA.dragons.forEach(d => { BY_ID[d.id] = d; });
+
+const ELEM_META = DATA.elementMeta || [];
+const ELEM_BY_KEY = {};
+ELEM_META.forEach(m => { ELEM_BY_KEY[m.key] = m; });
+
+function getMultiplier(atkEl, defPrimaryEl) {
+  if (!atkEl || !defPrimaryEl) return 1;
+  if (atkEl === defPrimaryEl) return 0.5;
+  const meta = ELEM_BY_KEY[atkEl];
+  if (meta && Array.isArray(meta.strong) && meta.strong.includes(defPrimaryEl)) return 2;
+  return 1;
+}
+
+function getWeaknesses(primaryEl) {
+  if (!primaryEl) return [];
+  return ELEM_META.filter(m => m.strong.includes(primaryEl)).map(m => m.key);
+}
+
+function getOffenseTargets(elemKeys) {
+  const set = new Set();
+  (elemKeys || []).forEach(k => {
+    const m = ELEM_BY_KEY[k];
+    if (m) m.strong.forEach(t => set.add(t));
+  });
+  return Array.from(set);
+}
+
+function elemLabel(key) {
+  const m = ELEM_BY_KEY[key];
+  return m ? (m.emoji + ' ' + m.key) : (key || '—');
+}
+
+function elemBadge(key, isPrimary) {
+  if (!key) return '';
+  return '<span class="el-badge ' + (isPrimary ? 'el-primary' : 'el-sub') + '">' + elemLabel(key) + '</span>';
+}
+
+const TIER_ORDER_UI = ['C', 'R', 'VR', 'E', 'L', 'M', 'H'];
+function tierIdx(t) {
+  const i = TIER_ORDER_UI.indexOf(String(t || '').toUpperCase());
+  return i >= 0 ? i : 0;
+}
+
+const TIER_COLORS = {
+  C: '#8b9bb8',
+  R: '#3ddc97',
+  VR: '#4cc9f0',
+  E: '#a78bfa',
+  L: '#f5b942',
+  M: '#ff5c7c',
+  H: '#ff2e93'
+};
+function tierColor(t) { return TIER_COLORS[String(t || '').toUpperCase()] || '#4cc9f0'; }
+
+let selectedId = null;
+let graphScale = 1, graphTx = 40, graphTy = 30;
+let nodePositions = {};
+let tableSort = { key: 'id', asc: true };
+function mergePortalDragonsClient(portalData) {
+  const PORTAL_ORIGIN = 'https://daoverse.duckdns.org';
+  const absUrl = u => (!u || /^https?:\\/\\//i.test(u)) ? (u || '') : (PORTAL_ORIGIN + (u.startsWith('/') ? u : '/' + u));
+  const list = Array.isArray(portalData?.dragons) ? portalData.dragons : [];
+  let added = 0, updated = 0;
+
+  list.forEach(pd => {
+    const id = parseInt(String(pd.id || '').replace(/[^\\d]/g, ''), 10);
+    if (!id) return;
+    const prev = BY_ID[id];
+    const code = '#' + String(id).padStart(3, '0');
+    const elemKeys = [];
+    const elemDisplays = [];
+    (Array.isArray(pd.elements) ? pd.elements : []).forEach(e => {
+      const k = e.name_vi || e.name_en || e.code || '';
+      if (k && !elemKeys.includes(k)) {
+        elemKeys.push(k);
+        elemDisplays.push((e.emoji ? e.emoji + ' ' : '') + k);
+      }
+    });
+    const sprites = {};
+    if (pd.sprites) {
+      if (pd.sprites.baby) sprites.baby = absUrl(pd.sprites.baby);
+      if (pd.sprites.warrior) sprites.warrior = absUrl(pd.sprites.warrior);
+      if (pd.sprites.lord) sprites.lord = absUrl(pd.sprites.lord);
+    }
+    const skills = Array.isArray(pd.skills) ? pd.skills.map(s => ({
+      id: s.id || '',
+      name: s.name_vi || s.name_en || '',
+      power: Number(s.power) || 0,
+      cooldown: Number(s.cooldown) || 0,
+      emoji: s.element_emoji || '',
+      color: s.element_color || '',
+      description: s.description_vi || s.description_en || '',
+      isSignature: !!s.is_signature,
+    })) : (prev?.skills || []);
+    const passive = pd.passive ? {
+      id: pd.passive.id || '',
+      name: pd.passive.name_vi || pd.passive.name_en || '',
+      archetype: pd.passive.archetype || '',
+      description: pd.passive.description_vi || pd.passive.description_en || '',
+    } : (prev?.passive || null);
+    const hatchMinutes = pd.hatch_hours != null ? Math.round(Number(pd.hatch_hours) * 60) : (prev?.hatchMinutes || 0);
+
+    const merged = {
+      ...(prev || {}),
+      id,
+      code,
+      name: pd.name_vi || prev?.name || code,
+      englishName: pd.name_en || prev?.englishName || '',
+      tier: pd.rarity || prev?.tier || '',
+      tierLabel: pd.rarity_name || prev?.tierLabel || '',
+      elements: elemDisplays.length ? elemDisplays : (prev?.elements || []),
+      elementKeys: elemKeys.length ? elemKeys : (prev?.elementKeys || []),
+      primaryElement: elemKeys[0] || prev?.primaryElement || '',
+      secondaryElements: elemKeys.length ? elemKeys.slice(1) : (prev?.secondaryElements || []),
+      stats: {
+        hp0: Number(pd.stats_lv40?.hp) || prev?.stats?.hp0 || 0,
+        hp5: Number(pd.stats_lv40_5s?.hp) || prev?.stats?.hp5 || 0,
+        atk0: Number(pd.stats_lv40?.atk) || prev?.stats?.atk0 || 0,
+        atk5: Number(pd.stats_lv40_5s?.atk) || prev?.stats?.atk5 || 0,
+        spd: Number(pd.stats_lv40_5s?.spd || pd.stats_lv40?.spd) || prev?.stats?.spd || 0,
+      },
+      goldPerMin: Number(pd.gold_per_min) || prev?.goldPerMin || 0,
+      hatchMinutes,
+      hatchText: prev?.hatchText || (hatchMinutes >= 60 ? (Math.floor(hatchMinutes / 60) + ' giờ' + (hatchMinutes % 60 ? ' ' + (hatchMinutes % 60) + ' phút' : '')) : (hatchMinutes + ' phút')),
+      breeding: prev?.breeding || { signatures: [], freeRuleText: '', freeElements: [], suggested: [], raw: '' },
+      sources: prev?.sources || [],
+      usedAsParentIn: prev?.usedAsParentIn || [],
+      hubScore: prev?.hubScore || 0,
+      totalUseScore: prev?.totalUseScore || 0,
+      skills,
+      passive,
+      sprites,
+      avatarPath: prev?.avatarPath || sprites.lord || sprites.warrior || sprites.baby || '',
+      cardPath: prev?.cardPath || '',
+    };
+
+    if (prev) {
+      Object.assign(prev, merged);
+      updated++;
+    } else {
+      BY_ID[id] = merged;
+      DATA.dragons.push(merged);
+      added++;
+    }
+  });
+  DATA.dragons.sort((a, b) => a.id - b.id);
+  DATA.count = DATA.dragons.length;
+  return { added, updated, total: DATA.dragons.length };
+}
+
+try {
+  const savedPortalDragons = JSON.parse(localStorage.getItem('dragon_portal_dragons') || 'null');
+  if (savedPortalDragons && !savedPortalDragons.logged_in && !savedPortalDragons.player && !Array.isArray(savedPortalDragons.owned_species_ids) && Array.isArray(savedPortalDragons.dragons)) {
+    mergePortalDragonsClient(savedPortalDragons);
+  } else if (savedPortalDragons) {
+    localStorage.removeItem('dragon_portal_dragons');
+  }
+} catch {}
+
+let ownedSet = new Set();
+try {
+  const savedOwned = JSON.parse(localStorage.getItem('dragon_owned_ids') || '[]');
+  if (Array.isArray(savedOwned)) savedOwned.forEach(x => ownedSet.add(Number(x)));
+  const savedMap = JSON.parse(localStorage.getItem('dragon_owned_map') || '{}');
+  if (savedMap && typeof savedMap === 'object') {
+    Object.keys(savedMap).forEach(k => {
+      const id = Number(k);
+      if (BY_ID[id] && savedMap[k]) {
+        BY_ID[id].owned = savedMap[k];
+        ownedSet.add(id);
+      }
+    });
+  }
+} catch {}
+DATA.dragons.forEach(d => {
+  if (d.owned) ownedSet.add(d.id);
+});
+let manualCounterOverrides = [null, null, null];
+
+function init() {
+  const sigEdges = DATA.edges.filter(e => e.type === 'signature').length;
+  document.getElementById('hdr-meta').textContent =
+    DATA.count + ' rồng • ' + sigEdges + ' công thức Signature • Cập nhật ' + new Date(DATA.generatedAt).toLocaleString('vi-VN');
+
+  const tierSelects = ['g-tier', 'tb-tier'];
+  tierSelects.forEach(id => {
+    const sel = document.getElementById(id);
+    DATA.tiers.forEach(t => {
+      const o = document.createElement('option');
+      o.value = t; o.textContent = 'Bậc ' + t;
+      sel.appendChild(o);
+    });
+  });
+
+  const elemSelects = ['g-elem', 'tb-elem'];
+  elemSelects.forEach(id => {
+    const sel = document.getElementById(id);
+    DATA.elements.forEach(e => {
+      const o = document.createElement('option');
+      o.value = e; o.textContent = elemLabel(e);
+      sel.appendChild(o);
+    });
+  });
+
+  const dragonSelects = ['t-select', 'c-a', 'c-b', 'en-0', 'en-1', 'en-2'];
+  dragonSelects.forEach(id => {
+    const sel = document.getElementById(id);
+    DATA.dragons.forEach(d => {
+      const o = document.createElement('option');
+      o.value = d.id;
+      const pTag = d.primaryElement ? '[' + elemLabel(d.primaryElement) + ']' : '';
+      const sTag = (d.secondaryElements || []).length ? ' + ' + d.secondaryElements.map(elemLabel).join(' ') : '';
+      o.textContent = d.code + ' ' + d.name + ' (' + (d.tier || '?') + ') ' + pTag + sTag;
+      sel.appendChild(o);
+    });
+  });
+  if (DATA.dragons.length > 0) {
+    const lastIdx = DATA.dragons.length - 1;
+    document.getElementById('t-select').value = DATA.dragons[lastIdx].id;
+    document.getElementById('c-a').value = DATA.dragons[0].id;
+    document.getElementById('c-b').value = DATA.dragons[Math.min(1, lastIdx)].id;
+    document.getElementById('en-0').value = DATA.dragons[lastIdx].id;
+    document.getElementById('en-1').value = DATA.dragons[Math.max(0, lastIdx - 1)].id;
+    document.getElementById('en-2').value = DATA.dragons[Math.max(0, lastIdx - 2)].id;
+  }
+
+  document.getElementById('owned-count').textContent = ownedSet.size;
+  dragonSelects.forEach(enhanceDragonSelect);
+  setupPanZoom();
+  renderMatrix();
+  renderGraph();
+  renderTree();
+  renderCalc();
+  renderCounter();
+  renderTable();
+}
+
+function normVN(s) {
+  return String(s || '')
+    .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+    .replace(/đ/g, 'd').replace(/Đ/g, 'D')
+    .toLowerCase();
+}
+
+const _dselRegistry = {};
+function enhanceDragonSelect(selectId) {
+  const sel = document.getElementById(selectId);
+  if (!sel || _dselRegistry[selectId]) return;
+  sel.style.display = 'none';
+
+  const wrap = document.createElement('div');
+  wrap.className = 'dsel-wrap';
+  sel.parentNode.insertBefore(wrap, sel);
+  wrap.appendChild(sel);
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'dsel-btn';
+  wrap.appendChild(btn);
+
+  const pop = document.createElement('div');
+  pop.className = 'dsel-pop';
+  pop.innerHTML = '<input type="text" class="dsel-inp" placeholder="Gõ mã # hoặc tên rồng (không dấu OK)..."><div class="dsel-list"></div>';
+  wrap.appendChild(pop);
+
+  const inp = pop.querySelector('.dsel-inp');
+  const listEl = pop.querySelector('.dsel-list');
+  let hiIdx = 0;
+  let filtered = [];
+
+  function syncBtn() {
+    const d = BY_ID[parseInt(sel.value, 10)];
+    if (!d) {
+      btn.innerHTML = '<span class="dsel-txt">— Chọn rồng —</span><span class="dsel-arr">▾</span>';
+      return;
+    }
+    const img = d.avatarPath ? '<img src="' + d.avatarPath + '" alt="">' : '';
+    btn.innerHTML = img + '<span class="dsel-txt"><b>' + d.code + '</b> ' + d.name + ' <span style="color:var(--muted)">(' + (d.tier || '?') + ' • ' + elemLabel(d.primaryElement) + ')</span></span><span class="dsel-arr">▾</span>';
+  }
+
+  function renderList() {
+    const q = normVN(inp.value.trim());
+    filtered = DATA.dragons.filter(d => {
+      if (!q) return true;
+      const hay = normVN(d.code + ' ' + d.id + ' ' + d.name + ' ' + (d.englishName || '') + ' ' + (d.tier || '') + ' ' + (d.elementKeys || []).join(' '));
+      return hay.includes(q);
+    });
+    if (hiIdx >= filtered.length) hiIdx = 0;
+    if (!filtered.length) {
+      listEl.innerHTML = '<div style="padding:10px;color:var(--muted);text-align:center;font-size:12px">Không tìm thấy rồng phù hợp</div>';
+      return;
+    }
+    listEl.innerHTML = filtered.map((d, idx) => {
+      const img = d.avatarPath ? '<img src="' + d.avatarPath + '" alt="">' : '';
+      return '<div class="dsel-opt' + (idx === hiIdx ? ' active' : '') + '" data-id="' + d.id + '" data-idx="' + idx + '">' +
+        img +
+        '<div class="dsel-opt-main"><b>' + d.code + ' ' + d.name + '</b> <span class="badge tier-' + (d.tier || 'C') + '" style="margin:0">' + (d.tier || '?') + '</span>' +
+        '<div class="dsel-opt-sub">' + elemLabel(d.primaryElement) + ((d.secondaryElements || []).length ? ' + ' + d.secondaryElements.map(elemLabel).join(' ') : '') + '</div></div></div>';
+    }).join('');
+    listEl.querySelectorAll('.dsel-opt').forEach(row => {
+      row.addEventListener('mousedown', e => {
+        e.preventDefault();
+        pick(parseInt(row.dataset.id, 10));
+      });
+    });
+  }
+
+  function pick(id) {
+    sel.value = String(id);
+    syncBtn();
+    closePop();
+    sel.dispatchEvent(new Event('change'));
+  }
+
+  function openPop() {
+    Object.values(_dselRegistry).forEach(r => r.close());
+    wrap.classList.add('open');
+    inp.value = '';
+    hiIdx = 0;
+    renderList();
+    setTimeout(() => inp.focus(), 0);
+  }
+
+  function closePop() {
+    wrap.classList.remove('open');
+  }
+
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (wrap.classList.contains('open')) closePop();
+    else openPop();
+  });
+  pop.addEventListener('click', e => e.stopPropagation());
+  inp.addEventListener('input', () => { hiIdx = 0; renderList(); });
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { closePop(); return; }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (filtered.length) { hiIdx = (hiIdx + 1) % filtered.length; renderList(); listEl.children[hiIdx]?.scrollIntoView({ block: 'nearest' }); }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (filtered.length) { hiIdx = (hiIdx - 1 + filtered.length) % filtered.length; renderList(); listEl.children[hiIdx]?.scrollIntoView({ block: 'nearest' }); }
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (filtered[hiIdx]) pick(filtered[hiIdx].id);
+    }
+  });
+
+  syncBtn();
+  _dselRegistry[selectId] = { sync: syncBtn, close: closePop };
+}
+
+document.addEventListener('click', () => {
+  Object.values(_dselRegistry).forEach(r => r.close());
+});
+
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  const idx = { graph: 0, tree: 1, calc: 2, counter: 3, table: 4 }[name] || 0;
+  document.querySelectorAll('.tab-btn')[idx].classList.add('active');
+  document.getElementById('view-' + name).classList.add('active');
+}
+
+function matchesElemFilter(d, elem, mode) {
+  if (!elem) return true;
+  if (mode === 'primary') return d.primaryElement === elem;
+  if (mode === 'secondary') return (d.secondaryElements || []).includes(elem);
+  return (d.elementKeys || []).includes(elem);
+}
+
+function getFilteredDragons() {
+  const q = document.getElementById('g-search').value.trim().toLowerCase();
+  const tier = document.getElementById('g-tier').value;
+  const elem = document.getElementById('g-elem').value;
+  const elemMode = document.getElementById('g-elem-mode')?.value || 'any';
+  return DATA.dragons.filter(d => {
+    if (tier && d.tier !== tier) return false;
+    if (!matchesElemFilter(d, elem, elemMode)) return false;
+    if (q) {
+      const hay = (d.code + ' ' + d.name + ' ' + (d.englishName || '') + ' ' + (d.elements || []).join(' ')).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function onGraphFilter() {
+  renderGraph();
+}
+
+function renderGraph() {
+  const svg = document.getElementById('graph-svg');
+  const list = getFilteredDragons();
+  const visibleIds = new Set(list.map(d => d.id));
+  const showSig = document.getElementById('g-show-sig').checked;
+  const showSug = document.getElementById('g-show-sug').checked;
+
+  // Group by tier
+  const groups = {};
+  list.forEach(d => {
+    const t = d.tier || '?';
+    if (!groups[t]) groups[t] = [];
+    groups[t].push(d);
+  });
+  const orderedTiers = DATA.tiers.filter(t => groups[t]);
+  if (groups['?']) orderedTiers.push('?');
+
+  nodePositions = {};
+  const colsPerRow = 12;
+  const xStep = 126;
+  const yStep = 132;
+  const tierGap = 64;
+  let curY = 55;
+
+  const bandLabels = [];
+  orderedTiers.forEach(t => {
+    const arr = groups[t];
+    bandLabels.push({ tier: t, count: arr.length, y: curY - 26 });
+    arr.forEach((d, idx) => {
+      const col = idx % colsPerRow;
+      const row = Math.floor(idx / colsPerRow);
+      nodePositions[d.id] = { x: 80 + col * xStep, y: curY + row * yStep };
+    });
+    const rows = Math.ceil(arr.length / colsPerRow);
+    curY += rows * yStep + tierGap;
+  });
+
+  const ns = 'http://www.w3.org/2000/svg';
+  svg.innerHTML = '';
+
+  const defs = document.createElementNS(ns, 'defs');
+  const clip = document.createElementNS(ns, 'clipPath');
+  clip.setAttribute('id', 'avatar-clip');
+  const cc = document.createElementNS(ns, 'circle');
+  cc.setAttribute('cx', '0'); cc.setAttribute('cy', '0'); cc.setAttribute('r', '24');
+  clip.appendChild(cc);
+  defs.appendChild(clip);
+  svg.appendChild(defs);
+
+  const rootG = document.createElementNS(ns, 'g');
+  rootG.setAttribute('id', 'graph-root');
+  rootG.setAttribute('transform', 'translate(' + graphTx + ',' + graphTy + ') scale(' + graphScale + ')');
+  svg.appendChild(rootG);
+
+  // Band labels
+  bandLabels.forEach(b => {
+    const txt = document.createElementNS(ns, 'text');
+    txt.setAttribute('x', '24');
+    txt.setAttribute('y', String(b.y));
+    txt.setAttribute('class', 'tier-band-label');
+    txt.textContent = 'BẬC ' + b.tier + ' (' + b.count + ')';
+    rootG.appendChild(txt);
+  });
+
+  // Edges layer
+  const edgesG = document.createElementNS(ns, 'g');
+  edgesG.setAttribute('id', 'edges-layer');
+  rootG.appendChild(edgesG);
+
+  DATA.edges.forEach((e, idx) => {
+    if (e.type === 'signature' && !showSig) return;
+    if (e.type === 'suggested' && !showSug) return;
+    if (!visibleIds.has(e.child)) return;
+    const pC = nodePositions[e.child];
+    [e.parentA, e.parentB].forEach((pid, pIdx) => {
+      if (pIdx === 1 && e.parentB === e.parentA) return;
+      if (pid === e.child) return;
+      if (!visibleIds.has(pid)) return;
+      const pP = nodePositions[pid];
+      if (!pP || !pC) return;
+      const pathEl = document.createElementNS(ns, 'path');
+      const dx = pC.x - pP.x;
+      const dy = pC.y - pP.y;
+      const cx1 = pP.x + dx * 0.25;
+      const cy1 = pP.y + dy * 0.55;
+      const dStr = 'M ' + pP.x + ' ' + pP.y + ' Q ' + cx1 + ' ' + cy1 + ' ' + pC.x + ' ' + pC.y;
+      pathEl.setAttribute('d', dStr);
+      pathEl.setAttribute('class', e.type === 'signature' ? 'edge-sig' : 'edge-sug');
+      pathEl.dataset.from = pid;
+      pathEl.dataset.to = e.child;
+      pathEl.dataset.type = e.type;
+      edgesG.appendChild(pathEl);
+    });
+  });
+
+  // Nodes layer
+  const nodesG = document.createElementNS(ns, 'g');
+  nodesG.setAttribute('id', 'nodes-layer');
+  rootG.appendChild(nodesG);
+
+  list.forEach(d => {
+    const pos = nodePositions[d.id];
+    const g = document.createElementNS(ns, 'g');
+    g.setAttribute('class', 'node-g');
+    g.setAttribute('transform', 'translate(' + pos.x + ',' + pos.y + ')');
+    g.dataset.id = d.id;
+    g.onclick = (ev) => { ev.stopPropagation(); selectDragon(d.id); };
+
+    const bg = document.createElementNS(ns, 'circle');
+    bg.setAttribute('r', '25');
+    bg.setAttribute('fill', '#0d152a');
+    g.appendChild(bg);
+
+    if (d.avatarPath) {
+      const img = document.createElementNS(ns, 'image');
+      img.setAttribute('href', d.avatarPath);
+      img.setAttribute('x', '-24');
+      img.setAttribute('y', '-24');
+      img.setAttribute('width', '48');
+      img.setAttribute('height', '48');
+      img.setAttribute('clip-path', 'url(#avatar-clip)');
+      img.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+      g.appendChild(img);
+    }
+
+    const ring = document.createElementNS(ns, 'circle');
+    ring.setAttribute('class', 'ring');
+    ring.setAttribute('r', '25');
+    ring.setAttribute('fill', 'none');
+    ring.setAttribute('stroke', tierColor(d.tier));
+    ring.setAttribute('stroke-width', d.hubScore >= 3 ? '3.2' : '2');
+    g.appendChild(ring);
+
+    const codeTxt = document.createElementNS(ns, 'text');
+    codeTxt.setAttribute('y', '39');
+    codeTxt.setAttribute('class', 'node-code');
+    codeTxt.textContent = d.code + (d.tier ? ' • ' + d.tier : '');
+    g.appendChild(codeTxt);
+
+    const nameTxt = document.createElementNS(ns, 'text');
+    nameTxt.setAttribute('y', '52');
+    nameTxt.setAttribute('class', 'node-label');
+    nameTxt.textContent = d.name.length > 15 ? d.name.slice(0, 14) + '…' : d.name;
+    g.appendChild(nameTxt);
+
+    nodesG.appendChild(g);
+  });
+
+  renderGraphHighlight();
+}
+
+function collectLineage(startId, maxDepth) {
+  const ancestors = new Set();
+  const descendants = new Set();
+  const qUp = [{ id: startId, depth: 0 }];
+  while (qUp.length) {
+    const cur = qUp.shift();
+    if (cur.depth >= maxDepth) continue;
+    const d = BY_ID[cur.id];
+    if (!d) continue;
+    const pairs = [...(d.breeding?.signatures || []), ...(d.breeding?.suggested || [])];
+    pairs.forEach(p => {
+      [p.parentA, p.parentB].forEach(pid => {
+        if (pid && pid !== startId && !ancestors.has(pid)) {
+          ancestors.add(pid);
+          qUp.push({ id: pid, depth: cur.depth + 1 });
+        }
+      });
+    });
+  }
+  const qDown = [{ id: startId, depth: 0 }];
+  while (qDown.length) {
+    const cur = qDown.shift();
+    if (cur.depth >= maxDepth) continue;
+    const d = BY_ID[cur.id];
+    if (!d) continue;
+    (d.usedAsParentIn || []).forEach(u => {
+      if (u.childId && u.childId !== startId && !descendants.has(u.childId)) {
+        descendants.add(u.childId);
+        qDown.push({ id: u.childId, depth: cur.depth + 1 });
+      }
+    });
+  }
+  return { ancestors, descendants };
+}
+
+function renderGraphHighlight() {
+  const nodes = document.querySelectorAll('#nodes-layer .node-g');
+  const edges = document.querySelectorAll('#edges-layer path');
+  if (!selectedId) {
+    nodes.forEach(n => n.classList.remove('dim', 'selected'));
+    edges.forEach(e => e.classList.remove('edge-dim', 'edge-hi-in', 'edge-hi-out'));
+    return;
+  }
+  const depth = parseInt(document.getElementById('g-depth').value, 10) || 2;
+  const { ancestors, descendants } = collectLineage(selectedId, depth);
+  const keep = new Set([selectedId, ...ancestors, ...descendants]);
+
+  nodes.forEach(n => {
+    const id = parseInt(n.dataset.id, 10);
+    n.classList.toggle('selected', id === selectedId);
+    n.classList.toggle('dim', !keep.has(id));
+  });
+  edges.forEach(e => {
+    const from = parseInt(e.dataset.from, 10);
+    const to = parseInt(e.dataset.to, 10);
+    e.classList.remove('edge-dim', 'edge-hi-in', 'edge-hi-out', 'edge-hi-sub');
+    if (to === selectedId) {
+      e.classList.add('edge-hi-in');
+    } else if (from === selectedId) {
+      e.classList.add('edge-hi-out');
+    } else if (ancestors.has(to) && ancestors.has(from)) {
+      e.classList.add('edge-hi-in', 'edge-hi-sub');
+    } else if (descendants.has(from) && descendants.has(to)) {
+      e.classList.add('edge-hi-out', 'edge-hi-sub');
+    } else {
+      e.classList.add('edge-dim');
+    }
+  });
+}
+
+function clearSelection() {
+  selectedId = null;
+  renderGraphHighlight();
+  const drawer = document.getElementById('drawer');
+  drawer.className = 'empty';
+  drawer.innerHTML = '<div><div style="font-size:28px;margin-bottom:6px">🐉</div><div>Click vào bất kỳ con rồng nào để xem ảnh thẻ, công thức lai tạo và các rồng liên quan.</div></div>';
+}
+
+function dragonChip(id, fallbackName) {
+  const d = BY_ID[id];
+  const label = d ? (d.code + ' ' + d.name) : ('#' + String(id).padStart(3, '0') + ' ' + (fallbackName || ''));
+  const img = d && d.avatarPath ? '<img src="' + d.avatarPath + '" alt="">' : '';
+  return '<span class="chip-link" onclick="selectDragon(' + id + ')">' + img + label + '</span>';
+}
+
+function selectDragon(id) {
+  const d = BY_ID[id];
+  if (!d) return;
+  selectedId = id;
+  renderGraphHighlight();
+
+  const drawer = document.getElementById('drawer');
+  drawer.className = '';
+  const sigs = d.breeding?.signatures || [];
+  const sugs = d.breeding?.suggested || [];
+  const used = d.usedAsParentIn || [];
+
+  const sigHtml = sigs.length
+    ? sigs.map(s =>
+        '<div class="recipe-item"><div>' + dragonChip(s.parentA, s.parentAName) + ' + ' + dragonChip(s.parentB, s.parentBName) + '</div>' +
+        (s.rate != null ? '<span class="rate-pill">~' + s.rate + '%</span>' : '') + '</div>'
+      ).join('')
+    : '<div style="color:var(--muted);font-size:12px">Không có công thức Signature</div>';
+
+  const sugHtml = sugs.length
+    ? sugs.map(s =>
+        '<div class="recipe-item"><div>' + dragonChip(s.parentA, s.parentAName) + ' + ' + dragonChip(s.parentB, s.parentBName) + '</div></div>'
+      ).join('')
+    : '<div style="color:var(--muted);font-size:12px">Không có gợi ý</div>';
+
+  const usedHtml = used.length
+    ? used.map(u =>
+        '<div class="recipe-item"><div>Ghép với ' + dragonChip(u.partnerId, u.partnerName) + ' → ' + dragonChip(u.childId, u.childName) + '</div>' +
+        '<span class="rate-pill">' + (u.type === 'signature' ? (u.rate != null ? 'Sig ~' + u.rate + '%' : 'Sig') : 'Gợi ý') + '</span></div>'
+      ).join('')
+    : '<div style="color:var(--muted);font-size:12px">Chưa nằm trong công thức nào</div>';
+
+  const atkTargets = getOffenseTargets(d.elementKeys);
+  const weakList = getWeaknesses(d.primaryElement);
+  const elHtml =
+    (d.primaryElement ? elemBadge(d.primaryElement, true) : '') +
+    (d.secondaryElements || []).map(k => elemBadge(k, false)).join('');
+
+  const ownedHtml = d.owned
+    ? '<span class="owned-pill">✓ Đã sở hữu • Lv.' + (d.owned.maxLevel || 1) + (d.owned.maxStars ? ' • ' + d.owned.maxStars + '★' : '') + (d.owned.count > 1 ? ' (×' + d.owned.count + ')' : '') + '</span>'
+    : '';
+
+  let stageHtml = '';
+  if (d.sprites && (d.sprites.lord || d.sprites.warrior || d.sprites.baby)) {
+    const defUrl = d.sprites.lord || d.sprites.warrior || d.sprites.baby;
+    stageHtml =
+      '<div class="stage-box">' +
+        '<img id="drawer-stage-img" src="' + defUrl + '" alt="' + d.name + '" onerror="this.src=\\'' + (d.avatarPath || '') + '\\'">' +
+        '<div class="stage-btns">' +
+          (d.sprites.baby ? '<button class="stage-btn" onclick="switchStage(this,\\'' + d.sprites.baby + '\\')">🐣 Ấu Long</button>' : '') +
+          (d.sprites.warrior ? '<button class="stage-btn" onclick="switchStage(this,\\'' + d.sprites.warrior + '\\')">⚔️ Chiến Binh</button>' : '') +
+          (d.sprites.lord ? '<button class="stage-btn active" onclick="switchStage(this,\\'' + d.sprites.lord + '\\')">👑 Chúa Tể</button>' : '') +
+        '</div>' +
+      '</div>';
+  }
+
+  const skills = Array.isArray(d.skills) ? d.skills : [];
+  const skillsHtml = skills.length
+    ? '<div class="sec"><h3>🔥 Bộ ' + skills.length + ' Kỹ Năng Chiến Đấu</h3>' + skills.map(sk =>
+        '<div class="skill-item' + (sk.isSignature ? ' sig' : '') + '">' +
+          '<div class="skill-head"><b>' + (sk.emoji ? sk.emoji + ' ' : '') + sk.name + (sk.isSignature ? ' ✨' : '') + '</b><span class="skill-meta">P' + sk.power + ' • CD' + sk.cooldown + '</span></div>' +
+          '<div style="color:var(--muted);font-size:11px">' + (sk.description || '') + '</div>' +
+        '</div>'
+      ).join('') + '</div>'
+    : '';
+
+  const passiveHtml = d.passive && d.passive.name
+    ? '<div class="sec"><h3>✨ Nội Tại Độc Quyền</h3><div class="passive-box"><b style="color:var(--gold)">' + d.passive.name + '</b><div style="margin-top:3px;color:#e6ecf8;font-size:11.5px">' + (d.passive.description || '') + '</div></div></div>'
+    : '';
+
+  drawer.innerHTML =
+    '<div class="d-header">' +
+      (d.avatarPath ? '<img class="d-avatar" src="' + d.avatarPath + '" alt="">' : '') +
+      '<div>' +
+        '<div class="d-title">' + d.code + ' ' + d.name + '</div>' +
+        '<div class="d-sub">' + (d.englishName || '') + (d.tier ? ' • Bậc ' + d.tier + (d.tierLabel ? ' (' + d.tierLabel + ')' : '') : '') + '</div>' +
+      '</div>' +
+    '</div>' +
+    stageHtml +
+    (d.cardPath ? '<img class="card-preview" src="' + d.cardPath + '" alt="Card" onerror="this.style.display=\\'none\\'">' : '') +
+    '<div>' +
+      '<span class="badge tier-' + (d.tier || 'C') + '">Bậc ' + (d.tier || '?') + '</span>' +
+      ownedHtml +
+      elHtml +
+      (d.isRoot ? '<span class="badge" style="border-color:var(--green);color:var(--green)">🌱 Rồng gốc</span>' : '') +
+    '</div>' +
+    '<div class="sec"><h3>⚔️ Khắc Chế Theo Ma Trận 12×12</h3>' +
+      '<div style="font-size:12px;margin-bottom:4px"><b style="color:var(--green)">Đánh 2x vào hệ chính:</b> ' + (atkTargets.map(elemLabel).join(' • ') || '—') + '</div>' +
+      '<div style="font-size:12px;margin-bottom:4px"><b style="color:var(--red)">Yếu 2x trước (theo hệ chính ' + elemLabel(d.primaryElement) + '):</b> ' + (weakList.map(elemLabel).join(' • ') || '—') + '</div>' +
+      '<div style="font-size:12px"><b style="color:var(--accent)">Kháng 0.5x:</b> ' + elemLabel(d.primaryElement) + '</div>' +
+    '</div>' +
+    '<div class="sec"><h3>📊 Chỉ số Lv.40</h3><div class="stat-grid">' +
+      '<div class="stat-box">❤️ HP<b>' + (d.stats?.hp0 || 0).toLocaleString() + ' → ' + (d.stats?.hp5 || 0).toLocaleString() + '</b></div>' +
+      '<div class="stat-box">⚔️ ATK<b>' + (d.stats?.atk0 || 0).toLocaleString() + ' → ' + (d.stats?.atk5 || 0).toLocaleString() + '</b></div>' +
+      '<div class="stat-box">⚡ SPD<b>' + (d.stats?.spd || 0) + '</b></div>' +
+      '<div class="stat-box">🪙 Vàng<b>' + (d.goldPerMin || 0) + '/p</b></div>' +
+      '<div class="stat-box">⏳ Ấp<b>' + (d.hatchText || (d.hatchMinutes + 'p')) + '</b></div>' +
+      '<div class="stat-box">⭐ Trụ cột<b>' + (d.hubScore || 0) + ' Sig</b></div>' +
+    '</div></div>' +
+    passiveHtml +
+    skillsHtml +
+    '<div class="sec"><h3>✨ Công Thức Signature (' + sigs.length + ')</h3>' + sigHtml + '</div>' +
+    '<div class="sec"><h3>🧬 Lai Tự Do Theo Hệ</h3><div style="font-size:12px">' + (d.breeding?.freeRuleText || 'Không có thông tin') + '</div></div>' +
+    '<div class="sec"><h3>💡 Gợi Ý Cặp Bố Mẹ (' + sugs.length + ')</h3>' + sugHtml + '</div>' +
+    '<div class="sec"><h3>🔁 Dùng Để Lai Ra (' + used.length + ')</h3>' + usedHtml + '</div>' +
+    '<div class="sec"><h3>🗺️ Cách Sở Hữu</h3><div style="font-size:12px">' + ((d.sources || []).map(s => '• ' + s).join('<br>') || '—') + '</div></div>';
+}
+
+function switchStage(btn, url) {
+  const img = document.getElementById('drawer-stage-img');
+  if (img) img.src = url;
+  if (btn && btn.parentNode) {
+    btn.parentNode.querySelectorAll('.stage-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+  }
+}
+
+function setupPanZoom() {
+  const wrap = document.getElementById('graph-wrap');
+  let dragging = false, sx = 0, sy = 0, stx = 0, sty = 0;
+  wrap.addEventListener('mousedown', e => {
+    if (e.target.closest('.node-g')) return;
+    dragging = true;
+    wrap.classList.add('dragging');
+    sx = e.clientX; sy = e.clientY;
+    stx = graphTx; sty = graphTy;
+  });
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    graphTx = stx + (e.clientX - sx);
+    graphTy = sty + (e.clientY - sy);
+    const root = document.getElementById('graph-root');
+    if (root) root.setAttribute('transform', 'translate(' + graphTx + ',' + graphTy + ') scale(' + graphScale + ')');
+  });
+  window.addEventListener('mouseup', () => { dragging = false; wrap.classList.remove('dragging'); });
+  wrap.addEventListener('wheel', e => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.12 : 0.89;
+    const rect = wrap.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const newScale = Math.max(0.2, Math.min(3, graphScale * factor));
+    graphTx = mx - (mx - graphTx) * (newScale / graphScale);
+    graphTy = my - (my - graphTy) * (newScale / graphScale);
+    graphScale = newScale;
+    const root = document.getElementById('graph-root');
+    if (root) root.setAttribute('transform', 'translate(' + graphTx + ',' + graphTy + ') scale(' + graphScale + ')');
+  }, { passive: false });
+}
+
+function resetZoom() {
+  graphScale = 1; graphTx = 40; graphTy = 30;
+  const root = document.getElementById('graph-root');
+  if (root) root.setAttribute('transform', 'translate(' + graphTx + ',' + graphTy + ') scale(' + graphScale + ')');
+}
+
+// TAB 2: TREE
+function buildTreeHtml(id, depth, maxDepth, visited, incSug) {
+  const d = BY_ID[id];
+  if (!d) return '<div class="tree-node"><span class="badge">#' + String(id).padStart(3, '0') + ' (chưa có dữ liệu)</span></div>';
+  const nextVisited = new Set(visited);
+  nextVisited.add(id);
+
+  let html = '<div class="tree-node' + (depth === 0 ? ' root-node' : '') + '">';
+  html += '<div class="tree-card" onclick="selectDragon(' + d.id + ')">' +
+    (d.avatarPath ? '<img src="' + d.avatarPath + '" alt="">' : '') +
+    '<div><b>' + d.code + ' ' + d.name + '</b> <span class="badge tier-' + (d.tier || 'C') + '">' + (d.tier || '?') + '</span>' +
+    '<div style="font-size:11px;color:var(--muted)">' + (d.elements || []).join(' • ') + ' • ⏳ ' + (d.hatchText || (d.hatchMinutes + 'p')) +
+    (d.isRoot ? ' • 🌱 Rồng gốc' : '') + '</div></div></div>';
+
+  if (depth < maxDepth && !(depth > 0 && d.isRoot)) {
+    const pairs = [];
+    (d.breeding?.signatures || []).forEach(s => pairs.push({ ...s, kind: 'Signature' }));
+    if (incSug) (d.breeding?.suggested || []).forEach(s => pairs.push({ ...s, kind: 'Gợi ý', rate: null }));
+
+    pairs.forEach((p, idx) => {
+      if (visited.has(p.parentA) && visited.has(p.parentB)) return;
+      html += '<div class="tree-pair-box"><div class="tree-pair-title">Cách ' + (idx + 1) + ' (' + p.kind + (p.rate != null ? ' ~' + p.rate + '%' : '') + '):</div>';
+      html += buildTreeHtml(p.parentA, depth + 1, maxDepth, nextVisited, incSug);
+      if (p.parentB !== p.parentA) html += buildTreeHtml(p.parentB, depth + 1, maxDepth, nextVisited, incSug);
+      html += '</div>';
+    });
+  }
+  html += '</div>';
+  return html;
+}
+
+function renderTree() {
+  const id = parseInt(document.getElementById('t-select').value, 10);
+  const maxDepth = parseInt(document.getElementById('t-depth').value, 10) || 3;
+  const incSug = document.getElementById('t-inc-sug').checked;
+  const body = document.getElementById('tree-body');
+  if (!id || !BY_ID[id]) { body.innerHTML = '<div style="color:var(--muted)">Chưa có dữ liệu rồng.</div>'; return; }
+  body.innerHTML = buildTreeHtml(id, 0, maxDepth, new Set(), incSug);
+}
+
+// TAB 3: CALCULATOR
+function swapCalc() {
+  const a = document.getElementById('c-a');
+  const b = document.getElementById('c-b');
+  const tmp = a.value; a.value = b.value; b.value = tmp;
+  if (_dselRegistry['c-a']) _dselRegistry['c-a'].sync();
+  if (_dselRegistry['c-b']) _dselRegistry['c-b'].sync();
+  renderCalc();
+}
+
+function renderCalc() {
+  const idA = parseInt(document.getElementById('c-a').value, 10);
+  const idB = parseInt(document.getElementById('c-b').value, 10);
+  const dA = BY_ID[idA], dB = BY_ID[idB];
+  const body = document.getElementById('calc-body');
+  if (!dA || !dB) { body.innerHTML = ''; return; }
+
+  const unionElems = new Set([...(dA.elementKeys || []), ...(dB.elementKeys || [])]);
+  const sigMatches = [];
+  const freeMatches = [];
+
+  DATA.dragons.forEach(d => {
+    (d.breeding?.signatures || []).forEach(s => {
+      if ((s.parentA === idA && s.parentB === idB) || (s.parentA === idB && s.parentB === idA)) {
+        sigMatches.push({ dragon: d, rate: s.rate });
+      }
+    });
+    const req = (d.breeding?.freeElements || []).map(e => e.replace(/[^\\p{L}\\s]/gu, '').trim()).filter(Boolean);
+    if (req.length && req.every(el => unionElems.has(el))) {
+      freeMatches.push(d);
+    }
+  });
+
+  const sigHtml = sigMatches.length
+    ? sigMatches.map(m => '<div class="recipe-item">' + dragonChip(m.dragon.id) + '<span class="rate-pill">' + (m.rate != null ? '~' + m.rate + '%' : 'Signature') + '</span></div>').join('')
+    : '<div style="color:var(--muted)">Không có công thức Signature khớp cặp này.</div>';
+
+  const freeHtml = freeMatches.length
+    ? freeMatches.map(d => '<div class="recipe-item">' + dragonChip(d.id) + '<span class="badge tier-' + (d.tier || 'C') + '">' + (d.tier || '?') + ' • ' + (d.elements || []).join(' ') + '</span></div>').join('')
+    : '<div style="color:var(--muted)">Không có rồng Lai Tự Do phù hợp.</div>';
+
+  body.innerHTML =
+    '<div class="calc-card"><h3>✨ Kết quả Signature (' + sigMatches.length + ')</h3><div class="calc-list">' + sigHtml + '</div></div>' +
+    '<div class="calc-card"><h3>🧬 Lai Tự Do Theo Hệ — Tổ hợp: ' + Array.from(unionElems).join(' + ') + ' (' + freeMatches.length + ')</h3><div class="calc-list">' + freeHtml + '</div></div>';
+}
+
+// TAB 4: 3v3 COUNTER TEAM
+function toggleMatrix() {
+  const el = document.getElementById('matrix-wrap');
+  el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
+function renderMatrix() {
+  const box = document.getElementById('matrix-wrap');
+  if (!box) return;
+  let html = '<div style="font-size:12px;font-weight:700;color:var(--gold);margin-bottom:6px">📊 Ma Trận Khắc Chế 12×12 (Hàng ngang = Hệ chiêu đánh ra • Cột dọc = Hệ Chính của mục tiêu)</div>';
+  html += '<table class="matrix-tbl"><thead><tr><th>CÔNG \\ THỦ</th>';
+  ELEM_META.forEach(m => { html += '<th>' + m.emoji + '<br>' + m.key + '</th>'; });
+  html += '</tr></thead><tbody>';
+  ELEM_META.forEach(atk => {
+    html += '<tr><th style="text-align:left;white-space:nowrap">' + atk.emoji + ' ' + atk.key + '</th>';
+    ELEM_META.forEach(def => {
+      const mult = getMultiplier(atk.key, def.key);
+      const cls = mult === 2 ? 'm-2x' : (mult === 0.5 ? 'm-05x' : 'm-1x');
+      html += '<td class="' + cls + '">' + (mult === 1 ? '·' : mult + 'x') + '</td>';
+    });
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  box.innerHTML = html;
+}
+
+function openOwnedModal() {
+  document.getElementById('owned-modal').classList.add('open');
+  renderOwnedGrid();
+}
+function closeOwnedModal() {
+  document.getElementById('owned-modal').classList.remove('open');
+  renderCounter();
+}
+
+function openPortalImportModal() {
+  document.getElementById('portal-import-msg').textContent = '';
+  document.getElementById('portal-import-modal').classList.add('open');
+  setTimeout(() => document.getElementById('portal-import-json')?.focus(), 0);
+}
+function closePortalImportModal() {
+  document.getElementById('portal-import-modal').classList.remove('open');
+}
+function clearPortalImport() {
+  ownedSet.clear();
+  DATA.dragons.forEach(d => { d.owned = null; });
+  try {
+    localStorage.removeItem('dragon_owned_ids');
+    localStorage.removeItem('dragon_owned_map');
+    localStorage.removeItem('dragon_portal_dragons');
+  } catch {}
+  document.getElementById('owned-count').textContent = '0';
+  document.getElementById('portal-import-msg').innerHTML = '<span style="color:var(--gold)">Đã xóa dữ liệu Portal đã lưu (F5 nếu muốn khôi phục danh sách rồng mặc định).</span>';
+  renderCounter();
+  renderTable();
+  if (selectedId) selectDragon(selectedId);
+}
+function applyPortalImport() {
+  const raw = (document.getElementById('portal-import-json')?.value || '').trim();
+  const msgEl = document.getElementById('portal-import-msg');
+  if (!raw) {
+    msgEl.innerHTML = '<span style="color:var(--red)">⚠️ Bạn chưa dán JSON từ /api/portal/me hoặc /api/portal/dragons.</span>';
+    return;
+  }
+  let parsed;
+  try { parsed = JSON.parse(raw); } catch (e) {
+    msgEl.innerHTML = '<span style="color:var(--red)">❌ JSON không hợp lệ: ' + e.message + '</span>';
+    return;
+  }
+
+  // Distinguish /api/portal/me vs /api/portal/dragons accurately
+  const isMePayload = parsed && (
+    parsed.logged_in !== undefined ||
+    parsed.player != null ||
+    Array.isArray(parsed.owned_species_ids) ||
+    (Array.isArray(parsed.dragons) && parsed.dragons[0] && parsed.dragons[0].dragon_uid != null)
+  );
+  const isDragonsCatalog = !isMePayload && parsed && Array.isArray(parsed.dragons) && parsed.dragons.length > 0 &&
+    (parsed.dragons[0].slug || parsed.dragons[0].sprites || Array.isArray(parsed.elements));
+
+  if (isDragonsCatalog) {
+    const info = mergePortalDragonsClient(parsed);
+    try { localStorage.setItem('dragon_portal_dragons', JSON.stringify(parsed)); } catch {}
+    // Refresh native <select> options & searchable comboboxes
+    ['t-select', 'c-a', 'c-b', 'en-0', 'en-1', 'en-2'].forEach(sid => {
+      const sel = document.getElementById(sid);
+      if (!sel) return;
+      const curVal = sel.value;
+      sel.innerHTML = '';
+      DATA.dragons.forEach(d => {
+        const o = document.createElement('option');
+        o.value = d.id;
+        o.textContent = d.code + ' ' + d.name + ' (' + (d.tier || '?') + ')';
+        sel.appendChild(o);
+      });
+      if (curVal) sel.value = curVal;
+      if (_dselRegistry[sid]) _dselRegistry[sid].sync();
+    });
+    const sigEdges = DATA.edges.filter(e => e.type === 'signature').length;
+    document.getElementById('hdr-meta').textContent =
+      DATA.count + ' rồng • ' + sigEdges + ' công thức Signature • Cập nhật Portal ' + new Date().toLocaleString('vi-VN');
+    msgEl.innerHTML = '<span style="color:var(--green)">✅ Đã cập nhật danh sách <b>' + info.total + ' loài rồng</b> (+' + info.added + ' mới, cập nhật ' + info.updated + ') kèm 4 Skill, Nội tại &amp; Sprite!</span>';
+    renderGraph();
+    renderTree();
+    renderCalc();
+    renderCounter();
+    renderTable();
+    if (selectedId) selectDragon(selectedId);
+    return;
+  }
+
+  // Otherwise treat as /api/portal/me
+  const me = parsed;
+  if (!me || (me.logged_in === false && !(me.dragons && me.dragons.length) && !(me.owned_species_ids && me.owned_species_ids.length))) {
+    msgEl.innerHTML = '<span style="color:var(--red)">⚠️ Chưa đăng nhập (logged_in: false). Hãy đăng nhập ở tab 🌐 Web Portal trước rồi mở lại /api/portal/me.</span>';
+    return;
+  }
+  const ownedMap = {};
+  let bagCount = 0;
+  const lists = [me.dragons, me.my_dragons, me.owned_dragons, me.collection].filter(Array.isArray);
+  lists.forEach(arr => {
+    arr.forEach(item => {
+      if (!item) return;
+      const rawId = item.species_id ?? item.dragon_id ?? item.species ?? item.id;
+      const id = parseInt(String(rawId || '').replace(/[^\\d]/g, ''), 10);
+      if (!id || id > 999) return;
+      bagCount++;
+      const lv = Number(item.level ?? item.lv ?? 1) || 1;
+      const st = Number(item.stars ?? item.star ?? 0) || 0;
+      const sh = !!(item.is_shiny ?? item.shiny);
+      if (!ownedMap[id]) ownedMap[id] = { count: 1, maxLevel: lv, maxStars: st, shiny: sh };
+      else {
+        ownedMap[id].count++;
+        if (lv > ownedMap[id].maxLevel) ownedMap[id].maxLevel = lv;
+        if (st > ownedMap[id].maxStars) ownedMap[id].maxStars = st;
+        if (sh) ownedMap[id].shiny = true;
+      }
+    });
+  });
+  const idLists = [me.owned_species_ids, me.owned_ids, me.owned_species].filter(Array.isArray);
+  idLists.forEach(arr => {
+    arr.forEach(rawId => {
+      const id = parseInt(String(rawId || '').replace(/[^\\d]/g, ''), 10);
+      if (id && id <= 999 && !ownedMap[id]) {
+        ownedMap[id] = { count: 1, maxLevel: 1, maxStars: 0, shiny: false };
+      }
+    });
+  });
+
+  const ids = Object.keys(ownedMap).map(Number);
+  if (!ids.length) {
+    msgEl.innerHTML = '<span style="color:var(--red)">⚠️ Không tìm thấy rồng nào trong JSON vừa dán.</span>';
+    return;
+  }
+
+  ownedSet = new Set(ids);
+  DATA.dragons.forEach(d => { d.owned = ownedMap[d.id] || null; });
+  try {
+    localStorage.setItem('dragon_owned_ids', JSON.stringify(ids));
+    localStorage.setItem('dragon_owned_map', JSON.stringify(ownedMap));
+  } catch {}
+
+  document.getElementById('owned-count').textContent = ownedSet.size;
+  const chk = document.getElementById('ct-owned-only');
+  if (chk) chk.checked = true;
+  const playerName = me.player?.display_name || me.player?.username || me.player?.name || '';
+  msgEl.innerHTML = '<span style="color:var(--green)">✅ Đã đồng bộ' + (playerName ? ' tài khoản <b>' + playerName + '</b>' : '') + ': <b>' + ids.length + ' loài</b>' + (bagCount ? ' (' + bagCount + ' con trong túi)' : '') + '! Đã tự bật lọc trong <b>⚔️ Khắc Chế 3v3</b>.</span>';
+  renderCounter();
+  renderTable();
+  if (selectedId) selectDragon(selectedId);
+}
+function clearOwned() {
+  ownedSet.clear();
+  try { localStorage.setItem('dragon_owned_ids', '[]'); } catch {}
+  document.getElementById('owned-count').textContent = '0';
+  renderOwnedGrid();
+}
+function toggleOwnedDragon(id) {
+  if (ownedSet.has(id)) ownedSet.delete(id);
+  else ownedSet.add(id);
+  try { localStorage.setItem('dragon_owned_ids', JSON.stringify(Array.from(ownedSet))); } catch {}
+  document.getElementById('owned-count').textContent = ownedSet.size;
+  renderOwnedGrid();
+}
+function renderOwnedGrid() {
+  const q = (document.getElementById('owned-search')?.value || '').trim().toLowerCase();
+  const list = DATA.dragons.filter(d => {
+    if (!q) return true;
+    return (d.code + ' ' + d.name + ' ' + (d.elements || []).join(' ')).toLowerCase().includes(q);
+  });
+  document.getElementById('owned-grid').innerHTML = list.map(d => {
+    const chk = ownedSet.has(d.id);
+    return '<div class="owned-item' + (chk ? ' checked' : '') + '" onclick="toggleOwnedDragon(' + d.id + ')">' +
+      (d.avatarPath ? '<img src="' + d.avatarPath + '" alt="">' : '') +
+      '<div style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>' + d.code + '</b> ' + d.name +
+      '<div style="font-size:10px;color:var(--muted)">' + (d.tier || '?') + ' • ' + elemLabel(d.primaryElement) + '</div></div></div>';
+  }).join('');
+}
+
+function analyze1v1(my, enemy) {
+  const myElems = my.elementKeys || [];
+  const enElems = enemy.elementKeys || [];
+  const enPrim = enemy.primaryElement || '';
+  const myPrim = my.primaryElement || '';
+
+  let bestOff = 0.5;
+  const off2xBy = [];
+  myElems.forEach(el => {
+    const m = getMultiplier(el, enPrim);
+    if (m > bestOff) bestOff = m;
+    if (m === 2) off2xBy.push(el);
+  });
+  if (!myElems.length) bestOff = 1;
+
+  let worstDef = 0.5;
+  const def2xBy = [];
+  enElems.forEach(el => {
+    const m = getMultiplier(el, myPrim);
+    if (m > worstDef) worstDef = m;
+    if (m === 2) def2xBy.push(el);
+  });
+  if (!enElems.length) worstDef = 1;
+
+  return { bestOff, off2xBy, worstDef, def2xBy };
+}
+
+function scoreCandidateForSlot(my, enemies, slotIdx, mode) {
+  const target = enemies[slotIdx];
+  const m1 = analyze1v1(my, target);
+
+  // Element score against direct target
+  let elScore = 0;
+  if (m1.bestOff === 2) elScore += 100 + (m1.off2xBy.length > 1 ? 12 : 0) + (m1.off2xBy[0] === my.primaryElement ? 6 : 0);
+  else if (m1.bestOff === 1) elScore += 20;
+  else elScore -= 40;
+
+  if (m1.worstDef === 2) elScore -= 85;
+  else if (m1.worstDef === 0.5) elScore += 30;
+  else elScore += 10;
+
+  // Cross-team coverage bonus against the other 2 enemies
+  let cover2x = m1.bestOff === 2 ? 1 : 0;
+  let safeCount = m1.worstDef < 2 ? 1 : 0;
+  enemies.forEach((en, idx) => {
+    if (idx === slotIdx) return;
+    const mx = analyze1v1(my, en);
+    if (mx.bestOff === 2) { elScore += 16; cover2x++; }
+    if (mx.worstDef < 2) { elScore += 8; safeCount++; }
+    else elScore -= 12;
+  });
+
+  // Normalized stats power + skill/passive bonus
+  const hp = my.stats?.hp5 || my.stats?.hp0 || 0;
+  const atk = my.stats?.atk5 || my.stats?.atk0 || 0;
+  const spd = my.stats?.spd || 0;
+  const maxSkillPwr = Math.max(0, ...(my.skills || []).map(s => s.power || 0));
+  const passiveBonus = my.passive ? 10 : 0;
+  const statScore = (hp / 300) + (atk / 80) + (spd * 0.35) + (tierIdx(my.tier) * 8) + (maxSkillPwr * 0.06) + passiveBonus;
+
+  let total = 0;
+  if (mode === 'element') total = elScore * 2.2 + statScore * 0.25;
+  else if (mode === 'stats') total = elScore * 0.55 + statScore * 1.8;
+  else total = elScore * 1.2 + statScore * 0.85;
+
+  return { dragon: my, total, elScore, statScore, m1, cover2x, safeCount };
+}
+
+function overrideCounterSlot(slotIdx, dragonId) {
+  manualCounterOverrides[slotIdx] = dragonId;
+  renderCounter(true);
+}
+
+function renderCounter(keepOverrides) {
+  if (!keepOverrides) manualCounterOverrides = [null, null, null];
+  const enIds = [0, 1, 2].map(i => parseInt(document.getElementById('en-' + i)?.value, 10));
+  const enemies = enIds.map(id => BY_ID[id]).filter(Boolean);
+  if (enemies.length < 3) return;
+
+  enemies.forEach((en, i) => {
+    const weaks = getWeaknesses(en.primaryElement);
+    document.getElementById('en-weak-' + i).textContent = 'Yếu 2x: ' + (weaks.map(elemLabel).join(' / ') || '—');
+    document.getElementById('en-info-' + i).innerHTML =
+      (en.avatarPath ? '<img src="' + en.avatarPath + '" alt="" onclick="selectDragon(' + en.id + ')" style="cursor:pointer">' : '') +
+      '<div style="min-width:0">' +
+        '<div style="font-weight:700;font-size:12px">' + en.code + ' ' + en.name + ' <span class="badge tier-' + (en.tier || 'C') + '">' + (en.tier || '?') + '</span></div>' +
+        '<div style="margin-top:3px">' +
+          elemBadge(en.primaryElement, true) +
+          (en.secondaryElements || []).map(k => elemBadge(k, false)).join('') +
+        '</div>' +
+        '<div style="font-size:11px;color:var(--muted)">❤️ ' + (en.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (en.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (en.stats?.spd || 0) + '</div>' +
+      '</div>';
+  });
+
+  const minTier = document.getElementById('ct-mintier')?.value || '';
+  const minTierRank = minTier ? tierIdx(minTier) : -1;
+  const mode = document.getElementById('ct-mode')?.value || 'balanced';
+  const ownedOnly = document.getElementById('ct-owned-only')?.checked;
+
+  let pool = DATA.dragons.filter(d => {
+    if (minTierRank >= 0 && tierIdx(d.tier) < minTierRank) return false;
+    if (ownedOnly && ownedSet.size > 0 && !ownedSet.has(d.id)) return false;
+    return true;
+  });
+  if (pool.length < 3) pool = DATA.dragons.slice();
+
+  const rankedPerSlot = [0, 1, 2].map(si =>
+    pool.map(d => scoreCandidateForSlot(d, enemies, si, mode)).sort((a, b) => b.total - a.total)
+  );
+
+  // Pick optimal 3 distinct dragons across the 3 slots
+  const topK = rankedPerSlot.map(arr => arr.slice(0, 10));
+  let bestCombo = null;
+  let bestSum = -Infinity;
+  for (let i = 0; i < topK[0].length; i++) {
+    for (let j = 0; j < topK[1].length; j++) {
+      if (topK[1][j].dragon.id === topK[0][i].dragon.id) continue;
+      for (let k = 0; k < topK[2].length; k++) {
+        if (topK[2][k].dragon.id === topK[0][i].dragon.id || topK[2][k].dragon.id === topK[1][j].dragon.id) continue;
+        const s = topK[0][i].total + topK[1][j].total + topK[2][k].total;
+        if (s > bestSum) {
+          bestSum = s;
+          bestCombo = [topK[0][i], topK[1][j], topK[2][k]];
+        }
+      }
+    }
+  }
+  if (!bestCombo) {
+    bestCombo = [rankedPerSlot[0][0], rankedPerSlot[1][0], rankedPerSlot[2][0]];
+  }
+
+  // Apply manual overrides if user clicked an alternative
+  const chosen = bestCombo.map((c, si) => {
+    if (manualCounterOverrides[si] && BY_ID[manualCounterOverrides[si]]) {
+      return scoreCandidateForSlot(BY_ID[manualCounterOverrides[si]], enemies, si, mode);
+    }
+    return c;
+  });
+
+  const perfectCount = chosen.filter(c => c.m1.bestOff === 2 && c.m1.worstDef < 2).length;
+  const off2xCount = chosen.filter(c => c.m1.bestOff === 2).length;
+  document.getElementById('ct-summary').innerHTML =
+    'Khắc hoàn hảo: <b style="color:var(--green)">' + perfectCount + '/3</b> • Có chiêu 2x: <b style="color:var(--gold)">' + off2xCount + '/3</b>';
+
+  document.getElementById('matchup-grid').innerHTML = chosen.map((c, si) => {
+    const d = c.dragon;
+    const en = enemies[si];
+    const m = c.m1;
+    const offTag = m.bestOff === 2
+      ? '<span class="tag-2x">🔥 Công 2x (' + m.off2xBy.map(elemLabel).join(', ') + ')</span>'
+      : (m.bestOff === 0.5 ? '<span class="tag-warn">Công 0.5x</span>' : '<span class="tag-safe">Công 1x</span>');
+    const defTag = m.worstDef === 2
+      ? '<span class="tag-warn">⚠️ Thủ bị 2x (' + m.def2xBy.map(elemLabel).join(', ') + ')</span>'
+      : (m.worstDef === 0.5 ? '<span class="tag-safe">🛡️ Kháng 0.5x</span>' : '<span class="tag-safe">✅ Thủ an toàn (1x)</span>');
+
+    const alts = rankedPerSlot[si].filter(x => x.dragon.id !== d.id).slice(0, 6);
+    const altHtml = alts.map(a => {
+      const ad = a.dragon;
+      const badge = a.m1.bestOff === 2 && a.m1.worstDef < 2 ? '🔥✅' : (a.m1.bestOff === 2 ? '🔥⚠️' : (a.m1.worstDef < 2 ? '🛡️' : '⚠️'));
+      return '<div class="alt-row" onclick="overrideCounterSlot(' + si + ',' + ad.id + ')" title="Bấm để thay vào Slot ' + (si + 1) + '">' +
+        '<div style="display:flex;align-items:center;gap:5px;min-width:0">' +
+          (ad.avatarPath ? '<img src="' + ad.avatarPath + '" alt="">' : '') +
+          '<b>' + ad.code + ' ' + ad.name + '</b> <span class="badge tier-' + (ad.tier || 'C') + '" style="margin:0">' + (ad.tier || '?') + '</span>' +
+        '</div>' +
+        '<span style="white-space:nowrap">' + badge + ' ' + elemLabel(ad.primaryElement) + '</span>' +
+      '</div>';
+    }).join('');
+
+    return '<div class="matchup-card">' +
+      '<div style="font-size:11px;color:var(--muted);display:flex;justify-content:space-between">' +
+        '<span>Slot #' + (si + 1) + ' khắc <b style="color:#fff">' + en.name + '</b></span>' +
+        '<span>Phủ 2x: <b>' + c.cover2x + '/3</b> • An toàn: <b>' + c.safeCount + '/3</b></span>' +
+      '</div>' +
+      '<div class="matchup-top" onclick="selectDragon(' + d.id + ')">' +
+        (d.avatarPath ? '<img src="' + d.avatarPath + '" alt="">' : '') +
+        '<div>' +
+          '<div style="font-size:14px;font-weight:700">' + d.code + ' ' + d.name + ' <span class="badge tier-' + (d.tier || 'C') + '">' + (d.tier || '?') + '</span></div>' +
+          '<div style="margin-top:3px">' +
+            elemBadge(d.primaryElement, true) +
+            (d.secondaryElements || []).map(k => elemBadge(k, false)).join('') +
+          '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:5px">' + offTag + defTag + '</div>' +
+      '<div style="font-size:11px;color:var(--muted)">❤️ ' + (d.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (d.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (d.stats?.spd || 0) + '</div>' +
+      '<div class="alt-list"><div style="font-size:10px;color:var(--muted);margin-bottom:2px">Phương án thay thế (bấm để đổi):</div>' + altHtml + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+// TAB 5: TABLE
+function sortTable(key) {
+  if (tableSort.key === key) tableSort.asc = !tableSort.asc;
+  else { tableSort.key = key; tableSort.asc = (key === 'id' || key === 'name' || key === 'primaryElement'); }
+  renderTable();
+}
+
+function getMetric(d, key) {
+  if (key === 'hp5') return d.stats?.hp5 || 0;
+  if (key === 'atk5') return d.stats?.atk5 || 0;
+  if (key === 'spd') return d.stats?.spd || 0;
+  if (key === 'sigCount') return (d.breeding?.signatures || []).length;
+  return d[key] ?? '';
+}
+
+function renderTable() {
+  const q = document.getElementById('tb-search').value.trim().toLowerCase();
+  const tier = document.getElementById('tb-tier').value;
+  const elem = document.getElementById('tb-elem').value;
+  const elemMode = document.getElementById('tb-elem-mode')?.value || 'any';
+  let rows = DATA.dragons.filter(d => {
+    if (tier && d.tier !== tier) return false;
+    if (!matchesElemFilter(d, elem, elemMode)) return false;
+    if (q) {
+      const hay = (d.code + ' ' + d.name + ' ' + (d.englishName || '') + ' ' + (d.elements || []).join(' ')).toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  rows.sort((a, b) => {
+    const va = getMetric(a, tableSort.key);
+    const vb = getMetric(b, tableSort.key);
+    const cmp = typeof va === 'number' && typeof vb === 'number'
+      ? va - vb
+      : String(va).localeCompare(String(vb), 'vi');
+    return tableSort.asc ? cmp : -cmp;
+  });
+  document.getElementById('tb-rows').innerHTML = rows.map(d =>
+    '<tr onclick="selectDragon(' + d.id + ')">' +
+      '<td>' + d.code + '</td>' +
+      '<td>' + (d.avatarPath ? '<img class="tbl-av" src="' + d.avatarPath + '" alt="">' : '') + '<b>' + d.name + '</b></td>' +
+      '<td><span class="badge tier-' + (d.tier || 'C') + '">' + (d.tier || '?') + '</span></td>' +
+      '<td>' + elemBadge(d.primaryElement, true) + '</td>' +
+      '<td>' + ((d.secondaryElements || []).map(k => elemBadge(k, false)).join('') || '<span style="color:var(--muted)">—</span>') + '</td>' +
+      '<td>' + (d.stats?.hp5 || 0).toLocaleString() + '</td>' +
+      '<td>' + (d.stats?.atk5 || 0).toLocaleString() + '</td>' +
+      '<td>' + (d.stats?.spd || 0) + '</td>' +
+      '<td>' + (d.goldPerMin || 0) + '</td>' +
+      '<td>' + (d.hatchMinutes || 0) + '</td>' +
+      '<td>' + (d.breeding?.signatures || []).length + '</td>' +
+      '<td><b style="color:var(--gold)">' + (d.hubScore || 0) + '</b></td>' +
+      '<td>' + (d.totalUseScore || 0) + '</td>' +
+    '</tr>'
+  ).join('');
+}
+
+function downloadFile(name, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function exportJSON() {
+  downloadFile('dragon_dex_synthesized.json', JSON.stringify(DATA, null, 2), 'application/json');
+}
+
+function exportCSV() {
+  const header = ['ID', 'Code', 'Name', 'Tier', 'PrimaryElement', 'SecondaryElements', 'HP5', 'ATK5', 'SPD', 'GoldPerMin', 'HatchMin', 'Signatures', 'HubScore'];
+  const lines = [header.join(',')];
+  DATA.dragons.forEach(d => {
+    const sigStr = (d.breeding?.signatures || []).map(s => '#' + s.parentA + '+#' + s.parentB + (s.rate != null ? '(' + s.rate + '%)' : '')).join(' | ');
+    const cols = [
+      d.id, d.code, d.name, d.tier, d.primaryElement || '', (d.secondaryElements || []).join(' / '),
+      d.stats?.hp5 || 0, d.stats?.atk5 || 0, d.stats?.spd || 0,
+      d.goldPerMin || 0, d.hatchMinutes || 0, sigStr, d.hubScore || 0
+    ].map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"');
+    lines.push(cols.join(','));
+  });
+  downloadFile('dragon_dex.csv', '\\uFEFF' + lines.join('\\n'), 'text/csv;charset=utf-8');
+}
+
+init();
+</script>
+</body>
+</html>`;
+
+    fs.writeFileSync(outputPath, html, 'utf8');
+    return { count: data.count, edges: data.edges.length, outputPath };
+}
+
+module.exports = {
+    parseOrderedElements,
+    parseDragonEmbed,
+    saveAndCropDragonImage,
+    synthesizeDex,
+    generateBreedingMapHtml,
+};

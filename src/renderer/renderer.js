@@ -206,6 +206,7 @@ function buildProfileCards() {
                 <div class="p-btns-row">
                     <button id="giftbtn-${i}" onclick="toggleGift(${i})" title="Bật/tắt auto nhận quà" disabled style="flex:1;display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">🎁 Gift</button>
                     <button id="quizbtn-${i}" onclick="toggleQuiz(${i})" title="Bật/tắt auto trả lời Câu Hỏi Nhanh" disabled style="flex:1;display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">❓ Quiz</button>
+                    <button id="dragonbtn-${i}" onclick="toggleDragon(${i})" title="Bật/tắt auto bắt Rồng (click 4 nút đầu khi có Lưới Vàng)" disabled style="flex:1;display:flex;align-items:center;justify-content:center;gap:2px;white-space:nowrap;background:#0f3460;border:1px solid #1a1a4e;color:#eee;cursor:pointer;font-size:10px;border-radius:3px;padding:2px 6px">🐉 Dragon</button>
                 </div>
                 <div class="p-btns-row">
                     <span title="Tầng tối đa cần vượt (bội số 10) — hạ boss tầng này xong sẽ tự Rút lui" style="font-size:10px;color:#888;line-height:22px">🏰 Tối đa</span>
@@ -426,6 +427,14 @@ async function toggleQuiz(idx) {
     pollStatus();
 }
 
+async function toggleDragon(idx) {
+    const result = await window.api.botToggleDragon(idx);
+    const btn = document.getElementById(`dragonbtn-${idx}`);
+    if (result === 'added' && btn) { btn.style.background = '#1a5a2e'; btn.style.borderColor = '#2a7a3e'; }
+    else if (result === 'removed' && btn) { btn.style.background = '#0f3460'; btn.style.borderColor = '#1a1a4e'; }
+    pollStatus();
+}
+
 function cmdBtnId(idx, cmd) {
     return `${cmd.replace(';', '').replace(/\s+/g, '')}-${idx}`;
 }
@@ -578,6 +587,7 @@ async function pollStatus() {
         const bossBtn = document.getElementById(`bossbtn-${i}`);
         const giftBtn = document.getElementById(`giftbtn-${i}`);
         const quizBtn = document.getElementById(`quizbtn-${i}`);
+        const dragonBtn = document.getElementById(`dragonbtn-${i}`);
         const towerBtn = document.getElementById(`towerbtn-${i}`);
         const pstatusEl = document.getElementById(`pstatus-${i}`);
 
@@ -621,6 +631,7 @@ async function pollStatus() {
             if (bossBtn) { bossBtn.disabled = true; bossBtn.style.background = '#0f3460'; bossBtn.style.borderColor = '#1a1a4e'; }
             if (giftBtn) { giftBtn.disabled = true; giftBtn.style.background = '#0f3460'; giftBtn.style.borderColor = '#1a1a4e'; }
             if (quizBtn) { quizBtn.disabled = true; quizBtn.style.background = '#0f3460'; quizBtn.style.borderColor = '#1a1a4e'; }
+            if (dragonBtn) { dragonBtn.disabled = true; dragonBtn.style.background = '#0f3460'; dragonBtn.style.borderColor = '#1a1a4e'; }
             if (towerBtn) { towerBtn.disabled = true; towerBtn.style.background = '#0f3460'; towerBtn.style.borderColor = '#1a1a4e'; }
             const autoBtn = document.getElementById(`autobtn-${i}`);
             if (autoBtn) { autoBtn.disabled = true; autoBtn.style.background = '#0f3460'; autoBtn.style.borderColor = '#1a1a4e'; autoBtn.textContent = '⚡ Auto'; }
@@ -720,6 +731,11 @@ async function pollStatus() {
             quizBtn.disabled = false;
             quizBtn.style.background = s.autoQuiz ? '#1a5a2e' : '#0f3460';
             quizBtn.style.borderColor = s.autoQuiz ? '#2a7a3e' : '#1a1a4e';
+        }
+        if (dragonBtn) {
+            dragonBtn.disabled = false;
+            dragonBtn.style.background = s.autoDragon ? '#1a5a2e' : '#0f3460';
+            dragonBtn.style.borderColor = s.autoDragon ? '#2a7a3e' : '#1a1a4e';
         }
         if (bossBtn) {
             bossBtn.disabled = false;
