@@ -128,6 +128,17 @@ function buildUserscript() {
         }
       } catch (e) {}
 
+      // 3. Live Campaign state (/api/portal/me/campaign)
+      try {
+        const rCamp = await fetch('/api/portal/me/campaign', { credentials: 'include' });
+        if (rCamp.ok) {
+          const camp = await rCamp.json();
+          if (camp && camp.ok && typeof window.onCampaignDataLoaded === 'function') {
+            window.onCampaignDataLoaded(camp);
+          }
+        }
+      } catch (e) {}
+
       const sigEdges = DATA.edges.filter(e => e.type === 'signature').length;
       document.getElementById('hdr-meta').textContent =
         DATA.count + ' rồng • ' + sigEdges + ' Signature • ' + userTag;
@@ -182,6 +193,15 @@ function buildUserscript() {
     }
   };
 
+  window.fetchCampaignMap = async function(mapId) {
+    try {
+      const r = await fetch('/api/portal/me/campaign?map_id=' + encodeURIComponent(mapId), { credentials: 'include' });
+      if (!r.ok) return null;
+      return await r.json();
+    } catch (e) {
+      return null;
+    }
+  };
   window.liveSyncPortal = liveSyncPortal;
   window.savePortalSquads = async function(teams, opts) {
     if (!Array.isArray(teams) || !teams.length) {

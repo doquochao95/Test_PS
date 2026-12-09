@@ -1345,6 +1345,15 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
       <button onclick="toggleMatrix()">📊 Ma trận 12×12</button>
     </div>
     <div class="counter-body">
+      <div id="ct-campaign-bar" style="display:none;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 12px;flex-direction:column;gap:8px">
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">
+          <span style="font-size:12px;font-weight:700;color:var(--gold-light)">🗺️ Chương &amp; Ải Campaign:</span>
+          <select id="ct-camp-map" onchange="onCampaignMapChange()" style="min-width:220px"></select>
+          <select id="ct-camp-node" onchange="onCampaignNodeChange()" style="min-width:220px"></select>
+          <span id="ct-camp-loading" style="font-size:11.5px;color:var(--muted)"></span>
+        </div>
+        <div id="ct-camp-info" style="font-size:11.5px;color:var(--muted);line-height:1.45"></div>
+      </div>
       <div id="matrix-wrap" class="matrix-box" style="display:none"></div>
       <div>
         <div id="ct-enemy-heading" style="font-size:12px;font-weight:700;color:var(--red);margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px">🎯 Chọn Đội Hình Đối Phương (3 Rồng)</div>
@@ -2745,8 +2754,160 @@ function scoreCandidateForSlot(my, enemies, slotIdx, mode) {
   return { dragon: my, total, elScore, statScore, m1, cover2x, safeCount };
 }
 
+function updateCampaignBarVisibility() {
+  const bar = document.getElementById('ct-campaign-bar');
+  if (!bar) return;
+  const isCamp = (document.getElementById('ct-battle-mode')?.value || 'campaign') === 'campaign';
+  bar.style.display = (isCamp && window.__PORTAL_CAMPAIGN__ && window.__PORTAL_CAMPAIGN__.ok) ? 'flex' : 'none';
+}
+
+function setEnemyLaneSlots(lanes) {
+  const laneCount = Math.min(3, Math.max(1, lanes.length || 1));
+  const t1 = document.getElementById('ct-enemy-team-1');
+  const t2 = document.getElementById('ct-enemy-team-2');
+  const s0 = document.getElementById('ct-enemy-subhead-0');
+  if (t1) t1.style.display = laneCount >= 2 ? '' : 'none';
+  if (t2) t2.style.display = laneCount >= 3 ? '' : 'none';
+  if (s0) s0.style.display = laneCount >= 2 ? '' : 'none';
+  for (let li = 0; li < laneCount; li++) {
+    const drs = lanes[li]?.dragons || [];
+    for (let si = 0; si < 3; si++) {
+      const idx = li * 3 + si;
+      const dr = drs[si];
+      if (!dr) continue;
+      const sid = parseInt(String(dr.species_id || '').replace(/[^0-9]/g, ''), 10);
+      const sel = document.getElementById('en-' + idx);
+      if (sel && sid && BY_ID[sid]) {
+        sel.value = sid;
+        if (_dselRegistry['en-' + idx]) _dselRegistry['en-' + idx].sync();
+      }
+    }
+  }
+}
+
+function populateCampaignNodes(camp) {
+  const nodeSel = document.getElementById('ct-camp-node');
+  if (!nodeSel) return;
+  const nodes = Array.isArray(camp?.nodes) ? camp.nodes : [];
+  nodeSel.innerHTML = '';
+  if (!nodes.length) {
+    const o = document.createElement('option');
+    o.value = '';
+    o.textContent = 'Chưa mở khóa / Không có dữ liệu ải';
+    nodeSel.appendChild(o);
+    return;
+  }
+  const unlockedNodes = nodes.filter(n => n.unlocked === true);
+  const latestUncleared = unlockedNodes.filter(n => !n.cleared).sort((a, b) => b.node_no - a.node_no)[0];
+  const latestUnlocked = unlockedNodes.sort((a, b) => b.node_no - a.node_no)[0];
+  let defaultNode = (latestUncleared && latestUncleared.node_no)
+    || (latestUnlocked && latestUnlocked.node_no)
+    || nodes.find(n => n.is_current)?.node_no
+    || camp.progress?.current_target_node
+    || nodes[0].node_no;
+  if (!nodes.some(n => n.node_no === defaultNode)) defaultNode = nodes[0].node_no;
+
+  nodes.forEach(n => {
+    const o = document.createElement('option');
+    o.value = n.node_no;
+    const tag = n.is_current ? ' ★ Đang đánh' : (n.cleared ? ' ✓' : (n.unlocked ? '' : ' 🔒'));
+    const bossTag = n.is_boss ? ' 👑 Boss' : (n.is_milestone ? ' 🎁 Mốc' : '');
+    o.textContent = 'Ải ' + n.node_no + bossTag + tag + ' • CP ' + (n.total_enemy_cp || 0).toLocaleString();
+    nodeSel.appendChild(o);
+  });
+  nodeSel.value = defaultNode;
+}
+
+window.onCampaignDataLoaded = function(camp) {
+  if (!camp || !camp.ok) return;
+  window.__PORTAL_CAMPAIGN__ = camp;
+  window.__PORTAL_CAMPAIGN_CACHE__ = window.__PORTAL_CAMPAIGN_CACHE__ || {};
+  const activeId = camp.active_map?.map_id || camp.progress?.highest_map || 1;
+  window.__PORTAL_CAMPAIGN_CACHE__[activeId] = camp;
+
+  const unlockedMaps = Array.isArray(camp.maps) ? camp.maps.filter(m => m.unlocked === true) : [];
+  const latestUnlockedMap = unlockedMaps.sort((a, b) => b.map_id - a.map_id)[0];
+  const targetMapId = latestUnlockedMap ? latestUnlockedMap.map_id : activeId;
+
+  const mapSel = document.getElementById('ct-camp-map');
+  if (mapSel && Array.isArray(camp.maps)) {
+    mapSel.innerHTML = '';
+    camp.maps.forEach(m => {
+      const o = document.createElement('option');
+      o.value = m.map_id;
+      const lockStr = m.unlocked ? (' (' + (m.cleared_count || 0) + '/' + (m.nodes_per_map || 40) + ')') : ' 🔒';
+      o.textContent = (m.emoji ? m.emoji + ' ' : '') + m.name_vi + lockStr;
+      mapSel.appendChild(o);
+    });
+    mapSel.value = targetMapId;
+  }
+  updateCampaignBarVisibility();
+  if (targetMapId !== activeId && typeof window.fetchCampaignMap === 'function') {
+    onCampaignMapChange();
+    return;
+  }
+  populateCampaignNodes(camp);
+  if ((document.getElementById('ct-battle-mode')?.value || 'campaign') === 'campaign') {
+    onCampaignNodeChange();
+  }
+};
+
+async function onCampaignMapChange() {
+  const mapSel = document.getElementById('ct-camp-map');
+  const mapId = parseInt(mapSel?.value || '1', 10);
+  const loadEl = document.getElementById('ct-camp-loading');
+  let camp = window.__PORTAL_CAMPAIGN_CACHE__?.[mapId] || null;
+  if (!camp && typeof window.fetchCampaignMap === 'function') {
+    if (loadEl) loadEl.textContent = '⏳ Đang tải chương ' + mapId + '...';
+    camp = await window.fetchCampaignMap(mapId);
+    if (loadEl) loadEl.textContent = '';
+    if (camp && camp.ok) {
+      window.__PORTAL_CAMPAIGN_CACHE__ = window.__PORTAL_CAMPAIGN_CACHE__ || {};
+      window.__PORTAL_CAMPAIGN_CACHE__[mapId] = camp;
+    }
+  }
+  if (camp && camp.ok) {
+    window.__PORTAL_CAMPAIGN__ = camp;
+    populateCampaignNodes(camp);
+    onCampaignNodeChange();
+  }
+}
+
+function onCampaignNodeChange() {
+  const camp = window.__PORTAL_CAMPAIGN__;
+  if (!camp || !camp.ok) return;
+  const nodeNo = parseInt(document.getElementById('ct-camp-node')?.value || '0', 10);
+  const node = (camp.nodes || []).find(n => n.node_no === nodeNo);
+  const infoEl = document.getElementById('ct-camp-info');
+
+  const am = camp.active_map || {};
+  const countersHtml = (am.recommended_counters || []).map(c => '<b>' + (c.emoji || '') + ' ' + c.name_vi + '</b>').join(' • ');
+  let nodeMeta = '';
+  if (node) {
+    const rw = node.rewards || {};
+    const rwParts = [];
+    if (rw.gold) rwParts.push('🪙 ' + rw.gold.toLocaleString());
+    if (rw.food) rwParts.push('🍖 ' + rw.food.toLocaleString());
+    if (rw.orb_amount) rwParts.push('🔮 ' + rw.orb_amount + ' mảnh ' + (rw.orb_species_name || ''));
+    if (rw.dragon_species_name) rwParts.push('🐉 ' + rw.dragon_species_name);
+    nodeMeta = '<div><b>Ải ' + node.node_no + ':</b> CP Địch <b style="color:var(--gold-light)">' + (node.total_enemy_cp || 0).toLocaleString() + '</b>' +
+      (rwParts.length ? ' • Thưởng: ' + rwParts.join(' • ') : '') + '</div>';
+  }
+  if (infoEl) {
+    infoEl.innerHTML =
+      (am.terrain_name_vi ? '<div><b>🌋 Địa hình: ' + am.terrain_name_vi + '</b> — ' + (am.terrain_desc_vi || '') + (countersHtml ? ' • Khắc địa hình: ' + countersHtml : '') + '</div>' : '') +
+      nodeMeta;
+  }
+
+  if (node && Array.isArray(node.lanes) && node.lanes.length && (document.getElementById('ct-battle-mode')?.value || 'campaign') === 'campaign') {
+    setEnemyLaneSlots(node.lanes);
+    renderCounter();
+  }
+}
+
 function onCounterBattleModeChange() {
   const isArena = (document.getElementById('ct-battle-mode')?.value || 'campaign') === 'arena';
+  updateCampaignBarVisibility();
   const t1 = document.getElementById('ct-enemy-team-1');
   const t2 = document.getElementById('ct-enemy-team-2');
   const s0 = document.getElementById('ct-enemy-subhead-0');
@@ -2757,6 +2918,10 @@ function onCounterBattleModeChange() {
   const mh = document.getElementById('ct-matchup-heading');
   if (eh) eh.textContent = isArena ? '🎯 Chọn 3 Đội Hình Đối Phương (3 × 3 = 9 Rồng)' : '🎯 Chọn Đội Hình Đối Phương (3 Rồng)';
   if (mh) mh.textContent = isArena ? '⚔️ 3 Đội Hình Khắc Chế Tối Ưu (Không trùng rồng — 9 Slot)' : '⚔️ Đội Hình Khắc Chế Tối Ưu (3 Rồng)';
+  if (!isArena && window.__PORTAL_CAMPAIGN__?.ok) {
+    onCampaignNodeChange();
+    return;
+  }
   renderCounter();
 }
 
@@ -2841,7 +3006,14 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
 function renderCounter(keepOverrides) {
   if (!keepOverrides) manualCounterOverrides = new Array(9).fill(null);
   const battleMode = document.getElementById('ct-battle-mode')?.value || 'campaign';
-  const numTeams = battleMode === 'arena' ? 3 : 1;
+  let numTeams = battleMode === 'arena' ? 3 : 1;
+  if (battleMode === 'campaign' && window.__PORTAL_CAMPAIGN__?.ok) {
+    const nodeNo = parseInt(document.getElementById('ct-camp-node')?.value || '0', 10);
+    const campNode = (window.__PORTAL_CAMPAIGN__.nodes || []).find(n => n.node_no === nodeNo);
+    if (campNode && Array.isArray(campNode.lanes) && campNode.lanes.length > 1) {
+      numTeams = Math.min(3, campNode.lanes.length);
+    }
+  }
 
   const enemyTeams = [];
   for (let ti = 0; ti < numTeams; ti++) {
