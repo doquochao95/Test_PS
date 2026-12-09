@@ -220,25 +220,29 @@ function buildUserscript() {
         if (!uid) return { ok: false, error: 'Bạn chưa sở hữu đủ ' + (d ? d.code + ' ' + d.name : 'rồng') + ' (hoặc trùng cá thể).' };
         slotMap[String(si + 1)] = uid;
       }
-      window.__PORTAL_SQUADS_CACHE__ = window.__PORTAL_SQUADS_CACHE__ || {};
-      let existing = window.__PORTAL_SQUADS_CACHE__[mode] || null;
-      if (!existing) {
-        try {
-          const rGet = await fetch(endpoint, { credentials: 'include' });
-          if (rGet.ok) {
-            const g = await rGet.json();
-            if (g && g.squads) existing = g.squads;
-          }
-        } catch (e) {}
+      if (mode === 'campaign') {
+        squads['1'] = slotMap;
+      } else {
+        window.__PORTAL_SQUADS_CACHE__ = window.__PORTAL_SQUADS_CACHE__ || {};
+        let existing = window.__PORTAL_SQUADS_CACHE__[mode] || null;
+        if (!existing) {
+          try {
+            const rGet = await fetch(endpoint, { credentials: 'include' });
+            if (rGet.ok) {
+              const g = await rGet.json();
+              if (g && g.squads) existing = g.squads;
+            }
+          } catch (e) {}
+        }
+        if (existing && typeof existing === 'object') {
+          ['1', '2', '3'].forEach(k => {
+            if (existing[k] && k !== targetIdx) squads[k] = Object.assign({}, existing[k]);
+          });
+        } else if (window.__PORTAL_TEAM_SLOTS__ && targetIdx !== '1') {
+          squads['1'] = Object.assign({}, window.__PORTAL_TEAM_SLOTS__);
+        }
+        squads[targetIdx] = slotMap;
       }
-      if (existing && typeof existing === 'object') {
-        ['1', '2', '3'].forEach(k => {
-          if (existing[k] && k !== targetIdx) squads[k] = Object.assign({}, existing[k]);
-        });
-      } else if (mode === 'arena' && window.__PORTAL_TEAM_SLOTS__ && targetIdx !== '1') {
-        squads['1'] = Object.assign({}, window.__PORTAL_TEAM_SLOTS__);
-      }
-      squads[targetIdx] = slotMap;
     } else {
       for (let ti = 0; ti < Math.min(3, teams.length); ti++) {
         const trio = teams[ti] || [];

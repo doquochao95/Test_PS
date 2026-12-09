@@ -1408,16 +1408,18 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
   <!-- TAB 6: AI SEARCH & TEAM BUILDER -->
   <div id="view-ai" class="view">
     <div class="toolbar">
-      <span style="color:var(--muted)">Số đội hình:</span>
+      <span style="color:var(--muted)">Loại đội hình:</span>
       <select id="ai-team-count" onchange="runAiAssistant()">
-        <option value="1" selected>1 Đội (3 slot)</option>
-        <option value="3">3 Đội (3×3 = 9 slot)</option>
+        <option value="1" selected>🗺️ Campaign (1 Đội × 3 slot)</option>
+        <option value="3">🏟️ Arena (3 Đội × 3 slot)</option>
       </select>
-      <span style="color:var(--muted)">Kiểu xếp 3 đội:</span>
-      <select id="ai-team-strat" onchange="runAiAssistant()">
-        <option value="top" selected>Đội 1 mạnh nhất → Đội 3</option>
-        <option value="balanced">Cân đều 3 đội</option>
-      </select>
+      <span id="ai-strat-wrap" style="display:none;align-items:center;gap:6px">
+        <span style="color:var(--muted)">Kiểu xếp 3 đội:</span>
+        <select id="ai-team-strat" onchange="runAiAssistant()">
+          <option value="top" selected>Đội 1 mạnh nhất → Đội 3</option>
+          <option value="balanced">Cân đều 3 đội</option>
+        </select>
+      </span>
       <span style="color:var(--muted)">Bậc tối thiểu:</span>
       <select id="ai-mintier" onchange="runAiAssistant()">
         <option value="">Tất cả Bậc</option>
@@ -2764,10 +2766,10 @@ function renderCounter(keepOverrides) {
   const off2xCount = chosen.filter(c => c.m1.bestOff === 2).length;
   const ctSaveHtml = (typeof window.savePortalSquads === 'function' || typeof window.saveArenaSquadsToPortal === 'function')
     ? ' <span style="margin-left:8px;display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap">' +
-        '<select id="ct-save-target" style="padding:3px 6px;font-size:11.5px">' +
-          '<option value="arena">🏟️ Arena</option><option value="campaign">🗺️ Campaign</option>' +
+        '<select id="ct-save-target" style="padding:3px 6px;font-size:11.5px" onchange="toggleCounterSquadIdx(this)">' +
+          '<option value="campaign">🗺️ Campaign</option><option value="arena">🏟️ Arena</option>' +
         '</select>' +
-        '<select id="ct-save-squad-idx" style="padding:3px 6px;font-size:11.5px">' +
+        '<select id="ct-save-squad-idx" style="padding:3px 6px;font-size:11.5px;display:none">' +
           '<option value="1">Đội 1</option><option value="2">Đội 2</option><option value="3">Đội 3</option>' +
         '</select>' +
         '<button type="button" class="save-arena-btn" style="padding:3px 9px;font-size:11.5px" onclick="handleSaveCounterTeam(this)">💾 Lưu đội</button>' +
@@ -3108,6 +3110,8 @@ function runAiAssistant() {
   else if (parsed.want1Team && tcEl) tcEl.value = '1';
 
   const numTeams = parseInt(tcEl?.value || '1', 10) || 1;
+  const stratWrap = document.getElementById('ai-strat-wrap');
+  if (stratWrap) stratWrap.style.display = numTeams === 3 ? 'inline-flex' : 'none';
   const strat = document.getElementById('ai-team-strat')?.value || 'top';
   const minTier = document.getElementById('ai-mintier')?.value || '';
   const minTierRank = minTier ? tierIdx(minTier) : -1;
@@ -3143,21 +3147,11 @@ function runAiAssistant() {
     const warnNeed = (numTeams === 3 && pool.length < 9)
       ? '<div style="color:var(--gold-light);margin-top:4px">⚠️ Hiện có ' + pool.length + ' rồng thỏa điều kiện (chưa đủ 9 con để xếp đủ 3 đội × 3 slot).</div>'
       : '';
+    const saveMode = teams.length === 3 ? 'arena' : 'campaign';
     const saveBarHtml = ((typeof window.savePortalSquads === 'function' || typeof window.saveArenaSquadsToPortal === 'function') && teams.length >= 1)
       ? '<div class="save-arena-bar">' +
-          '<select id="ai-save-target" style="padding:4px 8px;font-size:12px">' +
-            '<option value="arena">🏟️ Arena</option>' +
-            '<option value="campaign">🗺️ Campaign</option>' +
-          '</select>' +
-          (teams.length === 1
-            ? '<select id="ai-save-squad-idx" style="padding:4px 8px;font-size:12px">' +
-                '<option value="1">Lưu vào Đội 1</option>' +
-                '<option value="2">Lưu vào Đội 2</option>' +
-                '<option value="3">Lưu vào Đội 3</option>' +
-              '</select>'
-            : '') +
-          '<button type="button" class="save-arena-btn" onclick="handleSaveAiTeams(this)">' +
-            (teams.length === 3 ? '💾 Lưu cả 3 Đội lên Portal' : '💾 Lưu Đội lên Portal') +
+          '<button type="button" class="save-arena-btn" data-save-mode="' + saveMode + '" onclick="handleSaveAiTeams(this)">' +
+            (saveMode === 'arena' ? '💾 Lưu 3 Đội lên Arena Portal' : '💾 Lưu Đội lên Campaign Portal') +
           '</button>' +
           '<span id="ai-save-status" style="font-size:12px"></span>' +
         '</div>'
@@ -3289,10 +3283,13 @@ async function saveTeamsViaPortal(teams, mode, squadIndex, btn, statusEl) {
 
 function handleSaveAiTeams(btn) {
   const teams = window._lastAiTeams || [];
-  const mode = document.getElementById('ai-save-target')?.value || 'arena';
-  const idxEl = document.getElementById('ai-save-squad-idx');
-  const squadIndex = idxEl ? idxEl.value : '1';
-  saveTeamsViaPortal(teams, mode, squadIndex, btn, document.getElementById('ai-save-status'));
+  const mode = (btn && btn.dataset && btn.dataset.saveMode) || (teams.length === 3 ? 'arena' : 'campaign');
+  saveTeamsViaPortal(teams, mode, '1', btn, document.getElementById('ai-save-status'));
+}
+
+function toggleCounterSquadIdx(sel) {
+  const idxEl = document.getElementById('ct-save-squad-idx');
+  if (idxEl) idxEl.style.display = sel && sel.value === 'arena' ? '' : 'none';
 }
 
 function handleSaveCounterTeam(btn) {
