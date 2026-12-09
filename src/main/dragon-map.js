@@ -366,8 +366,8 @@ function synthesizeDex(dexMap) {
     for (const d of dragons) {
         const cur = byId[d.id];
         const srcJoined = (d.sources || []).join(' ').toLowerCase();
-        const isEasySource = /khởi đầu|gold_shop|shop vàng|săn rồng lạc/i.test(srcJoined);
-        cur.isRoot = isEasySource || (String(d.tier || '').toUpperCase() === 'C' && (!d.breeding?.signatures?.length));
+        const isStarterOrShop = /khởi đầu|gold_shop|shop vàng/i.test(srcJoined);
+        cur.isRoot = isStarterOrShop || String(d.tier || '').toUpperCase() === 'C';
 
         const sigs = d.breeding?.signatures || [];
         for (const s of sigs) {
@@ -536,7 +536,11 @@ function generateBreedingMapHtml(dexMap, outputPath, portalMeta = null) {
   --font-display: "Philosopher", Georgia, serif;
   --font-body: "Be Vietnam Pro", "Segoe UI", system-ui, -apple-system, sans-serif;
 }
-* { box-sizing: border-box; margin: 0; padding: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: rgba(229, 184, 92, 0.25) transparent; }
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(229, 184, 92, 0.22); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(229, 184, 92, 0.42); }
 body {
   font: 13px/1.45 var(--font-body);
   background: var(--bg);
@@ -814,6 +818,15 @@ svg#graph-svg { width: 100%; height: 100%; display: block; }
 }
 .tree-card:hover { border-color: var(--gold-light); background: var(--elevated); }
 .tree-card img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; }
+.tree-toggle {
+  width: 20px; height: 20px; border-radius: 5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--inset); border: 1px solid var(--border); color: var(--gold-light);
+  font-size: 11px; font-weight: 800; cursor: pointer; flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+.tree-toggle:hover { background: var(--elevated); border-color: var(--gold-light); }
+.tree-node.collapsed > .tree-children { display: none; }
 .tree-pair-box {
   margin-top: 6px;
   padding: 8px 10px;
@@ -821,7 +834,13 @@ svg#graph-svg { width: 100%; height: 100%; display: block; }
   background: var(--inset);
   border: 1px dashed var(--border);
 }
-.tree-pair-title { font-size: 11px; color: var(--gold-light); font-weight: 700; margin-bottom: 4px; }
+.tree-pair-box.collapsed > .tree-pair-children { display: none; }
+.tree-pair-title {
+  font-size: 11px; color: var(--gold-light); font-weight: 700; margin-bottom: 4px;
+  cursor: pointer; display: inline-flex; align-items: center; gap: 5px; user-select: none;
+}
+.tree-pair-title:hover { text-decoration: underline; }
+.tree-pair-box.collapsed > .tree-pair-title { margin-bottom: 0; }
 
 /* Calculator view */
 .calc-body {
@@ -1168,6 +1187,8 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
         <option value="5">Độ sâu: 5 tầng</option>
       </select>
       <label><input id="t-inc-sug" type="checkbox" checked onchange="renderTree()"> Hiện cả cặp gợi ý</label>
+      <button onclick="setAllTreeCollapsed(false)">📂 Mở hết</button>
+      <button onclick="setAllTreeCollapsed(true)">📁 Thu gọn hết</button>
     </div>
     <div class="tree-body" id="tree-body"></div>
   </div>
@@ -2115,31 +2136,76 @@ function resetZoom() {
 }
 
 // TAB 2: TREE
+function toggleTreeNode(ev, btn) {
+  ev.stopPropagation();
+  const node = btn.closest('.tree-node');
+  if (!node) return;
+  const collapsed = node.classList.toggle('collapsed');
+  btn.textContent = collapsed ? '▸' : '▾';
+}
+
+function toggleTreePair(titleEl) {
+  const box = titleEl.closest('.tree-pair-box');
+  if (!box) return;
+  const collapsed = box.classList.toggle('collapsed');
+  const arr = titleEl.querySelector('.pair-arr');
+  if (arr) arr.textContent = collapsed ? '▸' : '▾';
+}
+
+function setAllTreeCollapsed(collapse) {
+  const body = document.getElementById('tree-body');
+  if (!body) return;
+  body.querySelectorAll('.tree-node').forEach((n, i) => {
+    if (i === 0 && collapse) return; // keep root dragon node expanded at level 0
+    const hasChildren = n.querySelector(':scope > .tree-children');
+    if (!hasChildren) return;
+    n.classList.toggle('collapsed', collapse);
+    const btn = n.querySelector(':scope > .tree-card .tree-toggle');
+    if (btn) btn.textContent = collapse ? '▸' : '▾';
+  });
+  body.querySelectorAll('.tree-pair-box').forEach(b => {
+    b.classList.toggle('collapsed', collapse);
+    const arr = b.querySelector(':scope > .tree-pair-title .pair-arr');
+    if (arr) arr.textContent = collapse ? '▸' : '▾';
+  });
+}
+
 function buildTreeHtml(id, depth, maxDepth, visited, incSug) {
   const d = BY_ID[id];
   if (!d) return '<div class="tree-node"><span class="badge">#' + String(id).padStart(3, '0') + ' (chưa có dữ liệu)</span></div>';
   const nextVisited = new Set(visited);
   nextVisited.add(id);
 
-  let html = '<div class="tree-node' + (depth === 0 ? ' root-node' : '') + '">';
-  html += '<div class="tree-card" onclick="selectDragon(' + d.id + ')">' +
-    (d.avatarPath ? '<img src="' + d.avatarPath + '" alt="">' : '') +
-    '<div><b>' + d.code + ' ' + d.name + '</b> <span class="badge tier-' + (d.tier || 'C') + '">' + (d.tier || '?') + '</span>' +
-    '<div style="font-size:11px;color:var(--muted)">' + (d.elements || []).join(' • ') + ' • ⏳ ' + (d.hatchText || (d.hatchMinutes + 'p')) +
-    (d.isRoot ? ' • 🌱 Rồng gốc' : '') + '</div></div></div>';
-
+  let pairsHtml = '';
+  let pairCount = 0;
   if (depth < maxDepth && !(depth > 0 && d.isRoot)) {
     const pairs = [];
     (d.breeding?.signatures || []).forEach(s => pairs.push({ ...s, kind: 'Signature' }));
     if (incSug) (d.breeding?.suggested || []).forEach(s => pairs.push({ ...s, kind: 'Gợi ý', rate: null }));
 
-    pairs.forEach((p, idx) => {
+    pairs.forEach(p => {
       if (visited.has(p.parentA) && visited.has(p.parentB)) return;
-      html += '<div class="tree-pair-box"><div class="tree-pair-title">Cách ' + (idx + 1) + ' (' + p.kind + (p.rate != null ? ' ~' + p.rate + '%' : '') + '):</div>';
-      html += buildTreeHtml(p.parentA, depth + 1, maxDepth, nextVisited, incSug);
-      if (p.parentB !== p.parentA) html += buildTreeHtml(p.parentB, depth + 1, maxDepth, nextVisited, incSug);
-      html += '</div>';
+      pairCount++;
+      pairsHtml += '<div class="tree-pair-box">' +
+        '<div class="tree-pair-title" onclick="toggleTreePair(this)"><span class="pair-arr">▾</span> Cách ' + pairCount + ' (' + p.kind + (p.rate != null ? ' ~' + p.rate + '%' : '') + '):</div>' +
+        '<div class="tree-pair-children">' +
+          buildTreeHtml(p.parentA, depth + 1, maxDepth, nextVisited, incSug) +
+          (p.parentB !== p.parentA ? buildTreeHtml(p.parentB, depth + 1, maxDepth, nextVisited, incSug) : '') +
+        '</div></div>';
     });
+  }
+
+  let html = '<div class="tree-node' + (depth === 0 ? ' root-node' : '') + '">';
+  html += '<div class="tree-card" onclick="selectDragon(' + d.id + ')">' +
+    (pairCount ? '<span class="tree-toggle" onclick="toggleTreeNode(event,this)" title="Thu gọn / Mở rộng">▾</span>' : '') +
+    (d.avatarPath ? '<img src="' + d.avatarPath + '" alt="">' : '') +
+    '<div><b>' + d.code + ' ' + d.name + '</b> <span class="badge tier-' + (d.tier || 'C') + '">' + (d.tier || '?') + '</span>' +
+    (d.owned ? ' <span class="owned-pill" style="margin:0;padding:1px 6px;font-size:10px">✓ Có</span>' : '') +
+    '<div style="font-size:11px;color:var(--muted)">' + (d.elements || []).join(' • ') + ' • ⏳ ' + (d.hatchText || (d.hatchMinutes + 'p')) +
+    (d.isRoot ? ' • 🌱 Rồng gốc' : '') + (pairCount ? ' • ' + pairCount + ' cách lai' : '') + '</div></div></div>';
+
+  if (pairCount) {
+    html += '<div class="tree-children">' + pairsHtml + '</div>';
   }
   html += '</div>';
   return html;
