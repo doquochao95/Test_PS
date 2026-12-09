@@ -47,7 +47,7 @@ function buildUserscript() {
           const pd = await rDrag.json();
           if (pd && Array.isArray(pd.dragons) && pd.dragons.length) {
             mergePortalDragonsClient(pd);
-            ['t-select', 'c-a', 'c-b', 'en-0', 'en-1', 'en-2'].forEach(sid => {
+            ['t-select', 'c-a', 'c-b', 'en-0', 'en-1', 'en-2', 'en-3', 'en-4', 'en-5', 'en-6', 'en-7', 'en-8'].forEach(sid => {
               const sel = document.getElementById(sid);
               if (!sel) return;
               const curVal = sel.value;

@@ -630,7 +630,7 @@ header h1 {
   flex-wrap: wrap;
   flex-shrink: 0;
 }
-.toolbar input, .toolbar select, .toolbar button {
+select, .toolbar input, .toolbar select, .toolbar button {
   background: var(--inset);
   color: var(--text);
   border: 1px solid var(--border);
@@ -640,7 +640,11 @@ header h1 {
   font-family: inherit;
   outline: none;
 }
-.toolbar input:focus, .toolbar select:focus { border-color: var(--gold); }
+select option {
+  background: var(--panel);
+  color: var(--text);
+}
+select:focus, .toolbar input:focus, .toolbar select:focus { border-color: var(--gold); }
 .toolbar button { cursor: pointer; font-weight: 700; background: var(--elevated); transition: all 0.15s; }
 .toolbar button:hover { background: #2a2240; border-color: var(--border-strong); }
 .toolbar label {
@@ -1315,6 +1319,11 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
   <!-- TAB 4: 3v3 COUNTER TEAM -->
   <div id="view-counter" class="view">
     <div class="toolbar">
+      <span style="color:var(--muted)">Loại đội hình:</span>
+      <select id="ct-battle-mode" onchange="onCounterBattleModeChange()">
+        <option value="campaign" selected>🗺️ Campaign (1 Đội × 3)</option>
+        <option value="arena">🏟️ Arena (3 Đội × 3)</option>
+      </select>
       <span style="color:var(--muted)">Bậc tối thiểu:</span>
       <select id="ct-mintier" onchange="renderCounter()">
         <option value="">Tất cả Bậc</option>
@@ -1338,28 +1347,73 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
     <div class="counter-body">
       <div id="matrix-wrap" class="matrix-box" style="display:none"></div>
       <div>
-        <div style="font-size:12px;font-weight:700;color:var(--red);margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px">🎯 Chọn Đội Hình Đối Phương (3 Rồng)</div>
-        <div class="enemy-grid">
-          <div class="enemy-slot">
-            <div class="enemy-slot-head"><span>Địch #1</span><span id="en-weak-0" style="font-weight:500;color:var(--muted)"></span></div>
-            <select id="en-0" onchange="renderCounter()"></select>
-            <div id="en-info-0" class="enemy-mini"></div>
+        <div id="ct-enemy-heading" style="font-size:12px;font-weight:700;color:var(--red);margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px">🎯 Chọn Đội Hình Đối Phương (3 Rồng)</div>
+        <div id="ct-enemy-teams" style="display:flex;flex-direction:column;gap:10px">
+          <div id="ct-enemy-team-0">
+            <div id="ct-enemy-subhead-0" style="display:none;font-size:11.5px;font-weight:700;color:var(--gold-light);margin-bottom:5px">Đội Địch #1</div>
+            <div class="enemy-grid">
+              <div class="enemy-slot">
+                <div class="enemy-slot-head"><span>Địch #1</span><span id="en-weak-0" style="font-weight:500;color:var(--muted)"></span></div>
+                <select id="en-0" onchange="renderCounter()"></select>
+                <div id="en-info-0" class="enemy-mini"></div>
+              </div>
+              <div class="enemy-slot">
+                <div class="enemy-slot-head"><span>Địch #2</span><span id="en-weak-1" style="font-weight:500;color:var(--muted)"></span></div>
+                <select id="en-1" onchange="renderCounter()"></select>
+                <div id="en-info-1" class="enemy-mini"></div>
+              </div>
+              <div class="enemy-slot">
+                <div class="enemy-slot-head"><span>Địch #3</span><span id="en-weak-2" style="font-weight:500;color:var(--muted)"></span></div>
+                <select id="en-2" onchange="renderCounter()"></select>
+                <div id="en-info-2" class="enemy-mini"></div>
+              </div>
+            </div>
           </div>
-          <div class="enemy-slot">
-            <div class="enemy-slot-head"><span>Địch #2</span><span id="en-weak-1" style="font-weight:500;color:var(--muted)"></span></div>
-            <select id="en-1" onchange="renderCounter()"></select>
-            <div id="en-info-1" class="enemy-mini"></div>
+          <div id="ct-enemy-team-1" style="display:none">
+            <div style="font-size:11.5px;font-weight:700;color:var(--gold-light);margin-bottom:5px">Đội Địch #2</div>
+            <div class="enemy-grid">
+              <div class="enemy-slot">
+                <div class="enemy-slot-head"><span>Địch #1</span><span id="en-weak-3" style="font-weight:500;color:var(--muted)"></span></div>
+                <select id="en-3" onchange="renderCounter()"></select>
+                <div id="en-info-3" class="enemy-mini"></div>
+              </div>
+              <div class="enemy-slot">
+                <div class="enemy-slot-head"><span>Địch #2</span><span id="en-weak-4" style="font-weight:500;color:var(--muted)"></span></div>
+                <select id="en-4" onchange="renderCounter()"></select>
+                <div id="en-info-4" class="enemy-mini"></div>
+              </div>
+              <div class="enemy-slot">
+                <div class="enemy-slot-head"><span>Địch #3</span><span id="en-weak-5" style="font-weight:500;color:var(--muted)"></span></div>
+                <select id="en-5" onchange="renderCounter()"></select>
+                <div id="en-info-5" class="enemy-mini"></div>
+              </div>
+            </div>
           </div>
-          <div class="enemy-slot">
-            <div class="enemy-slot-head"><span>Địch #3</span><span id="en-weak-2" style="font-weight:500;color:var(--muted)"></span></div>
-            <select id="en-2" onchange="renderCounter()"></select>
-            <div id="en-info-2" class="enemy-mini"></div>
+          <div id="ct-enemy-team-2" style="display:none">
+            <div style="font-size:11.5px;font-weight:700;color:var(--gold-light);margin-bottom:5px">Đội Địch #3</div>
+            <div class="enemy-grid">
+              <div class="enemy-slot">
+                <div class="enemy-slot-head"><span>Địch #1</span><span id="en-weak-6" style="font-weight:500;color:var(--muted)"></span></div>
+                <select id="en-6" onchange="renderCounter()"></select>
+                <div id="en-info-6" class="enemy-mini"></div>
+              </div>
+              <div class="enemy-slot">
+                <div class="enemy-slot-head"><span>Địch #2</span><span id="en-weak-7" style="font-weight:500;color:var(--muted)"></span></div>
+                <select id="en-7" onchange="renderCounter()"></select>
+                <div id="en-info-7" class="enemy-mini"></div>
+              </div>
+              <div class="enemy-slot">
+                <div class="enemy-slot-head"><span>Địch #3</span><span id="en-weak-8" style="font-weight:500;color:var(--muted)"></span></div>
+                <select id="en-8" onchange="renderCounter()"></select>
+                <div id="en-info-8" class="enemy-mini"></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
       <div>
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-          <span style="font-size:12px;font-weight:700;color:var(--green);text-transform:uppercase;letter-spacing:.6px">⚔️ Đội Hình Khắc Chế Tối Ưu (3 Rồng)</span>
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px">
+          <span id="ct-matchup-heading" style="font-size:12px;font-weight:700;color:var(--green);text-transform:uppercase;letter-spacing:.6px">⚔️ Đội Hình Khắc Chế Tối Ưu (3 Rồng)</span>
           <span id="ct-summary" style="font-size:12px;color:var(--muted)"></span>
         </div>
         <div id="matchup-grid" class="matchup-grid"></div>
@@ -1683,7 +1737,7 @@ try {
 DATA.dragons.forEach(d => {
   if (d.owned) ownedSet.add(d.id);
 });
-let manualCounterOverrides = [null, null, null];
+let manualCounterOverrides = new Array(9).fill(null);
 
 function init() {
   const sigEdges = DATA.edges.filter(e => e.type === 'signature').length;
@@ -1710,7 +1764,7 @@ function init() {
     });
   });
 
-  const dragonSelects = ['t-select', 'c-a', 'c-b', 'en-0', 'en-1', 'en-2'];
+  const dragonSelects = ['t-select', 'c-a', 'c-b', 'en-0', 'en-1', 'en-2', 'en-3', 'en-4', 'en-5', 'en-6', 'en-7', 'en-8'];
   dragonSelects.forEach(id => {
     const sel = document.getElementById(id);
     DATA.dragons.forEach(d => {
@@ -1727,9 +1781,10 @@ function init() {
     document.getElementById('t-select').value = DATA.dragons[lastIdx].id;
     document.getElementById('c-a').value = DATA.dragons[0].id;
     document.getElementById('c-b').value = DATA.dragons[Math.min(1, lastIdx)].id;
-    document.getElementById('en-0').value = DATA.dragons[lastIdx].id;
-    document.getElementById('en-1').value = DATA.dragons[Math.max(0, lastIdx - 1)].id;
-    document.getElementById('en-2').value = DATA.dragons[Math.max(0, lastIdx - 2)].id;
+    for (let ei = 0; ei < 9; ei++) {
+      const el = document.getElementById('en-' + ei);
+      if (el) el.value = DATA.dragons[Math.max(0, lastIdx - ei)].id;
+    }
   }
 
   document.getElementById('owned-count').textContent = ownedSet.size;
@@ -2507,7 +2562,7 @@ function applyPortalImport() {
     const info = mergePortalDragonsClient(parsed);
     try { localStorage.setItem('dragon_portal_dragons', JSON.stringify(parsed)); } catch {}
     // Refresh native <select> options & searchable comboboxes
-    ['t-select', 'c-a', 'c-b', 'en-0', 'en-1', 'en-2'].forEach(sid => {
+    ['t-select', 'c-a', 'c-b', 'en-0', 'en-1', 'en-2', 'en-3', 'en-4', 'en-5', 'en-6', 'en-7', 'en-8'].forEach(sid => {
       const sel = document.getElementById(sid);
       if (!sel) return;
       const curVal = sel.value;
@@ -2690,49 +2745,32 @@ function scoreCandidateForSlot(my, enemies, slotIdx, mode) {
   return { dragon: my, total, elScore, statScore, m1, cover2x, safeCount };
 }
 
-function overrideCounterSlot(slotIdx, dragonId) {
-  manualCounterOverrides[slotIdx] = dragonId;
+function onCounterBattleModeChange() {
+  const isArena = (document.getElementById('ct-battle-mode')?.value || 'campaign') === 'arena';
+  const t1 = document.getElementById('ct-enemy-team-1');
+  const t2 = document.getElementById('ct-enemy-team-2');
+  const s0 = document.getElementById('ct-enemy-subhead-0');
+  if (t1) t1.style.display = isArena ? '' : 'none';
+  if (t2) t2.style.display = isArena ? '' : 'none';
+  if (s0) s0.style.display = isArena ? '' : 'none';
+  const eh = document.getElementById('ct-enemy-heading');
+  const mh = document.getElementById('ct-matchup-heading');
+  if (eh) eh.textContent = isArena ? '🎯 Chọn 3 Đội Hình Đối Phương (3 × 3 = 9 Rồng)' : '🎯 Chọn Đội Hình Đối Phương (3 Rồng)';
+  if (mh) mh.textContent = isArena ? '⚔️ 3 Đội Hình Khắc Chế Tối Ưu (Không trùng rồng — 9 Slot)' : '⚔️ Đội Hình Khắc Chế Tối Ưu (3 Rồng)';
+  renderCounter();
+}
+
+function overrideCounterSlot(globalSlotIdx, dragonId) {
+  manualCounterOverrides[globalSlotIdx] = dragonId;
   renderCounter(true);
 }
 
-function renderCounter(keepOverrides) {
-  if (!keepOverrides) manualCounterOverrides = [null, null, null];
-  const enIds = [0, 1, 2].map(i => parseInt(document.getElementById('en-' + i)?.value, 10));
-  const enemies = enIds.map(id => BY_ID[id]).filter(Boolean);
-  if (enemies.length < 3) return;
-
-  enemies.forEach((en, i) => {
-    const weaks = getWeaknesses(en.primaryElement);
-    document.getElementById('en-weak-' + i).textContent = 'Yếu 2x: ' + (weaks.map(elemLabel).join(' / ') || '—');
-    document.getElementById('en-info-' + i).innerHTML =
-      (en.avatarPath ? '<img src="' + en.avatarPath + '" alt="" onclick="selectDragon(' + en.id + ')" style="cursor:pointer">' : '') +
-      '<div style="min-width:0">' +
-        '<div style="font-weight:700;font-size:12px">' + en.code + ' ' + en.name + ' <span class="badge tier-' + (en.tier || 'C') + '">' + (en.tier || '?') + '</span></div>' +
-        '<div style="margin-top:3px">' +
-          elemBadge(en.primaryElement, true) +
-          (en.secondaryElements || []).map(k => elemBadge(k, false)).join('') +
-        '</div>' +
-        '<div style="font-size:11px;color:var(--muted)">❤️ ' + (en.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (en.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (en.stats?.spd || 0) + '</div>' +
-      '</div>';
-  });
-
-  const minTier = document.getElementById('ct-mintier')?.value || '';
-  const minTierRank = minTier ? tierIdx(minTier) : -1;
-  const mode = document.getElementById('ct-mode')?.value || 'balanced';
-  const ownedOnly = document.getElementById('ct-owned-only')?.checked;
-
-  let pool = DATA.dragons.filter(d => {
-    if (minTierRank >= 0 && tierIdx(d.tier) < minTierRank) return false;
-    if (ownedOnly && ownedSet.size > 0 && !ownedSet.has(d.id)) return false;
-    return true;
-  });
-  if (pool.length < 3) pool = DATA.dragons.slice();
-
+function solveOptimalTrio(enemies, pool, usedIds, mode) {
+  let avail = pool.filter(d => !usedIds.has(d.id));
+  if (avail.length < 3) avail = pool.slice();
   const rankedPerSlot = [0, 1, 2].map(si =>
-    pool.map(d => scoreCandidateForSlot(d, enemies, si, mode)).sort((a, b) => b.total - a.total)
+    avail.map(d => scoreCandidateForSlot(d, enemies, si, mode)).sort((a, b) => b.total - a.total)
   );
-
-  // Pick optimal 3 distinct dragons across the 3 slots
   const topK = rankedPerSlot.map(arr => arr.slice(0, 10));
   let bestCombo = null;
   let bestSum = -Infinity;
@@ -2752,77 +2790,153 @@ function renderCounter(keepOverrides) {
   if (!bestCombo) {
     bestCombo = [rankedPerSlot[0][0], rankedPerSlot[1][0], rankedPerSlot[2][0]];
   }
+  return { bestCombo, rankedPerSlot };
+}
 
-  // Apply manual overrides if user clicked an alternative
-  const chosen = bestCombo.map((c, si) => {
-    if (manualCounterOverrides[si] && BY_ID[manualCounterOverrides[si]]) {
-      return scoreCandidateForSlot(BY_ID[manualCounterOverrides[si]], enemies, si, mode);
+function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
+  const d = c.dragon;
+  const en = enemies[si];
+  const m = c.m1;
+  const offTag = m.bestOff === 2
+    ? '<span class="tag-2x">🔥 Công 2x (' + m.off2xBy.map(elemLabel).join(', ') + ')</span>'
+    : (m.bestOff === 0.5 ? '<span class="tag-warn">Công 0.5x</span>' : '<span class="tag-safe">Công 1x</span>');
+  const defTag = m.worstDef === 2
+    ? '<span class="tag-warn">⚠️ Thủ bị 2x (' + m.def2xBy.map(elemLabel).join(', ') + ')</span>'
+    : (m.worstDef === 0.5 ? '<span class="tag-safe">🛡️ Kháng 0.5x</span>' : '<span class="tag-safe">✅ Thủ an toàn (1x)</span>');
+
+  const alts = rankedPerSlot[si].filter(x => x.dragon.id !== d.id).slice(0, 6);
+  const altHtml = alts.map(a => {
+    const ad = a.dragon;
+    const badge = a.m1.bestOff === 2 && a.m1.worstDef < 2 ? '🔥✅' : (a.m1.bestOff === 2 ? '🔥⚠️' : (a.m1.worstDef < 2 ? '🛡️' : '⚠️'));
+    return '<div class="alt-row" onclick="overrideCounterSlot(' + globalSlotIdx + ',' + ad.id + ')" title="Bấm để thay vào Slot ' + (si + 1) + '">' +
+      '<div style="display:flex;align-items:center;gap:5px;min-width:0">' +
+        (ad.avatarPath ? '<img src="' + ad.avatarPath + '" alt="">' : '') +
+        '<b>' + ad.code + ' ' + ad.name + '</b> <span class="badge tier-' + (ad.tier || 'C') + '" style="margin:0">' + (ad.tier || '?') + '</span>' +
+      '</div>' +
+      '<span style="white-space:nowrap">' + badge + ' ' + elemLabel(ad.primaryElement) + '</span>' +
+    '</div>';
+  }).join('');
+
+  return '<div class="matchup-card">' +
+    '<div style="font-size:11px;color:var(--muted);display:flex;justify-content:space-between">' +
+      '<span>Slot #' + (si + 1) + ' khắc <b style="color:#fff">' + en.name + '</b></span>' +
+      '<span>Phủ 2x: <b>' + c.cover2x + '/3</b> • An toàn: <b>' + c.safeCount + '/3</b></span>' +
+    '</div>' +
+    '<div class="matchup-top" onclick="selectDragon(' + d.id + ')">' +
+      (d.avatarPath ? '<img src="' + d.avatarPath + '" alt="">' : '') +
+      '<div>' +
+        '<div style="font-size:14px;font-weight:700">' + d.code + ' ' + d.name + ' <span class="badge tier-' + (d.tier || 'C') + '">' + (d.tier || '?') + '</span></div>' +
+        '<div style="margin-top:3px">' +
+          elemBadge(d.primaryElement, true) +
+          (d.secondaryElements || []).map(k => elemBadge(k, false)).join('') +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:5px">' + offTag + defTag + '</div>' +
+    '<div style="font-size:11px;color:var(--muted)">❤️ ' + (d.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (d.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (d.stats?.spd || 0) + '</div>' +
+    '<div class="alt-list"><div style="font-size:10px;color:var(--muted);margin-bottom:2px">Phương án thay thế (bấm để đổi):</div>' + altHtml + '</div>' +
+  '</div>';
+}
+
+function renderCounter(keepOverrides) {
+  if (!keepOverrides) manualCounterOverrides = new Array(9).fill(null);
+  const battleMode = document.getElementById('ct-battle-mode')?.value || 'campaign';
+  const numTeams = battleMode === 'arena' ? 3 : 1;
+
+  const enemyTeams = [];
+  for (let ti = 0; ti < numTeams; ti++) {
+    const trio = [];
+    for (let si = 0; si < 3; si++) {
+      const idx = ti * 3 + si;
+      const id = parseInt(document.getElementById('en-' + idx)?.value, 10);
+      const en = BY_ID[id];
+      if (!en) return;
+      trio.push(en);
+      const weaks = getWeaknesses(en.primaryElement);
+      const wkEl = document.getElementById('en-weak-' + idx);
+      if (wkEl) wkEl.textContent = 'Yếu 2x: ' + (weaks.map(elemLabel).join(' / ') || '—');
+      const infoEl = document.getElementById('en-info-' + idx);
+      if (infoEl) infoEl.innerHTML =
+        (en.avatarPath ? '<img src="' + en.avatarPath + '" alt="" onclick="selectDragon(' + en.id + ')" style="cursor:pointer">' : '') +
+        '<div style="min-width:0">' +
+          '<div style="font-weight:700;font-size:12px">' + en.code + ' ' + en.name + ' <span class="badge tier-' + (en.tier || 'C') + '">' + (en.tier || '?') + '</span></div>' +
+          '<div style="margin-top:3px">' +
+            elemBadge(en.primaryElement, true) +
+            (en.secondaryElements || []).map(k => elemBadge(k, false)).join('') +
+          '</div>' +
+          '<div style="font-size:11px;color:var(--muted)">❤️ ' + (en.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (en.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (en.stats?.spd || 0) + '</div>' +
+        '</div>';
     }
-    return c;
+    enemyTeams.push(trio);
+  }
+
+  const minTier = document.getElementById('ct-mintier')?.value || '';
+  const minTierRank = minTier ? tierIdx(minTier) : -1;
+  const mode = document.getElementById('ct-mode')?.value || 'balanced';
+  const ownedOnly = document.getElementById('ct-owned-only')?.checked;
+
+  let pool = DATA.dragons.filter(d => {
+    if (minTierRank >= 0 && tierIdx(d.tier) < minTierRank) return false;
+    if (ownedOnly && ownedSet.size > 0 && !ownedSet.has(d.id)) return false;
+    return true;
+  });
+  const neededCount = numTeams * 3;
+  if (pool.length < neededCount) pool = DATA.dragons.slice();
+
+  const usedIds = new Set();
+  const teamResults = enemyTeams.map((enemies, ti) => {
+    const { bestCombo, rankedPerSlot } = solveOptimalTrio(enemies, pool, usedIds, mode);
+    const chosen = bestCombo.map((c, si) => {
+      const gIdx = ti * 3 + si;
+      if (manualCounterOverrides[gIdx] && BY_ID[manualCounterOverrides[gIdx]]) {
+        return scoreCandidateForSlot(BY_ID[manualCounterOverrides[gIdx]], enemies, si, mode);
+      }
+      return c;
+    });
+    chosen.forEach(c => usedIds.add(c.dragon.id));
+    return { enemies, chosen, rankedPerSlot };
   });
 
-  window._lastCounterTeam = chosen.map(c => c.dragon);
-  const perfectCount = chosen.filter(c => c.m1.bestOff === 2 && c.m1.worstDef < 2).length;
-  const off2xCount = chosen.filter(c => c.m1.bestOff === 2).length;
-  const ctSaveHtml = (typeof window.savePortalSquads === 'function' || typeof window.saveArenaSquadsToPortal === 'function')
-    ? ' <span style="margin-left:8px;display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap">' +
-        '<select id="ct-save-target" style="padding:3px 6px;font-size:11.5px" onchange="toggleCounterSquadIdx(this)">' +
-          '<option value="campaign">🗺️ Campaign</option><option value="arena">🏟️ Arena</option>' +
-        '</select>' +
-        '<select id="ct-save-squad-idx" style="padding:3px 6px;font-size:11.5px;display:none">' +
-          '<option value="1">Đội 1</option><option value="2">Đội 2</option><option value="3">Đội 3</option>' +
-        '</select>' +
-        '<button type="button" class="save-arena-btn" style="padding:3px 9px;font-size:11.5px" onclick="handleSaveCounterTeam(this)">💾 Lưu đội</button>' +
+  window._lastCounterTeams = teamResults.map(r => r.chosen.map(c => c.dragon));
+  const totalSlots = numTeams * 3;
+  const perfectCount = teamResults.reduce((s, r) => s + r.chosen.filter(c => c.m1.bestOff === 2 && c.m1.worstDef < 2).length, 0);
+  const off2xCount = teamResults.reduce((s, r) => s + r.chosen.filter(c => c.m1.bestOff === 2).length, 0);
+
+  const canSave = (typeof window.savePortalSquads === 'function' || typeof window.saveArenaSquadsToPortal === 'function');
+  const ctSaveHtml = canSave
+    ? ' <span style="margin-left:8px;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">' +
+        '<button type="button" class="save-arena-btn" style="padding:4px 11px;font-size:11.5px" onclick="handleSaveCounterTeam(this)">' +
+          (battleMode === 'arena' ? '💾 Lưu 3 Đội lên Arena Portal' : '💾 Lưu Đội lên Campaign Portal') +
+        '</button>' +
         '<span id="ct-save-status" style="font-size:11.5px"></span>' +
       '</span>'
     : '';
+
   document.getElementById('ct-summary').innerHTML =
-    'Khắc hoàn hảo: <b style="color:var(--green)">' + perfectCount + '/3</b> • Có chiêu 2x: <b style="color:var(--gold)">' + off2xCount + '/3</b>' + ctSaveHtml;
+    'Khắc hoàn hảo: <b style="color:var(--green)">' + perfectCount + '/' + totalSlots + '</b> • Có chiêu 2x: <b style="color:var(--gold)">' + off2xCount + '/' + totalSlots + '</b>' + ctSaveHtml;
 
-  document.getElementById('matchup-grid').innerHTML = chosen.map((c, si) => {
-    const d = c.dragon;
-    const en = enemies[si];
-    const m = c.m1;
-    const offTag = m.bestOff === 2
-      ? '<span class="tag-2x">🔥 Công 2x (' + m.off2xBy.map(elemLabel).join(', ') + ')</span>'
-      : (m.bestOff === 0.5 ? '<span class="tag-warn">Công 0.5x</span>' : '<span class="tag-safe">Công 1x</span>');
-    const defTag = m.worstDef === 2
-      ? '<span class="tag-warn">⚠️ Thủ bị 2x (' + m.def2xBy.map(elemLabel).join(', ') + ')</span>'
-      : (m.worstDef === 0.5 ? '<span class="tag-safe">🛡️ Kháng 0.5x</span>' : '<span class="tag-safe">✅ Thủ an toàn (1x)</span>');
-
-    const alts = rankedPerSlot[si].filter(x => x.dragon.id !== d.id).slice(0, 6);
-    const altHtml = alts.map(a => {
-      const ad = a.dragon;
-      const badge = a.m1.bestOff === 2 && a.m1.worstDef < 2 ? '🔥✅' : (a.m1.bestOff === 2 ? '🔥⚠️' : (a.m1.worstDef < 2 ? '🛡️' : '⚠️'));
-      return '<div class="alt-row" onclick="overrideCounterSlot(' + si + ',' + ad.id + ')" title="Bấm để thay vào Slot ' + (si + 1) + '">' +
-        '<div style="display:flex;align-items:center;gap:5px;min-width:0">' +
-          (ad.avatarPath ? '<img src="' + ad.avatarPath + '" alt="">' : '') +
-          '<b>' + ad.code + ' ' + ad.name + '</b> <span class="badge tier-' + (ad.tier || 'C') + '" style="margin:0">' + (ad.tier || '?') + '</span>' +
+  const mgEl = document.getElementById('matchup-grid');
+  if (numTeams === 1) {
+    mgEl.className = 'matchup-grid';
+    mgEl.style.cssText = '';
+    const r = teamResults[0];
+    mgEl.innerHTML = r.chosen.map((c, si) => renderCounterCard(c, r.enemies, si, si, r.rankedPerSlot)).join('');
+  } else {
+    mgEl.className = '';
+    mgEl.style.cssText = 'display:flex;flex-direction:column;gap:12px';
+    mgEl.innerHTML = teamResults.map((r, ti) => {
+      const pCnt = r.chosen.filter(c => c.m1.bestOff === 2 && c.m1.worstDef < 2).length;
+      const oCnt = r.chosen.filter(c => c.m1.bestOff === 2).length;
+      const cardsHtml = r.chosen.map((c, si) => renderCounterCard(c, r.enemies, si, ti * 3 + si, r.rankedPerSlot)).join('');
+      return '<div class="ai-team-block">' +
+        '<div class="ai-team-head">' +
+          '<span class="ai-team-title">⚔️ Đội Khắc Chế #' + (ti + 1) + ' (vs Đội Địch #' + (ti + 1) + ')</span>' +
+          '<span style="font-size:11.5px;color:var(--muted)">Khắc hoàn hảo: <b style="color:var(--green)">' + pCnt + '/3</b> • Có chiêu 2x: <b style="color:var(--gold)">' + oCnt + '/3</b></span>' +
         '</div>' +
-        '<span style="white-space:nowrap">' + badge + ' ' + elemLabel(ad.primaryElement) + '</span>' +
+        '<div class="matchup-grid">' + cardsHtml + '</div>' +
       '</div>';
     }).join('');
-
-    return '<div class="matchup-card">' +
-      '<div style="font-size:11px;color:var(--muted);display:flex;justify-content:space-between">' +
-        '<span>Slot #' + (si + 1) + ' khắc <b style="color:#fff">' + en.name + '</b></span>' +
-        '<span>Phủ 2x: <b>' + c.cover2x + '/3</b> • An toàn: <b>' + c.safeCount + '/3</b></span>' +
-      '</div>' +
-      '<div class="matchup-top" onclick="selectDragon(' + d.id + ')">' +
-        (d.avatarPath ? '<img src="' + d.avatarPath + '" alt="">' : '') +
-        '<div>' +
-          '<div style="font-size:14px;font-weight:700">' + d.code + ' ' + d.name + ' <span class="badge tier-' + (d.tier || 'C') + '">' + (d.tier || '?') + '</span></div>' +
-          '<div style="margin-top:3px">' +
-            elemBadge(d.primaryElement, true) +
-            (d.secondaryElements || []).map(k => elemBadge(k, false)).join('') +
-          '</div>' +
-        '</div>' +
-      '</div>' +
-      '<div style="display:flex;flex-wrap:wrap;gap:5px">' + offTag + defTag + '</div>' +
-      '<div style="font-size:11px;color:var(--muted)">❤️ ' + (d.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (d.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (d.stats?.spd || 0) + '</div>' +
-      '<div class="alt-list"><div style="font-size:10px;color:var(--muted);margin-bottom:2px">Phương án thay thế (bấm để đổi):</div>' + altHtml + '</div>' +
-    '</div>';
-  }).join('');
+  }
 }
 
 // TAB 5: TABLE
@@ -3287,17 +3401,10 @@ function handleSaveAiTeams(btn) {
   saveTeamsViaPortal(teams, mode, '1', btn, document.getElementById('ai-save-status'));
 }
 
-function toggleCounterSquadIdx(sel) {
-  const idxEl = document.getElementById('ct-save-squad-idx');
-  if (idxEl) idxEl.style.display = sel && sel.value === 'arena' ? '' : 'none';
-}
-
 function handleSaveCounterTeam(btn) {
-  const trio = window._lastCounterTeam || [];
-  const mode = document.getElementById('ct-save-target')?.value || 'arena';
-  const idxEl = document.getElementById('ct-save-squad-idx');
-  const squadIndex = idxEl ? idxEl.value : '1';
-  saveTeamsViaPortal([trio], mode, squadIndex, btn, document.getElementById('ct-save-status'));
+  const teams = window._lastCounterTeams || [];
+  const mode = document.getElementById('ct-battle-mode')?.value || 'campaign';
+  saveTeamsViaPortal(teams, mode, '1', btn, document.getElementById('ct-save-status'));
 }
 
 init();
