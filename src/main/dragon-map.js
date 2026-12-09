@@ -1125,8 +1125,64 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
   background: rgba(52, 211, 153, 0.16); color: var(--green); border: 1px solid var(--green);
   margin-right: 4px; margin-bottom: 4px;
 }
+
+/* AI Search & Team Builder */
+.ai-body {
+  flex: 1; overflow: auto; padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.ai-prompt-box {
+  background: var(--panel); border: 1.5px solid var(--border-strong); border-radius: 12px;
+  padding: 12px; display: flex; flex-direction: column; gap: 8px;
+}
+.ai-input-row { display: flex; gap: 8px; align-items: center; }
+.ai-input-row input {
+  flex: 1; background: var(--inset); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 9px 12px; font-size: 13px; outline: none;
+}
+.ai-input-row input:focus { border-color: var(--gold-light); }
+.ai-go-btn {
+  background: linear-gradient(90deg, #f59e0b, #eab308); color: #08070d; border: none;
+  border-radius: 8px; padding: 9px 16px; font-size: 12.5px; font-weight: 800; cursor: pointer; white-space: nowrap;
+}
+.ai-go-btn:hover { filter: brightness(1.08); }
+.ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-chip {
+  background: var(--elevated); color: var(--muted); border: 1px solid var(--border-subtle);
+  border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 600; cursor: pointer;
+}
+.ai-chip:hover { color: var(--gold-light); border-color: var(--gold); background: #28203c; }
+.ai-summary {
+  background: rgba(229, 184, 92, 0.08); border: 1px solid var(--border); border-radius: 10px;
+  padding: 9px 12px; font-size: 12px; color: var(--text); line-height: 1.5;
+}
+.ai-team-block {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  padding: 12px; display: flex; flex-direction: column; gap: 10px;
+}
+.ai-team-head {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;
+  border-bottom: 1px solid var(--border-subtle); padding-bottom: 7px;
+}
+.ai-team-title { font-family: var(--font-display); font-size: 15px; font-weight: 700; color: var(--gold-light); }
+.ai-team-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.ai-slot-card {
+  background: var(--panel2); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px; display: flex; flex-direction: column; gap: 6px; cursor: pointer;
+}
+.ai-slot-card:hover { border-color: var(--gold-light); background: var(--elevated); }
+.ai-search-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 10px; }
+.ai-hit-card {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px; display: flex; flex-direction: column; gap: 6px; cursor: pointer;
+}
+.ai-hit-card:hover { border-color: var(--gold-light); background: var(--panel2); }
+.ai-hl {
+  background: var(--inset); border-left: 3px solid var(--gold); border-radius: 5px;
+  padding: 5px 7px; font-size: 11px; color: var(--text);
+}
 @media (max-width: 1000px) {
-  .enemy-grid, .matchup-grid { grid-template-columns: 1fr; }
+  .enemy-grid, .matchup-grid, .ai-team-grid { grid-template-columns: 1fr; }
 }
 </style>
 </head>
@@ -1139,6 +1195,7 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
     <button class="tab-btn" onclick="switchTab('calc')">🧬 Ghép Cặp Ngược</button>
     <button class="tab-btn" onclick="switchTab('counter')">⚔️ Khắc Chế 3v3</button>
     <button class="tab-btn" onclick="switchTab('table')">📊 Bách Khoa & Trụ Cột</button>
+    <button class="tab-btn" onclick="switchTab('ai')">🤖 AI Tìm Kiếm</button>
   </div>
   <div class="header-meta" id="hdr-meta"></div>
 </header>
@@ -1296,6 +1353,52 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
         </thead>
         <tbody id="tb-rows"></tbody>
       </table>
+    </div>
+  </div>
+
+  <!-- TAB 6: AI SEARCH & TEAM BUILDER -->
+  <div id="view-ai" class="view">
+    <div class="toolbar">
+      <span style="color:var(--muted)">Số đội hình:</span>
+      <select id="ai-team-count" onchange="runAiAssistant()">
+        <option value="1" selected>1 Đội (3 slot)</option>
+        <option value="3">3 Đội (3×3 = 9 slot)</option>
+      </select>
+      <span style="color:var(--muted)">Kiểu xếp 3 đội:</span>
+      <select id="ai-team-strat" onchange="runAiAssistant()">
+        <option value="top" selected>Đội 1 mạnh nhất → Đội 3</option>
+        <option value="balanced">Cân đều 3 đội</option>
+      </select>
+      <span style="color:var(--muted)">Bậc tối thiểu:</span>
+      <select id="ai-mintier" onchange="runAiAssistant()">
+        <option value="">Tất cả Bậc</option>
+        <option value="R">Từ R trở lên</option>
+        <option value="VR">Từ VR trở lên</option>
+        <option value="E">Từ E trở lên</option>
+        <option value="L">Từ L trở lên</option>
+        <option value="M">Từ M trở lên</option>
+      </select>
+      <label><input id="ai-owned-only" type="checkbox" onchange="runAiAssistant()"> Chỉ rồng tôi có (<span id="ai-owned-cnt">0</span>)</label>
+    </div>
+    <div class="ai-body">
+      <div class="ai-prompt-box">
+        <div class="ai-input-row">
+          <input id="ai-query" type="text" placeholder="Hỏi AI (VD: tìm rồng hồi sinh, build team tốt nhất hiện có, build 3 đội hình hồi máu + khiên + choáng...)" onkeydown="if(event.key==='Enter')runAiAssistant()">
+          <button class="ai-go-btn" onclick="runAiAssistant()">🤖 Phân tích &amp; Tìm</button>
+        </div>
+        <div class="ai-chips">
+          <button class="ai-chip" onclick="useAiPrompt('build 1 team tốt nhất hiện có', 1, true)">🏆 1 Team tốt nhất hiện có</button>
+          <button class="ai-chip" onclick="useAiPrompt('build 3 đội hình tốt nhất hiện có', 3, true)">🏆🏆🏆 3 Team tốt nhất hiện có (9 rồng)</button>
+          <button class="ai-chip" onclick="useAiPrompt('build team hồi sinh + hồi máu + choáng', 1, false)">💖 Team Hồi sinh + Hồi máu + Choáng</button>
+          <button class="ai-chip" onclick="useAiPrompt('build 3 đội hình khiên + hồi máu + choáng', 3, false)">🛡️ 3 Team Khiên + Hồi máu + Choáng</button>
+          <button class="ai-chip" onclick="useAiPrompt('tìm rồng hồi sinh', 1, false)">✨ Rồng Hồi sinh</button>
+          <button class="ai-chip" onclick="useAiPrompt('tìm rồng xuyên khiên', 1, false)">🗡️ Rồng Xuyên khiên</button>
+          <button class="ai-chip" onclick="useAiPrompt('tìm rồng phản sát thương', 1, false)">🔁 Rồng Phản sát thương</button>
+          <button class="ai-chip" onclick="useAiPrompt('tìm rồng hồi máu bậc L', 1, false)">🩸 Rồng Hồi máu bậc L</button>
+          <button class="ai-chip" onclick="useAiPrompt('rồng kiếm vàng nhiều nhất', 1, false)">🪙 Kiếm vàng nhiều nhất</button>
+        </div>
+      </div>
+      <div id="ai-results" style="display:flex;flex-direction:column;gap:12px"></div>
     </div>
   </div>
 
@@ -1587,6 +1690,7 @@ function init() {
   renderCalc();
   renderCounter();
   renderTable();
+  runAiAssistant();
 }
 
 function normVN(s) {
@@ -1711,9 +1815,10 @@ document.addEventListener('click', () => {
 function switchTab(name) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-  const idx = { graph: 0, tree: 1, calc: 2, counter: 3, table: 4 }[name] || 0;
+  const idx = { graph: 0, tree: 1, calc: 2, counter: 3, table: 4, ai: 5 }[name] || 0;
   document.querySelectorAll('.tab-btn')[idx].classList.add('active');
   document.getElementById('view-' + name).classList.add('active');
+  if (name === 'ai') runAiAssistant();
 }
 
 function matchesElemFilter(d, elem, mode) {
@@ -2737,6 +2842,346 @@ function exportCSV() {
     lines.push(cols.join(','));
   });
   downloadFile('dragon_dex.csv', '\\uFEFF' + lines.join('\\n'), 'text/csv;charset=utf-8');
+}
+
+// TAB 6: AI SEARCH & SMART TEAM BUILDER
+const AI_EFFECTS = [
+  { key: 'revive',  label: 'Hồi sinh',       kw: ['hoi sinh', 'tai sinh', 'bat tu', 'khong the chet'], re: /hồi sinh|tái sinh|bất tử|không thể chết/i },
+  { key: 'heal',    label: 'Hồi máu / Hút HP', kw: ['hoi mau', 'hoi hp', 'hut mau', 'hut hp', 'hap thu'], re: /hồi.*hp|hồi máu|hút.*hp|hấp thụ/i },
+  { key: 'shield',  label: 'Tạo Khiên',      kw: ['khien', 'giap', 'chan sat thuong', 'chan don', 'trau'], re: /khiên|giáp|chặn.*sát thương/i },
+  { key: 'stun',    label: 'Choáng / Khống chế', kw: ['choang', 'dong bang', 'khong che', 'te liet', 'bo qua luot'], re: /choáng|đóng băng|bỏ qua.*lượt|tê liệt/i },
+  { key: 'pierce',  label: 'Xuyên khiên',    kw: ['xuyen khien', 'xuyen giap', 'bo qua giam sat thuong'], re: /xuyên khiên|bỏ qua.*giảm sát thương/i },
+  { key: 'cleanse', label: 'Thanh tẩy',      kw: ['thanh tay', 'xoa debuff', 'giai tru'], re: /xóa.*debuff|thanh tẩy|giải trừ/i },
+  { key: 'reflect', label: 'Phản sát thương', kw: ['phan don', 'phan sat thuong', 'phan nguoc'], re: /phản.*sát thương|phản ngược/i },
+  { key: 'dot',     label: 'Thiêu đốt / Độc', kw: ['thieu dot', 'doc', 'chay mau', 'rut mau'], re: /thiêu đốt|độc|chảy máu/i },
+  { key: 'buffAtk', label: 'Tăng ATK',       kw: ['tang atk', 'buff atk', 'buff cong', 'tang sat thuong'], re: /tăng.*atk|tăng.*sát thương/i },
+  { key: 'speed',   label: 'Tốc độ / Đi trước', kw: ['toc do', 'di truoc', 'tang spd', 'nhanh'], re: /tốc độ|spd|đi trước/i },
+];
+
+function getDragonEffects(d) {
+  const matched = [];
+  const highlights = [];
+  const skills = Array.isArray(d.skills) ? d.skills : [];
+  AI_EFFECTS.forEach(ef => {
+    let hit = false;
+    skills.forEach(sk => {
+      const txt = (sk.name || '') + ' ' + (sk.description || '');
+      if (ef.re.test(txt)) {
+        hit = true;
+        highlights.push({ effect: ef.label, title: (sk.emoji ? sk.emoji + ' ' : '') + sk.name + ' (P' + sk.power + '/CD' + sk.cooldown + ')', desc: sk.description || '' });
+      }
+    });
+    if (d.passive && ef.re.test((d.passive.name || '') + ' ' + (d.passive.description || ''))) {
+      hit = true;
+      highlights.push({ effect: ef.label, title: '✨ Nội tại: ' + d.passive.name, desc: d.passive.description || '' });
+    }
+    if (hit) matched.push(ef.key);
+  });
+  return { matched, highlights };
+}
+
+function dragonPowerScore(d) {
+  const hp = d.stats?.hp5 || d.stats?.hp0 || 0;
+  const atk = d.stats?.atk5 || d.stats?.atk0 || 0;
+  const spd = d.stats?.spd || 0;
+  const lvBonus = d.owned ? ((d.owned.maxLevel || 1) * 18 + (d.owned.maxStars || 0) * 85) : 0;
+  const maxPwr = Math.max(0, ...(d.skills || []).map(s => s.power || 0));
+  const passiveBonus = d.passive ? 350 : 0;
+  return Math.round(hp * 0.45 + atk * 1.9 + spd * 18 + tierIdx(d.tier) * 420 + maxPwr * 3 + passiveBonus + lvBonus);
+}
+
+function parseAiQuery(raw) {
+  const q = normVN(raw || '').trim();
+  const isBuildTeam = /(team|doi\\s*hinh|doi|build|sap\\s*xep|lap\\s*doi|tot\\s*nhat|manh\\s*nhat)/.test(q);
+  const want3Teams = /\\b3\\s*(team|doi|doi\\s*hinh)\\b|\\b9\\s*(rong|slot|con)\\b/.test(q);
+  const want1Team = /\\b1\\s*(team|doi|doi\\s*hinh)\\b/.test(q);
+  const wantOwned = /(hien\\s*co|cua\\s*toi|dang\\s*co|so\\s*huu|trong\\s*tui|toi\\s*co)/.test(q);
+  const wantPassive = /noi\\s*tai|passive/.test(q);
+
+  const effects = [];
+  AI_EFFECTS.forEach(ef => {
+    if (ef.kw.some(k => q.includes(k))) effects.push(ef.key);
+  });
+
+  let tierFilter = '';
+  const tm = q.match(/bac\\s+(c|r|vr|e|l|m|h)\\b/);
+  if (tm) tierFilter = tm[1].toUpperCase();
+
+  let elemFilter = '';
+  ELEM_META.forEach(m => {
+    if (q.includes(normVN(m.key))) elemFilter = m.key;
+  });
+
+  let sortBy = 'power';
+  if (/vang|gold|farm/.test(q)) sortBy = 'gold';
+  else if (/nhanh|spd|toc\\s*do/.test(q)) sortBy = 'spd';
+  else if (/mau|hp|trau/.test(q) && !effects.includes('heal')) sortBy = 'hp';
+  else if (/cong|atk|dame|sat\\s*thuong/.test(q) && !effects.includes('buffAtk') && !effects.includes('reflect')) sortBy = 'atk';
+  else if (/lai|tru\\s*cot/.test(q)) sortBy = 'hub';
+
+  return { raw, q, isBuildTeam, want3Teams, want1Team, wantOwned, wantPassive, effects, tierFilter, elemFilter, sortBy };
+}
+
+function useAiPrompt(text, teamCount, forceOwned) {
+  const qEl = document.getElementById('ai-query');
+  const tcEl = document.getElementById('ai-team-count');
+  const owEl = document.getElementById('ai-owned-only');
+  if (qEl) qEl.value = text;
+  if (tcEl && teamCount) tcEl.value = String(teamCount);
+  if (owEl && typeof forceOwned === 'boolean') owEl.checked = forceOwned && ownedSet.size > 0;
+  runAiAssistant();
+}
+
+function scoreTeamCombo(trio, wantEffects) {
+  let sum = trio.reduce((s, d) => s + dragonPowerScore(d), 0);
+  const coveredEff = new Set();
+  trio.forEach(d => {
+    const ef = getDragonEffects(d).matched;
+    wantEffects.forEach(w => { if (ef.includes(w)) coveredEff.add(w); });
+  });
+  sum += coveredEff.size * 3800;
+
+  const atkSet = new Set();
+  const weakCount = {};
+  trio.forEach(d => {
+    getOffenseTargets(d.elementKeys).forEach(t => atkSet.add(t));
+    getWeaknesses(d.primaryElement).forEach(w => { weakCount[w] = (weakCount[w] || 0) + 1; });
+  });
+  sum += atkSet.size * 220;
+  Object.values(weakCount).forEach(cnt => { if (cnt >= 2) sum -= (cnt - 1) * 450; });
+  return { score: sum, coveredCount: coveredEff.size, atkCount: atkSet.size };
+}
+
+function pickBestTrio(pool, wantEffects) {
+  if (pool.length <= 3) return pool.slice();
+  const scored = pool.map(d => {
+    const ef = getDragonEffects(d).matched;
+    const matchCnt = wantEffects.filter(w => ef.includes(w)).length;
+    return { d, s: dragonPowerScore(d) + matchCnt * 2600 };
+  }).sort((a, b) => b.s - a.s);
+
+  const candSet = new Set(scored.slice(0, 12).map(x => x.d));
+  wantEffects.forEach(w => {
+    scored.filter(x => getDragonEffects(x.d).matched.includes(w)).slice(0, 4).forEach(x => candSet.add(x.d));
+  });
+  const cands = Array.from(candSet);
+  if (cands.length <= 3) return cands;
+
+  let best = cands.slice(0, 3);
+  let bestScore = -Infinity;
+  for (let i = 0; i < cands.length; i++) {
+    for (let j = i + 1; j < cands.length; j++) {
+      for (let k = j + 1; k < cands.length; k++) {
+        const res = scoreTeamCombo([cands[i], cands[j], cands[k]], wantEffects);
+        if (res.score > bestScore) {
+          bestScore = res.score;
+          best = [cands[i], cands[j], cands[k]];
+        }
+      }
+    }
+  }
+  return best;
+}
+
+function buildAiTeams(pool, wantEffects, numTeams, strat) {
+  const remaining = pool.slice();
+  if (numTeams === 1) {
+    return [pickBestTrio(remaining, wantEffects)];
+  }
+  if (strat === 'balanced') {
+    const teams = [[], [], []];
+    const used = new Set();
+    const sortedPool = remaining.slice().sort((a, b) => dragonPowerScore(b) - dragonPowerScore(a));
+    wantEffects.forEach((ef, eIdx) => {
+      for (let t = 0; t < 3; t++) {
+        const teamIdx = (t + eIdx) % 3;
+        if (teams[teamIdx].length >= 3) continue;
+        const pick = sortedPool.find(d => !used.has(d.id) && getDragonEffects(d).matched.includes(ef));
+        if (pick) {
+          teams[teamIdx].push(pick);
+          used.add(pick.id);
+        }
+      }
+    });
+    const rest = sortedPool.filter(d => !used.has(d.id));
+    while (rest.length && teams.some(t => t.length < 3)) {
+      const idxOrder = [0, 1, 2].sort((a, b) => {
+        if (teams[a].length !== teams[b].length) return teams[a].length - teams[b].length;
+        const pa = teams[a].reduce((s, d) => s + dragonPowerScore(d), 0);
+        const pb = teams[b].reduce((s, d) => s + dragonPowerScore(d), 0);
+        return pa - pb;
+      });
+      const target = idxOrder.find(i => teams[i].length < 3);
+      if (target === undefined) break;
+      teams[target].push(rest.shift());
+    }
+    return teams.filter(t => t.length > 0);
+  }
+
+  const teams = [];
+  for (let ti = 0; ti < numTeams; ti++) {
+    if (!remaining.length) break;
+    const trio = pickBestTrio(remaining, wantEffects);
+    if (!trio.length) break;
+    teams.push(trio);
+    const chosenIds = new Set(trio.map(d => d.id));
+    for (let i = remaining.length - 1; i >= 0; i--) {
+      if (chosenIds.has(remaining[i].id)) remaining.splice(i, 1);
+    }
+  }
+  return teams;
+}
+
+function runAiAssistant() {
+  const cntBadge = document.getElementById('ai-owned-cnt');
+  if (cntBadge) cntBadge.textContent = ownedSet.size;
+  const out = document.getElementById('ai-results');
+  if (!out) return;
+
+  const raw = (document.getElementById('ai-query')?.value || '').trim();
+  const parsed = parseAiQuery(raw);
+  const tcEl = document.getElementById('ai-team-count');
+  if (parsed.want3Teams && tcEl) tcEl.value = '3';
+  else if (parsed.want1Team && tcEl) tcEl.value = '1';
+
+  const numTeams = parseInt(tcEl?.value || '1', 10) || 1;
+  const strat = document.getElementById('ai-team-strat')?.value || 'top';
+  const minTier = document.getElementById('ai-mintier')?.value || '';
+  const minTierRank = minTier ? tierIdx(minTier) : -1;
+  const owEl = document.getElementById('ai-owned-only');
+  let ownedOnly = !!owEl?.checked;
+  if (parsed.wantOwned && ownedSet.size > 0 && owEl && !owEl.checked) {
+    owEl.checked = true;
+    ownedOnly = true;
+  }
+
+  let pool = DATA.dragons.filter(d => {
+    if (minTierRank >= 0 && tierIdx(d.tier) < minTierRank) return false;
+    if (parsed.tierFilter && String(d.tier || '').toUpperCase() !== parsed.tierFilter) return false;
+    if (parsed.elemFilter && !(d.elementKeys || []).includes(parsed.elemFilter)) return false;
+    if (parsed.wantPassive && (!d.passive || !d.passive.name)) return false;
+    if (ownedOnly && ownedSet.size > 0 && !ownedSet.has(d.id)) return false;
+    return true;
+  });
+
+  if (ownedOnly && ownedSet.size === 0) {
+    out.innerHTML = '<div class="ai-summary" style="border-color:var(--red)">⚠️ Bạn đang bật <b>Chỉ rồng tôi có</b> nhưng chưa có danh sách rồng sở hữu (hãy bấm <b>📥 Đồng bộ Portal</b> hoặc <b>🎒 Chọn rồng sở hữu</b> ở tab Khắc Chế 3v3).</div>';
+    return;
+  }
+
+  if (parsed.isBuildTeam || !raw) {
+    if (!pool.length) {
+      out.innerHTML = '<div class="ai-summary" style="border-color:var(--red)">Không có rồng nào thỏa mãn bộ lọc hiện tại.</div>';
+      return;
+    }
+    const teams = buildAiTeams(pool, parsed.effects, numTeams, strat);
+    const effLabels = parsed.effects.map(k => AI_EFFECTS.find(e => e.key === k)?.label || k);
+    const warnNeed = (numTeams === 3 && pool.length < 9)
+      ? '<div style="color:var(--gold-light);margin-top:4px">⚠️ Hiện có ' + pool.length + ' rồng thỏa điều kiện (chưa đủ 9 con để xếp đủ 3 đội × 3 slot).</div>'
+      : '';
+
+    const summaryHtml = '<div class="ai-summary">' +
+      '<b>🤖 Phân tích AI:</b> Đề xuất <b>' + teams.length + ' đội hình</b> (không trùng rồng' + (ownedOnly ? ', từ ' + pool.length + ' rồng bạn đang có' : '') + ')' +
+      (effLabels.length ? ' • Ưu tiên kỹ năng: <b>' + effLabels.join(' + ') + '</b>' : ' • Tối ưu Power + Phủ hệ 2x + Cân bằng điểm yếu') +
+      (numTeams === 3 ? ' • Kiểu xếp: <b>' + (strat === 'balanced' ? 'Cân đều 3 đội' : 'Đội 1 mạnh nhất → Đội 3') + '</b>' : '') +
+      warnNeed + '</div>';
+
+    const teamsHtml = teams.map((trio, ti) => {
+      const totalPwr = trio.reduce((s, d) => s + dragonPowerScore(d), 0);
+      const atkCov = new Set();
+      const weaks = new Set();
+      trio.forEach(d => {
+        getOffenseTargets(d.elementKeys).forEach(x => atkCov.add(x));
+        getWeaknesses(d.primaryElement).forEach(w => weaks.add(w));
+      });
+      const cardsHtml = trio.map((d, si) => {
+        const ef = getDragonEffects(d);
+        const matchHls = parsed.effects.length
+          ? ef.highlights.filter(h => parsed.effects.some(k => AI_EFFECTS.find(e => e.key === k)?.label === h.effect))
+          : ef.highlights.slice(0, 2);
+        const roles = ef.matched.map(k => AI_EFFECTS.find(e => e.key === k)?.label).filter(Boolean).slice(0, 3);
+        return '<div class="ai-slot-card" onclick="selectDragon(' + d.id + ')">' +
+          '<div style="display:flex;align-items:center;gap:9px">' +
+            (d.avatarPath ? '<img src="' + d.avatarPath + '" style="width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);flex-shrink:0" alt="">' : '') +
+            '<div style="min-width:0;flex:1">' +
+              '<div style="font-size:10.5px;color:var(--gold);font-weight:700">Slot #' + (si + 1) + (d.owned ? ' • Lv.' + (d.owned.maxLevel || 1) + (d.owned.maxStars ? ' ' + d.owned.maxStars + '★' : '') : '') + '</div>' +
+              '<div style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + d.code + ' ' + d.name + ' <span class="badge tier-' + (d.tier || 'C') + '">' + (d.tier || '?') + '</span></div>' +
+              '<div style="margin-top:2px">' + elemBadge(d.primaryElement, true) + (d.secondaryElements || []).map(k => elemBadge(k, false)).join('') + '</div>' +
+            '</div>' +
+          '</div>' +
+          '<div style="font-size:11px;color:var(--muted)">❤️ ' + (d.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (d.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (d.stats?.spd || 0) + '</div>' +
+          (roles.length ? '<div style="display:flex;flex-wrap:wrap;gap:4px">' + roles.map(r => '<span class="tag-safe" style="font-size:10px;padding:1px 6px">' + r + '</span>').join('') + '</div>' : '') +
+          (matchHls.slice(0, 2).map(h => '<div class="ai-hl"><b>' + h.title + '</b><div style="color:var(--muted)">' + h.desc + '</div></div>').join('')) +
+        '</div>';
+      }).join('');
+
+      return '<div class="ai-team-block">' +
+        '<div class="ai-team-head">' +
+          '<span class="ai-team-title">⚔️ Đội Hình #' + (ti + 1) + '</span>' +
+          '<span style="font-size:11.5px;color:var(--muted)">Điểm tổng: <b style="color:var(--gold-light)">' + totalPwr.toLocaleString() + '</b> • Phủ 2x: <b style="color:var(--green)">' + atkCov.size + '/12 hệ</b> • Điểm yếu chính: <span style="color:var(--red)">' + Array.from(weaks).slice(0, 4).map(elemLabel).join(' ') + '</span></span>' +
+        '</div>' +
+        '<div class="ai-team-grid">' + cardsHtml + '</div>' +
+      '</div>';
+    }).join('');
+
+    out.innerHTML = summaryHtml + teamsHtml;
+    return;
+  }
+
+  let hits = pool.map(d => {
+    const ef = getDragonEffects(d);
+    const matchEffCount = parsed.effects.filter(k => ef.matched.includes(k)).length;
+    const textHay = normVN(d.code + ' ' + d.name + ' ' + (d.englishName || '') + ' ' + (d.skills || []).map(s => s.name + ' ' + s.description).join(' ') + ' ' + (d.passive?.name || '') + ' ' + (d.passive?.description || ''));
+    const matchText = parsed.q && !parsed.effects.length && !parsed.tierFilter && !parsed.elemFilter && parsed.sortBy === 'power'
+      ? textHay.includes(parsed.q)
+      : true;
+    return { d, ef, matchEffCount, matchText };
+  }).filter(x => {
+    if (parsed.effects.length && x.matchEffCount < parsed.effects.length) return false;
+    if (!x.matchText) return false;
+    return true;
+  });
+
+  hits.sort((a, b) => {
+    if (parsed.sortBy === 'gold') return (b.d.goldPerMin || 0) - (a.d.goldPerMin || 0);
+    if (parsed.sortBy === 'spd') return (b.d.stats?.spd || 0) - (a.d.stats?.spd || 0);
+    if (parsed.sortBy === 'hp') return (b.d.stats?.hp5 || 0) - (a.d.stats?.hp5 || 0);
+    if (parsed.sortBy === 'atk') return (b.d.stats?.atk5 || 0) - (a.d.stats?.atk5 || 0);
+    if (parsed.sortBy === 'hub') return (b.d.hubScore || 0) - (a.d.hubScore || 0);
+    return dragonPowerScore(b.d) - dragonPowerScore(a.d);
+  });
+
+  const effLabels = parsed.effects.map(k => AI_EFFECTS.find(e => e.key === k)?.label || k);
+  const summaryHtml = '<div class="ai-summary"><b>🤖 Kết quả tìm kiếm:</b> Tìm thấy <b>' + hits.length + ' rồng</b>' +
+    (effLabels.length ? ' có đủ hiệu ứng <b>' + effLabels.join(' + ') + '</b>' : '') +
+    (parsed.tierFilter ? ' • Bậc <b>' + parsed.tierFilter + '</b>' : '') +
+    (parsed.elemFilter ? ' • Hệ <b>' + elemLabel(parsed.elemFilter) + '</b>' : '') +
+    '.</div>';
+
+  if (!hits.length) {
+    out.innerHTML = summaryHtml + '<div class="sec" style="color:var(--muted)">Không tìm thấy rồng phù hợp. Thử bỏ bớt điều kiện hoặc giảm bậc tối thiểu.</div>';
+    return;
+  }
+
+  const cardsHtml = hits.slice(0, 36).map(({ d, ef }) => {
+    const hls = parsed.effects.length
+      ? ef.highlights.filter(h => parsed.effects.some(k => AI_EFFECTS.find(e => e.key === k)?.label === h.effect))
+      : ef.highlights.slice(0, 2);
+    return '<div class="ai-hit-card" onclick="selectDragon(' + d.id + ')">' +
+      '<div style="display:flex;align-items:center;gap:9px">' +
+        (d.avatarPath ? '<img src="' + d.avatarPath + '" style="width:42px;height:42px;border-radius:50%;object-fit:cover;border:2px solid ' + tierColor(d.tier) + ';flex-shrink:0" alt="">' : '') +
+        '<div style="min-width:0;flex:1">' +
+          '<div style="font-weight:700;font-size:13px">' + d.code + ' ' + d.name + ' <span class="badge tier-' + (d.tier || 'C') + '">' + (d.tier || '?') + '</span>' +
+          (d.owned ? ' <span class="owned-pill" style="margin:0;padding:1px 6px;font-size:10px">✓ Có</span>' : '') + '</div>' +
+          '<div style="margin-top:2px">' + elemBadge(d.primaryElement, true) + (d.secondaryElements || []).map(k => elemBadge(k, false)).join('') + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div style="font-size:11px;color:var(--muted)">❤️ ' + (d.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (d.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (d.stats?.spd || 0) + ' • 🪙 ' + (d.goldPerMin || 0) + '/p</div>' +
+      hls.slice(0, 3).map(h => '<div class="ai-hl"><b>' + h.title + '</b><div style="color:var(--muted)">' + h.desc + '</div></div>').join('') +
+    '</div>';
+  }).join('');
+
+  out.innerHTML = summaryHtml + '<div class="ai-search-grid">' + cardsHtml + '</div>';
 }
 
 init();

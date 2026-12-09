@@ -117,6 +117,7 @@ function buildUserscript() {
       renderCalc();
       renderCounter();
       renderTable();
+      runAiAssistant();
       if (selectedId) selectDragon(selectedId);
 
       if (btn) {
