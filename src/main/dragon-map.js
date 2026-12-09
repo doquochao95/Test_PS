@@ -2238,7 +2238,7 @@ function selectDragon(id) {
     (d.secondaryElements || []).map(k => elemBadge(k, false)).join('');
 
   const ownedHtml = d.owned
-    ? '<span class="owned-pill">✓ Đã sở hữu • Lv.' + (d.owned.maxLevel || 1) + (d.owned.maxStars ? ' • ' + d.owned.maxStars + '★' : '') + (d.owned.count > 1 ? ' (×' + d.owned.count + ')' : '') + '</span>'
+    ? '<span class="owned-pill">✓ Đã sở hữu • Lv.' + (d.owned.maxLevel || 1) + (d.owned.maxStars ? ' • ' + d.owned.maxStars + '★' : '') + (d.owned.bestCp ? ' • ⚡ CP ' + d.owned.bestCp.toLocaleString() : '') + (d.owned.count > 1 ? ' (×' + d.owned.count + ')' : '') + '</span>'
     : '';
 
   let stageHtml = '';
@@ -2291,6 +2291,14 @@ function selectDragon(id) {
       '<div style="font-size:12px;margin-bottom:4px"><b style="color:var(--red)">Yếu 2x trước (theo hệ chính ' + elemLabel(d.primaryElement) + '):</b> ' + (weakList.map(elemLabel).join(' • ') || '—') + '</div>' +
       '<div style="font-size:12px"><b style="color:var(--accent)">Kháng 0.5x:</b> ' + elemLabel(d.primaryElement) + '</div>' +
     '</div>' +
+    (d.owned && d.owned.bestCp
+      ? '<div class="sec"><h3>⚡ Chỉ số thật hiện tại (' + (d.owned.customName || d.name) + ' • Lv.' + (d.owned.maxLevel || 1) + ')</h3><div class="stat-grid">' +
+          '<div class="stat-box">⚡ CP<b>' + d.owned.bestCp.toLocaleString() + '</b></div>' +
+          '<div class="stat-box">❤️ HP<b>' + (d.owned.bestHp || 0).toLocaleString() + '</b></div>' +
+          '<div class="stat-box">⚔️ ATK<b>' + (d.owned.bestAtk || 0).toLocaleString() + '</b></div>' +
+          '<div class="stat-box">⚡ SPD<b>' + (d.owned.bestSpd || 0) + '</b></div>' +
+        '</div></div>'
+      : '') +
     '<div class="sec"><h3>📊 Chỉ số Lv.40</h3><div class="stat-grid">' +
       '<div class="stat-box">❤️ HP<b>' + (d.stats?.hp0 || 0).toLocaleString() + ' → ' + (d.stats?.hp5 || 0).toLocaleString() + '</b></div>' +
       '<div class="stat-box">⚔️ ATK<b>' + (d.stats?.atk0 || 0).toLocaleString() + ' → ' + (d.stats?.atk5 || 0).toLocaleString() + '</b></div>' +
@@ -2713,7 +2721,7 @@ function analyze1v1(my, enemy) {
   return { bestOff, off2xBy, worstDef, def2xBy };
 }
 
-function scoreCandidateForSlot(my, enemies, slotIdx, mode) {
+function scoreCandidateForSlot(my, enemies, slotIdx, mode, ownedOnly) {
   const target = enemies[slotIdx];
   const m1 = analyze1v1(my, target);
 
@@ -2746,10 +2754,19 @@ function scoreCandidateForSlot(my, enemies, slotIdx, mode) {
   const passiveBonus = my.passive ? 10 : 0;
   const statScore = (hp / 300) + (atk / 80) + (spd * 0.35) + (tierIdx(my.tier) * 8) + (maxSkillPwr * 0.06) + passiveBonus;
 
+  const hasOwnedPower = !!(ownedOnly && my.owned);
+  const realPowerBonus = hasOwnedPower
+    ? (my.owned.bestCp ? ((my.owned.bestCp / 120) + ((my.owned.maxLevel || 1) * 1.2)) : ((my.owned.maxLevel || 1) * 3.5))
+    : 0;
+
   let total = 0;
-  if (mode === 'element') total = elScore * 2.2 + statScore * 0.25;
-  else if (mode === 'stats') total = elScore * 0.55 + statScore * 1.8;
-  else total = elScore * 1.2 + statScore * 0.85;
+  if (mode === 'element') {
+    total = hasOwnedPower ? (elScore * 2.2 + realPowerBonus * 0.4 + statScore * 0.15) : (elScore * 2.2 + statScore * 0.25);
+  } else if (mode === 'stats') {
+    total = hasOwnedPower ? (elScore * 0.55 + realPowerBonus * 1.4 + statScore * 0.6) : (elScore * 0.55 + statScore * 1.8);
+  } else {
+    total = hasOwnedPower ? (elScore * 1.2 + realPowerBonus * 1.0 + statScore * 0.45) : (elScore * 1.2 + statScore * 0.85);
+  }
 
   return { dragon: my, total, elScore, statScore, m1, cover2x, safeCount };
 }
@@ -2930,11 +2947,11 @@ function overrideCounterSlot(globalSlotIdx, dragonId) {
   renderCounter(true);
 }
 
-function solveOptimalTrio(enemies, pool, usedIds, mode) {
+function solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly) {
   let avail = pool.filter(d => !usedIds.has(d.id));
   if (avail.length < 3) avail = pool.slice();
   const rankedPerSlot = [0, 1, 2].map(si =>
-    avail.map(d => scoreCandidateForSlot(d, enemies, si, mode)).sort((a, b) => b.total - a.total)
+    avail.map(d => scoreCandidateForSlot(d, enemies, si, mode, ownedOnly)).sort((a, b) => b.total - a.total)
   );
   const topK = rankedPerSlot.map(arr => arr.slice(0, 10));
   let bestCombo = null;
@@ -2973,14 +2990,27 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
   const altHtml = alts.map(a => {
     const ad = a.dragon;
     const badge = a.m1.bestOff === 2 && a.m1.worstDef < 2 ? '🔥✅' : (a.m1.bestOff === 2 ? '🔥⚠️' : (a.m1.worstDef < 2 ? '🛡️' : '⚠️'));
+    const ownMini = ad.owned
+      ? ' <span style="color:#6ee7b7;font-size:10px">Lv.' + (ad.owned.maxLevel || 1) + (ad.owned.bestCp ? '•' + ad.owned.bestCp.toLocaleString() : '') + '</span>'
+      : '';
     return '<div class="alt-row" onclick="overrideCounterSlot(' + globalSlotIdx + ',' + ad.id + ')" title="Bấm để thay vào Slot ' + (si + 1) + '">' +
       '<div style="display:flex;align-items:center;gap:5px;min-width:0">' +
         (ad.avatarPath ? '<img src="' + ad.avatarPath + '" alt="">' : '') +
-        '<b>' + ad.code + ' ' + ad.name + '</b> <span class="badge tier-' + (ad.tier || 'C') + '" style="margin:0">' + (ad.tier || '?') + '</span>' +
+        '<b>' + ad.code + ' ' + ad.name + '</b> <span class="badge tier-' + (ad.tier || 'C') + '" style="margin:0">' + (ad.tier || '?') + '</span>' + ownMini +
       '</div>' +
       '<span style="white-space:nowrap">' + badge + ' ' + elemLabel(ad.primaryElement) + '</span>' +
     '</div>';
   }).join('');
+
+  const ownedInfoHtml = d.owned
+    ? '<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center">' +
+        '<span class="owned-pill" style="margin:0;padding:2px 8px;font-size:11px">✓ Sở hữu • Lv.' + (d.owned.maxLevel || 1) + (d.owned.maxStars ? ' ' + d.owned.maxStars + '★' : '') + (d.owned.bestCp ? ' • ⚡ CP ' + d.owned.bestCp.toLocaleString() : '') + '</span>' +
+      '</div>'
+    : '';
+  const statsBlockHtml = (d.owned && d.owned.bestCp)
+    ? '<div style="font-size:11px;color:var(--gold-light);font-weight:600">Hiện tại: ❤️ ' + (d.owned.bestHp || 0).toLocaleString() + ' • ⚔️ ' + (d.owned.bestAtk || 0).toLocaleString() + ' • ⚡ ' + (d.owned.bestSpd || 0) + '</div>' +
+      '<div style="font-size:10.5px;color:var(--muted)">Max Lv.40: ❤️ ' + (d.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (d.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (d.stats?.spd || 0) + '</div>'
+    : '<div style="font-size:11px;color:var(--muted)">❤️ ' + (d.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (d.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (d.stats?.spd || 0) + '</div>';
 
   return '<div class="matchup-card">' +
     '<div style="font-size:11px;color:var(--muted);display:flex;justify-content:space-between">' +
@@ -2997,8 +3027,9 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
         '</div>' +
       '</div>' +
     '</div>' +
+    ownedInfoHtml +
     '<div style="display:flex;flex-wrap:wrap;gap:5px">' + offTag + defTag + '</div>' +
-    '<div style="font-size:11px;color:var(--muted)">❤️ ' + (d.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (d.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (d.stats?.spd || 0) + '</div>' +
+    statsBlockHtml +
     '<div class="alt-list"><div style="font-size:10px;color:var(--muted);margin-bottom:2px">Phương án thay thế (bấm để đổi):</div>' + altHtml + '</div>' +
   '</div>';
 }
@@ -3057,11 +3088,11 @@ function renderCounter(keepOverrides) {
 
   const usedIds = new Set();
   const teamResults = enemyTeams.map((enemies, ti) => {
-    const { bestCombo, rankedPerSlot } = solveOptimalTrio(enemies, pool, usedIds, mode);
+    const { bestCombo, rankedPerSlot } = solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly);
     const chosen = bestCombo.map((c, si) => {
       const gIdx = ti * 3 + si;
       if (manualCounterOverrides[gIdx] && BY_ID[manualCounterOverrides[gIdx]]) {
-        return scoreCandidateForSlot(BY_ID[manualCounterOverrides[gIdx]], enemies, si, mode);
+        return scoreCandidateForSlot(BY_ID[manualCounterOverrides[gIdx]], enemies, si, mode, ownedOnly);
       }
       return c;
     });
@@ -3073,6 +3104,7 @@ function renderCounter(keepOverrides) {
   const totalSlots = numTeams * 3;
   const perfectCount = teamResults.reduce((s, r) => s + r.chosen.filter(c => c.m1.bestOff === 2 && c.m1.worstDef < 2).length, 0);
   const off2xCount = teamResults.reduce((s, r) => s + r.chosen.filter(c => c.m1.bestOff === 2).length, 0);
+  const totalRealCp = teamResults.reduce((s, r) => s + r.chosen.reduce((ts, c) => ts + (c.dragon.owned?.bestCp || 0), 0), 0);
 
   const canSave = (typeof window.savePortalSquads === 'function' || typeof window.saveArenaSquadsToPortal === 'function');
   const ctSaveHtml = canSave
@@ -3085,7 +3117,9 @@ function renderCounter(keepOverrides) {
     : '';
 
   document.getElementById('ct-summary').innerHTML =
-    'Khắc hoàn hảo: <b style="color:var(--green)">' + perfectCount + '/' + totalSlots + '</b> • Có chiêu 2x: <b style="color:var(--gold)">' + off2xCount + '/' + totalSlots + '</b>' + ctSaveHtml;
+    'Khắc hoàn hảo: <b style="color:var(--green)">' + perfectCount + '/' + totalSlots + '</b> • Có chiêu 2x: <b style="color:var(--gold)">' + off2xCount + '/' + totalSlots + '</b>' +
+    (totalRealCp > 0 ? ' • Tổng CP thật: <b style="color:var(--gold-light)">⚡ ' + totalRealCp.toLocaleString() + '</b>' : '') +
+    ctSaveHtml;
 
   const mgEl = document.getElementById('matchup-grid');
   if (numTeams === 1) {
@@ -3099,11 +3133,12 @@ function renderCounter(keepOverrides) {
     mgEl.innerHTML = teamResults.map((r, ti) => {
       const pCnt = r.chosen.filter(c => c.m1.bestOff === 2 && c.m1.worstDef < 2).length;
       const oCnt = r.chosen.filter(c => c.m1.bestOff === 2).length;
+      const tCp = r.chosen.reduce((s, c) => s + (c.dragon.owned?.bestCp || 0), 0);
       const cardsHtml = r.chosen.map((c, si) => renderCounterCard(c, r.enemies, si, ti * 3 + si, r.rankedPerSlot)).join('');
       return '<div class="ai-team-block">' +
         '<div class="ai-team-head">' +
           '<span class="ai-team-title">⚔️ Đội Khắc Chế #' + (ti + 1) + ' (vs Đội Địch #' + (ti + 1) + ')</span>' +
-          '<span style="font-size:11.5px;color:var(--muted)">Khắc hoàn hảo: <b style="color:var(--green)">' + pCnt + '/3</b> • Có chiêu 2x: <b style="color:var(--gold)">' + oCnt + '/3</b></span>' +
+          '<span style="font-size:11.5px;color:var(--muted)">Khắc hoàn hảo: <b style="color:var(--green)">' + pCnt + '/3</b> • Có chiêu 2x: <b style="color:var(--gold)">' + oCnt + '/3</b>' + (tCp > 0 ? ' • CP thật: <b style="color:var(--gold-light)">⚡ ' + tCp.toLocaleString() + '</b>' : '') + '</span>' +
         '</div>' +
         '<div class="matchup-grid">' + cardsHtml + '</div>' +
       '</div>';
@@ -3457,22 +3492,27 @@ function runAiAssistant() {
         getOffenseTargets(d.elementKeys).forEach(x => atkCov.add(x));
         getWeaknesses(d.primaryElement).forEach(w => weaks.add(w));
       });
+      const teamRealCp = trio.reduce((s, d) => s + (d.owned?.bestCp || 0), 0);
       const cardsHtml = trio.map((d, si) => {
         const ef = getDragonEffects(d);
         const matchHls = parsed.effects.length
           ? ef.highlights.filter(h => parsed.effects.some(k => AI_EFFECTS.find(e => e.key === k)?.label === h.effect))
           : ef.highlights.slice(0, 2);
         const roles = ef.matched.map(k => AI_EFFECTS.find(e => e.key === k)?.label).filter(Boolean).slice(0, 3);
+        const cpTag = (d.owned && d.owned.bestCp) ? ' • ⚡ CP ' + d.owned.bestCp.toLocaleString() : '';
+        const aiStatsLine = (d.owned && d.owned.bestCp)
+          ? '<div style="font-size:11px;color:var(--gold-light);font-weight:600">Hiện tại: ❤️ ' + (d.owned.bestHp || 0).toLocaleString() + ' • ⚔️ ' + (d.owned.bestAtk || 0).toLocaleString() + ' • ⚡ ' + (d.owned.bestSpd || 0) + '</div>'
+          : '<div style="font-size:11px;color:var(--muted)">❤️ ' + (d.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (d.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (d.stats?.spd || 0) + '</div>';
         return '<div class="ai-slot-card" onclick="selectDragon(' + d.id + ')">' +
           '<div style="display:flex;align-items:center;gap:9px">' +
             (d.avatarPath ? '<img src="' + d.avatarPath + '" style="width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);flex-shrink:0" alt="">' : '') +
             '<div style="min-width:0;flex:1">' +
-              '<div style="font-size:10.5px;color:var(--gold);font-weight:700">Slot #' + (si + 1) + (d.owned ? ' • Lv.' + (d.owned.maxLevel || 1) + (d.owned.maxStars ? ' ' + d.owned.maxStars + '★' : '') : '') + '</div>' +
+              '<div style="font-size:10.5px;color:var(--gold);font-weight:700">Slot #' + (si + 1) + (d.owned ? ' • Lv.' + (d.owned.maxLevel || 1) + (d.owned.maxStars ? ' ' + d.owned.maxStars + '★' : '') + cpTag : '') + '</div>' +
               '<div style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + d.code + ' ' + d.name + ' <span class="badge tier-' + (d.tier || 'C') + '">' + (d.tier || '?') + '</span></div>' +
               '<div style="margin-top:2px">' + elemBadge(d.primaryElement, true) + (d.secondaryElements || []).map(k => elemBadge(k, false)).join('') + '</div>' +
             '</div>' +
           '</div>' +
-          '<div style="font-size:11px;color:var(--muted)">❤️ ' + (d.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (d.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (d.stats?.spd || 0) + '</div>' +
+          aiStatsLine +
           (roles.length ? '<div style="display:flex;flex-wrap:wrap;gap:4px">' + roles.map(r => '<span class="tag-safe" style="font-size:10px;padding:1px 6px">' + r + '</span>').join('') + '</div>' : '') +
           (matchHls.slice(0, 2).map(h => '<div class="ai-hl"><b>' + h.title + '</b><div style="color:var(--muted)">' + h.desc + '</div></div>').join('')) +
         '</div>';
@@ -3481,7 +3521,7 @@ function runAiAssistant() {
       return '<div class="ai-team-block">' +
         '<div class="ai-team-head">' +
           '<span class="ai-team-title">⚔️ Đội Hình #' + (ti + 1) + '</span>' +
-          '<span style="font-size:11.5px;color:var(--muted)">Điểm tổng: <b style="color:var(--gold-light)">' + totalPwr.toLocaleString() + '</b> • Phủ 2x: <b style="color:var(--green)">' + atkCov.size + '/12 hệ</b> • Điểm yếu chính: <span style="color:var(--red)">' + Array.from(weaks).slice(0, 4).map(elemLabel).join(' ') + '</span></span>' +
+          '<span style="font-size:11.5px;color:var(--muted)">' + (teamRealCp > 0 ? 'CP thật: <b style="color:var(--gold-light)">⚡ ' + teamRealCp.toLocaleString() + '</b> • ' : '') + 'Điểm tổng: <b style="color:var(--gold-light)">' + totalPwr.toLocaleString() + '</b> • Phủ 2x: <b style="color:var(--green)">' + atkCov.size + '/12 hệ</b> • Điểm yếu chính: <span style="color:var(--red)">' + Array.from(weaks).slice(0, 4).map(elemLabel).join(' ') + '</span></span>' +
         '</div>' +
         '<div class="ai-team-grid">' + cardsHtml + '</div>' +
       '</div>';

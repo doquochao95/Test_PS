@@ -128,13 +128,93 @@ function buildUserscript() {
         }
       } catch (e) {}
 
+      const mergeSquadDragons = (list) => {
+        if (!Array.isArray(list) || !list.length) return;
+        const instMap = window.__PORTAL_INSTANCES__ || {};
+        const byUid = {};
+        Object.values(instMap).forEach(arr => arr.forEach(x => { if (x.dragon_uid) byUid[x.dragon_uid] = x; }));
+        list.forEach(sd => {
+          if (!sd) return;
+          const sid = parseInt(String(sd.species_id || '').replace(/[^\\d]/g, ''), 10);
+          if (!sid || sid > 999) return;
+          const uid = sd.dragon_uid || '';
+          const existing = uid ? byUid[uid] : null;
+          if (existing) {
+            existing.cp = Number(sd.cp) || 0;
+            existing.hp = Number(sd.hp) || 0;
+            existing.atk = Number(sd.atk) || 0;
+            existing.spd = Number(sd.spd) || 0;
+            if (sd.name_vi) existing.name_vi = sd.name_vi;
+            if (sd.level) existing.level = Number(sd.level) || existing.level;
+            if (sd.stars != null) existing.stars = Number(sd.stars) || 0;
+          } else if (uid) {
+            if (!instMap[sid]) instMap[sid] = [];
+            instMap[sid].push({
+              dragon_uid: String(uid),
+              speciesId: sid,
+              name_vi: sd.name_vi || '',
+              level: Number(sd.level) || 1,
+              stars: Number(sd.stars) || 0,
+              is_shiny: !!sd.is_shiny,
+              cp: Number(sd.cp) || 0,
+              hp: Number(sd.hp) || 0,
+              atk: Number(sd.atk) || 0,
+              spd: Number(sd.spd) || 0,
+            });
+          }
+        });
+        Object.keys(instMap).forEach(k => {
+          instMap[k].sort((a, b) => ((b.cp || 0) - (a.cp || 0)) || (b.level - a.level) || (b.stars - a.stars));
+        });
+        window.__PORTAL_INSTANCES__ = instMap;
+        DATA.dragons.forEach(d => {
+          const best = (instMap[d.id] || [])[0];
+          if (d.owned && best && best.cp) {
+            d.owned.bestCp = best.cp;
+            d.owned.bestHp = best.hp || 0;
+            d.owned.bestAtk = best.atk || 0;
+            d.owned.bestSpd = best.spd || 0;
+            d.owned.customName = best.name_vi || '';
+            if (best.level > (d.owned.maxLevel || 0)) d.owned.maxLevel = best.level;
+          }
+        });
+      };
+
       // 3. Live Campaign state (/api/portal/me/campaign)
       try {
         const rCamp = await fetch('/api/portal/me/campaign', { credentials: 'include' });
         if (rCamp.ok) {
           const camp = await rCamp.json();
-          if (camp && camp.ok && typeof window.onCampaignDataLoaded === 'function') {
-            window.onCampaignDataLoaded(camp);
+          if (camp && camp.ok) {
+            mergeSquadDragons(camp.squad_dragons);
+            if (typeof window.onCampaignDataLoaded === 'function') {
+              window.onCampaignDataLoaded(camp);
+            }
+          }
+        }
+      } catch (e) {}
+
+      // 4. Live Combat / Arena state (/api/portal/me/combat) — freshest CP & Arena squads
+      try {
+        const rComb = await fetch('/api/portal/me/combat', { credentials: 'include' });
+        if (rComb.ok) {
+          const comb = await rComb.json();
+          if (comb && comb.ok) {
+            mergeSquadDragons(comb.squad_dragons);
+            window.__PORTAL_COMBAT__ = comb;
+            if (Array.isArray(comb.squads)) {
+              const sqCache = {};
+              comb.squads.forEach(sq => {
+                const idx = String(sq.squad_index || '');
+                if (!idx) return;
+                sqCache[idx] = {};
+                (sq.slots || []).forEach(sl => {
+                  if (sl && sl.dragon_uid) sqCache[idx][String(sl.slot_index)] = sl.dragon_uid;
+                });
+              });
+              window.__PORTAL_SQUADS_CACHE__ = window.__PORTAL_SQUADS_CACHE__ || {};
+              window.__PORTAL_SQUADS_CACHE__.arena = sqCache;
+            }
           }
         }
       } catch (e) {}
