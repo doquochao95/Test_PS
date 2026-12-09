@@ -700,7 +700,24 @@ svg#graph-svg { width: 100%; height: 100%; display: block; }
   gap: 12px;
   flex-shrink: 0;
 }
-#drawer.empty { justify-content: center; align-items: center; color: var(--muted); text-align: center; }
+#drawer.empty { display: none; }
+.drawer-close-btn {
+  margin-left: auto;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.drawer-close-btn:hover {
+  background: rgba(239, 68, 68, 0.16);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #fca5a5;
+}
 .card-preview {
   width: 100%;
   border-radius: 10px;
@@ -1180,6 +1197,38 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
 .ai-hl {
   background: var(--inset); border-left: 3px solid var(--gold); border-radius: 5px;
   padding: 5px 7px; font-size: 11px; color: var(--text);
+}
+.save-arena-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+  margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border-subtle);
+}
+.save-arena-btn {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(5, 150, 105, 0.28));
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  color: #a7f3d0;
+  border-radius: 8px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.save-arena-btn:hover:not(:disabled) {
+  background: linear-gradient(135deg, rgba(16, 185, 129, 0.34), rgba(5, 150, 105, 0.42));
+  border-color: #6ee7b7;
+  color: #ecfdf5;
+}
+.save-arena-btn:disabled { opacity: 0.6; cursor: wait; }
+@media (max-width: 1150px) {
+  #drawer:not(.empty) {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 390px;
+    max-width: 92vw;
+    z-index: 75;
+    box-shadow: -12px 0 36px rgba(0, 0, 0, 0.78);
+  }
 }
 @media (max-width: 1000px) {
   .enemy-grid, .matchup-grid, .ai-team-grid { grid-template-columns: 1fr; }
@@ -2157,10 +2206,11 @@ function selectDragon(id) {
   drawer.innerHTML =
     '<div class="d-header">' +
       (d.avatarPath ? '<img class="d-avatar" src="' + d.avatarPath + '" alt="">' : '') +
-      '<div>' +
+      '<div style="min-width:0">' +
         '<div class="d-title">' + d.code + ' ' + d.name + '</div>' +
         '<div class="d-sub">' + (d.englishName || '') + (d.tier ? ' • Bậc ' + d.tier + (d.tierLabel ? ' (' + d.tierLabel + ')' : '') : '') + '</div>' +
       '</div>' +
+      '<button onclick="clearSelection()" class="drawer-close-btn" title="Đóng chi tiết">✕</button>' +
     '</div>' +
     stageHtml +
     (d.cardPath ? '<img class="card-preview" src="' + d.cardPath + '" alt="Card" onerror="this.style.display=\\'none\\'">' : '') +
@@ -2709,10 +2759,23 @@ function renderCounter(keepOverrides) {
     return c;
   });
 
+  window._lastCounterTeam = chosen.map(c => c.dragon);
   const perfectCount = chosen.filter(c => c.m1.bestOff === 2 && c.m1.worstDef < 2).length;
   const off2xCount = chosen.filter(c => c.m1.bestOff === 2).length;
+  const ctSaveHtml = (typeof window.savePortalSquads === 'function' || typeof window.saveArenaSquadsToPortal === 'function')
+    ? ' <span style="margin-left:8px;display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap">' +
+        '<select id="ct-save-target" style="padding:3px 6px;font-size:11.5px">' +
+          '<option value="arena">🏟️ Arena</option><option value="campaign">🗺️ Campaign</option>' +
+        '</select>' +
+        '<select id="ct-save-squad-idx" style="padding:3px 6px;font-size:11.5px">' +
+          '<option value="1">Đội 1</option><option value="2">Đội 2</option><option value="3">Đội 3</option>' +
+        '</select>' +
+        '<button type="button" class="save-arena-btn" style="padding:3px 9px;font-size:11.5px" onclick="handleSaveCounterTeam(this)">💾 Lưu đội</button>' +
+        '<span id="ct-save-status" style="font-size:11.5px"></span>' +
+      '</span>'
+    : '';
   document.getElementById('ct-summary').innerHTML =
-    'Khắc hoàn hảo: <b style="color:var(--green)">' + perfectCount + '/3</b> • Có chiêu 2x: <b style="color:var(--gold)">' + off2xCount + '/3</b>';
+    'Khắc hoàn hảo: <b style="color:var(--green)">' + perfectCount + '/3</b> • Có chiêu 2x: <b style="color:var(--gold)">' + off2xCount + '/3</b>' + ctSaveHtml;
 
   document.getElementById('matchup-grid').innerHTML = chosen.map((c, si) => {
     const d = c.dragon;
@@ -3075,16 +3138,36 @@ function runAiAssistant() {
       return;
     }
     const teams = buildAiTeams(pool, parsed.effects, numTeams, strat);
+    window._lastAiTeams = teams;
     const effLabels = parsed.effects.map(k => AI_EFFECTS.find(e => e.key === k)?.label || k);
     const warnNeed = (numTeams === 3 && pool.length < 9)
       ? '<div style="color:var(--gold-light);margin-top:4px">⚠️ Hiện có ' + pool.length + ' rồng thỏa điều kiện (chưa đủ 9 con để xếp đủ 3 đội × 3 slot).</div>'
+      : '';
+    const saveBarHtml = ((typeof window.savePortalSquads === 'function' || typeof window.saveArenaSquadsToPortal === 'function') && teams.length >= 1)
+      ? '<div class="save-arena-bar">' +
+          '<select id="ai-save-target" style="padding:4px 8px;font-size:12px">' +
+            '<option value="arena">🏟️ Arena</option>' +
+            '<option value="campaign">🗺️ Campaign</option>' +
+          '</select>' +
+          (teams.length === 1
+            ? '<select id="ai-save-squad-idx" style="padding:4px 8px;font-size:12px">' +
+                '<option value="1">Lưu vào Đội 1</option>' +
+                '<option value="2">Lưu vào Đội 2</option>' +
+                '<option value="3">Lưu vào Đội 3</option>' +
+              '</select>'
+            : '') +
+          '<button type="button" class="save-arena-btn" onclick="handleSaveAiTeams(this)">' +
+            (teams.length === 3 ? '💾 Lưu cả 3 Đội lên Portal' : '💾 Lưu Đội lên Portal') +
+          '</button>' +
+          '<span id="ai-save-status" style="font-size:12px"></span>' +
+        '</div>'
       : '';
 
     const summaryHtml = '<div class="ai-summary">' +
       '<b>🤖 Phân tích AI:</b> Đề xuất <b>' + teams.length + ' đội hình</b> (không trùng rồng' + (ownedOnly ? ', từ ' + pool.length + ' rồng bạn đang có' : '') + ')' +
       (effLabels.length ? ' • Ưu tiên kỹ năng: <b>' + effLabels.join(' + ') + '</b>' : ' • Tối ưu Power + Phủ hệ 2x + Cân bằng điểm yếu') +
       (numTeams === 3 ? ' • Kiểu xếp: <b>' + (strat === 'balanced' ? 'Cân đều 3 đội' : 'Đội 1 mạnh nhất → Đội 3') + '</b>' : '') +
-      warnNeed + '</div>';
+      warnNeed + saveBarHtml + '</div>';
 
     const teamsHtml = teams.map((trio, ti) => {
       const totalPwr = trio.reduce((s, d) => s + dragonPowerScore(d), 0);
@@ -3182,6 +3265,42 @@ function runAiAssistant() {
   }).join('');
 
   out.innerHTML = summaryHtml + '<div class="ai-search-grid">' + cardsHtml + '</div>';
+}
+
+async function saveTeamsViaPortal(teams, mode, squadIndex, btn, statusEl) {
+  const fn = window.savePortalSquads || window.saveArenaSquadsToPortal;
+  if (typeof fn !== 'function') return;
+  const origText = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang lưu...'; }
+  if (statusEl) statusEl.innerHTML = '';
+  try {
+    const res = await fn(teams, { mode, squadIndex });
+    if (res && res.ok) {
+      if (statusEl) statusEl.innerHTML = '<span style="color:var(--green)">✅ ' + (res.message || 'Đã lưu đội hình lên Portal!') + '</span>';
+    } else {
+      if (statusEl) statusEl.innerHTML = '<span style="color:var(--red)">⚠️ ' + (res?.error || 'Lưu thất bại') + '</span>';
+    }
+  } catch (err) {
+    if (statusEl) statusEl.innerHTML = '<span style="color:var(--red)">⚠️ ' + (err?.message || 'Lỗi kết nối') + '</span>';
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = origText; }
+  }
+}
+
+function handleSaveAiTeams(btn) {
+  const teams = window._lastAiTeams || [];
+  const mode = document.getElementById('ai-save-target')?.value || 'arena';
+  const idxEl = document.getElementById('ai-save-squad-idx');
+  const squadIndex = idxEl ? idxEl.value : '1';
+  saveTeamsViaPortal(teams, mode, squadIndex, btn, document.getElementById('ai-save-status'));
+}
+
+function handleSaveCounterTeam(btn) {
+  const trio = window._lastCounterTeam || [];
+  const mode = document.getElementById('ct-save-target')?.value || 'arena';
+  const idxEl = document.getElementById('ct-save-squad-idx');
+  const squadIndex = idxEl ? idxEl.value : '1';
+  saveTeamsViaPortal([trio], mode, squadIndex, btn, document.getElementById('ct-save-status'));
 }
 
 init();

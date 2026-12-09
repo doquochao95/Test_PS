@@ -72,7 +72,10 @@ function buildUserscript() {
         if (rMe.ok) {
           const me = await rMe.json();
           if (me && (me.logged_in || me.player || (Array.isArray(me.dragons) && me.dragons.length))) {
+            if (me.csrf_token) window.__PORTAL_CSRF__ = me.csrf_token;
+            if (me.team_slots) window.__PORTAL_TEAM_SLOTS__ = me.team_slots;
             const ownedMap = {};
+            const instanceMap = {};
             const lists = [me.dragons, me.my_dragons, me.owned_dragons].filter(Array.isArray);
             lists.forEach(arr => {
               arr.forEach(item => {
@@ -83,6 +86,19 @@ function buildUserscript() {
                 const lv = Number(item.level ?? item.lv ?? 1) || 1;
                 const st = Number(item.stars ?? item.star ?? 0) || 0;
                 const sh = !!(item.is_shiny ?? item.shiny);
+                const uid = item.dragon_uid || item.uid || '';
+                if (uid) {
+                  if (!instanceMap[id]) instanceMap[id] = [];
+                  instanceMap[id].push({
+                    dragon_uid: String(uid),
+                    speciesId: id,
+                    name_vi: item.name_vi || '',
+                    level: lv,
+                    stars: st,
+                    is_shiny: sh,
+                    on_island: !!item.on_island,
+                  });
+                }
                 if (!ownedMap[id]) ownedMap[id] = { count: 1, maxLevel: lv, maxStars: st, shiny: sh };
                 else {
                   ownedMap[id].count++;
@@ -92,6 +108,10 @@ function buildUserscript() {
                 }
               });
             });
+            Object.keys(instanceMap).forEach(k => {
+              instanceMap[k].sort((a, b) => (b.level - a.level) || (b.stars - a.stars) || (Number(b.is_shiny) - Number(a.is_shiny)));
+            });
+            window.__PORTAL_INSTANCES__ = instanceMap;
             (Array.isArray(me.owned_species_ids) ? me.owned_species_ids : []).forEach(rawId => {
               const id = parseInt(String(rawId || '').replace(/[^\\d]/g, ''), 10);
               if (id && id <= 999 && !ownedMap[id]) ownedMap[id] = { count: 1, maxLevel: 1, maxStars: 0, shiny: false };
@@ -163,6 +183,109 @@ function buildUserscript() {
   };
 
   window.liveSyncPortal = liveSyncPortal;
+  window.savePortalSquads = async function(teams, opts) {
+    if (!Array.isArray(teams) || !teams.length) {
+      return { ok: false, error: 'Không có đội hình để lưu.' };
+    }
+    if (!window.__PORTAL_CSRF__ || !window.__PORTAL_INSTANCES__) {
+      await liveSyncPortal(false);
+    }
+    if (!window.__PORTAL_CSRF__) {
+      return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    }
+    const mode = (opts && opts.mode === 'campaign') ? 'campaign' : 'arena';
+    const endpoint = '/api/portal/me/' + mode + '/squads';
+    const modeLabel = mode === 'campaign' ? 'Campaign' : 'Arena';
+
+    const instMap = window.__PORTAL_INSTANCES__ || {};
+    const usedUids = new Set();
+    const pickUid = (dragon) => {
+      const list = instMap[dragon?.id] || [];
+      const found = list.find(x => !usedUids.has(x.dragon_uid));
+      if (!found) return null;
+      usedUids.add(found.dragon_uid);
+      return found.dragon_uid;
+    };
+
+    const squads = { '1': {}, '2': {}, '3': {} };
+    const targetIdx = String((opts && opts.squadIndex) || '1');
+
+    if (teams.length === 1) {
+      const trio = teams[0] || [];
+      if (trio.length !== 3) return { ok: false, error: 'Đội hình phải đủ 3 rồng.' };
+      const slotMap = {};
+      for (let si = 0; si < 3; si++) {
+        const d = trio[si];
+        const uid = pickUid(d);
+        if (!uid) return { ok: false, error: 'Bạn chưa sở hữu đủ ' + (d ? d.code + ' ' + d.name : 'rồng') + ' (hoặc trùng cá thể).' };
+        slotMap[String(si + 1)] = uid;
+      }
+      window.__PORTAL_SQUADS_CACHE__ = window.__PORTAL_SQUADS_CACHE__ || {};
+      let existing = window.__PORTAL_SQUADS_CACHE__[mode] || null;
+      if (!existing) {
+        try {
+          const rGet = await fetch(endpoint, { credentials: 'include' });
+          if (rGet.ok) {
+            const g = await rGet.json();
+            if (g && g.squads) existing = g.squads;
+          }
+        } catch (e) {}
+      }
+      if (existing && typeof existing === 'object') {
+        ['1', '2', '3'].forEach(k => {
+          if (existing[k] && k !== targetIdx) squads[k] = Object.assign({}, existing[k]);
+        });
+      } else if (mode === 'arena' && window.__PORTAL_TEAM_SLOTS__ && targetIdx !== '1') {
+        squads['1'] = Object.assign({}, window.__PORTAL_TEAM_SLOTS__);
+      }
+      squads[targetIdx] = slotMap;
+    } else {
+      for (let ti = 0; ti < Math.min(3, teams.length); ti++) {
+        const trio = teams[ti] || [];
+        if (trio.length !== 3) return { ok: false, error: 'Đội #' + (ti + 1) + ' chưa đủ 3 rồng.' };
+        const slotMap = {};
+        for (let si = 0; si < 3; si++) {
+          const d = trio[si];
+          const uid = pickUid(d);
+          if (!uid) return { ok: false, error: 'Đội #' + (ti + 1) + ': thiếu cá thể sở hữu cho ' + (d ? d.code + ' ' + d.name : 'slot #' + (si + 1)) + '.' };
+          slotMap[String(si + 1)] = uid;
+        }
+        squads[String(ti + 1)] = slotMap;
+      }
+    }
+
+    const postSave = async () => fetch(endpoint, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'accept': '*/*',
+        'content-type': 'application/json',
+        'x-csrf-token': window.__PORTAL_CSRF__,
+      },
+      body: JSON.stringify({ action: 'save', squads }),
+    });
+
+    let resp = await postSave();
+    if (resp.status === 403) {
+      await liveSyncPortal(false);
+      resp = await postSave();
+    }
+    let data = null;
+    try { data = await resp.json(); } catch (e) {}
+    if (!resp.ok || (data && data.ok === false)) {
+      return { ok: false, error: (data && (data.error || data.message)) || ('HTTP ' + resp.status) };
+    }
+    window.__PORTAL_SQUADS_CACHE__ = window.__PORTAL_SQUADS_CACHE__ || {};
+    window.__PORTAL_SQUADS_CACHE__[mode] = squads;
+    return {
+      ok: true,
+      message: teams.length === 1
+        ? 'Đã lưu vào Đội ' + targetIdx + ' (' + modeLabel + ')!'
+        : 'Đã lưu cả ' + teams.length + ' đội hình (' + modeLabel + ')!',
+      data,
+    };
+  };
+  window.saveArenaSquadsToPortal = (teams, opts) => window.savePortalSquads(teams, Object.assign({}, opts, { mode: 'arena' }));
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') window.parent.postMessage('DR_HELPER_CLOSE', '*');
   });
