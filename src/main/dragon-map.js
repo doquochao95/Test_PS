@@ -1800,6 +1800,57 @@ DATA.dragons.forEach(d => {
 });
 let manualCounterOverrides = new Array(9).fill(null);
 
+let _uiRestoring = false;
+const UI_STATE_KEY = 'dr_ui_state_v1';
+function getCurrentActiveTab() {
+  const active = document.querySelector('.view.active');
+  return active ? active.id.replace('view-', '') : 'graph';
+}
+function saveUiState() {
+  if (_uiRestoring) return;
+  try {
+    const val = id => document.getElementById(id)?.value ?? '';
+    const chk = id => !!document.getElementById(id)?.checked;
+    const st = {
+      activeTab: getCurrentActiveTab(),
+      tSelect: val('t-select'), tDepth: val('t-depth'), tIncSug: chk('t-inc-sug'),
+      cA: val('c-a'), cB: val('c-b'),
+      ctBattleMode: val('ct-battle-mode'), ctMinTier: val('ct-mintier'), ctMode: val('ct-mode'), ctOwnedOnly: chk('ct-owned-only'),
+      enIds: [0,1,2,3,4,5,6,7,8].map(i => val('en-' + i)),
+      aiTeamCount: val('ai-team-count'), aiTeamStrat: val('ai-team-strat'), aiMinTier: val('ai-mintier'), aiOwnedOnly: chk('ai-owned-only'), aiQuery: val('ai-query'),
+    };
+    localStorage.setItem(UI_STATE_KEY, JSON.stringify(st));
+  } catch (e) {}
+}
+function restoreUiState() {
+  try {
+    const st = JSON.parse(localStorage.getItem(UI_STATE_KEY) || 'null');
+    if (!st || typeof st !== 'object') return;
+    _uiRestoring = true;
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== '') el.value = v; };
+    const setChk = (id, v) => { const el = document.getElementById(id); if (el && typeof v === 'boolean') el.checked = v; };
+    setVal('t-select', st.tSelect); setVal('t-depth', st.tDepth); setChk('t-inc-sug', st.tIncSug);
+    setVal('c-a', st.cA); setVal('c-b', st.cB);
+    setVal('ct-battle-mode', st.ctBattleMode); setVal('ct-mintier', st.ctMinTier); setVal('ct-mode', st.ctMode); setChk('ct-owned-only', st.ctOwnedOnly);
+    if (Array.isArray(st.enIds)) st.enIds.forEach((v, i) => setVal('en-' + i, v));
+    setVal('ai-team-count', st.aiTeamCount); setVal('ai-team-strat', st.aiTeamStrat); setVal('ai-mintier', st.aiMinTier); setChk('ai-owned-only', st.aiOwnedOnly);
+    if (typeof st.aiQuery === 'string') setVal('ai-query', st.aiQuery);
+    if (st.ctBattleMode === 'arena') {
+      const t1 = document.getElementById('ct-enemy-team-1');
+      const t2 = document.getElementById('ct-enemy-team-2');
+      const s0 = document.getElementById('ct-enemy-subhead-0');
+      if (t1) t1.style.display = '';
+      if (t2) t2.style.display = '';
+      if (s0) s0.style.display = '';
+    }
+    if (st.activeTab && document.getElementById('view-' + st.activeTab)) {
+      switchTab(st.activeTab);
+    }
+  } catch (e) {} finally {
+    _uiRestoring = false;
+  }
+}
+
 function init() {
   const sigEdges = DATA.edges.filter(e => e.type === 'signature').length;
   document.getElementById('hdr-meta').textContent =
@@ -1849,6 +1900,7 @@ function init() {
   }
 
   document.getElementById('owned-count').textContent = ownedSet.size;
+  restoreUiState();
   dragonSelects.forEach(enhanceDragonSelect);
   setupPanZoom();
   renderMatrix();
@@ -1986,6 +2038,7 @@ function switchTab(name) {
   document.querySelectorAll('.tab-btn')[idx].classList.add('active');
   document.getElementById('view-' + name).classList.add('active');
   if (name === 'ai') runAiAssistant();
+  saveUiState();
 }
 
 function matchesElemFilter(d, elem, mode) {
@@ -2911,6 +2964,7 @@ if (!window.__BREED_TICKER__) {
 }
 
 function renderTree() {
+  saveUiState();
   const id = parseInt(document.getElementById('t-select').value, 10);
   const maxDepth = parseInt(document.getElementById('t-depth').value, 10) || 3;
   const incSug = document.getElementById('t-inc-sug').checked;
@@ -2933,6 +2987,7 @@ function swapCalc() {
 }
 
 function renderCalc() {
+  saveUiState();
   const idA = parseInt(document.getElementById('c-a').value, 10);
   const idB = parseInt(document.getElementById('c-b').value, 10);
   const dA = BY_ID[idA], dB = BY_ID[idB];
@@ -3528,6 +3583,7 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
 }
 
 function renderCounter(keepOverrides) {
+  saveUiState();
   if (!keepOverrides) manualCounterOverrides = new Array(9).fill(null);
   const battleMode = document.getElementById('ct-battle-mode')?.value || 'campaign';
   let numTeams = battleMode === 'arena' ? 3 : 1;
@@ -3912,6 +3968,7 @@ function buildAiTeams(pool, wantEffects, numTeams, strat) {
 }
 
 function runAiAssistant() {
+  saveUiState();
   const cntBadge = document.getElementById('ai-owned-cnt');
   if (cntBadge) cntBadge.textContent = ownedSet.size;
   const out = document.getElementById('ai-results');

@@ -507,13 +507,14 @@ function buildUserscript() {
     try {
       const saved = JSON.parse(localStorage.getItem(AUTO_CFG_KEY) || '{}');
       return {
+        enabled: !!saved.enabled,
         minGold: Math.max(0, Number(saved.minGold) || 0),
         breedSlots: (saved.breedSlots && typeof saved.breedSlots === 'object') ? saved.breedSlots : {},
         hatchSlots: (saved.hatchSlots && typeof saved.hatchSlots === 'object') ? saved.hatchSlots : {},
         recall: Object.assign(defaultRecallCfg(), (saved.recall && typeof saved.recall === 'object') ? saved.recall : {}),
       };
     } catch (e) {
-      return { minGold: 0, breedSlots: {}, hatchSlots: {}, recall: defaultRecallCfg() };
+      return { enabled: false, minGold: 0, breedSlots: {}, hatchSlots: {}, recall: defaultRecallCfg() };
     }
   };
   const autoState = {
@@ -817,6 +818,8 @@ function buildUserscript() {
   window.toggleAutoBreed = (force) => {
     const next = typeof force === 'boolean' ? force : !autoState.enabled;
     autoState.enabled = next;
+    autoState.cfg.enabled = next;
+    saveAutoCfg();
     if (next) {
       pushAutoLog('▶️ Đã BẬT Auto Hang Lai & Lò Ấp.');
       runAutoCycle(true);
@@ -836,8 +839,13 @@ function buildUserscript() {
     if (e.data === 'DR_HELPER_REFRESH') liveSyncPortal(false);
   });
 
-  // Auto-sync on initial open
-  setTimeout(() => liveSyncPortal(false), 120);
+  // Auto-sync on initial open and resume Auto if it was enabled before reload
+  setTimeout(async () => {
+    await liveSyncPortal(false);
+    if (autoState.cfg.enabled && !autoState.enabled) {
+      window.toggleAutoBreed(true);
+    }
+  }, 120);
 })();
 </script>`;
 
@@ -897,25 +905,32 @@ function buildUserscript() {
   });
 
   let iframe = null;
+  function mountIframe() {
+    if (iframe) return false;
+    iframe = document.createElement('iframe');
+    Object.assign(iframe.style, {
+      width: '100%',
+      height: '100%',
+      border: 'none',
+      background: '#08070d',
+    });
+    iframe.srcdoc = INNER_HTML;
+    overlay.appendChild(iframe);
+    return true;
+  }
+
   function openOverlay() {
-    if (!iframe) {
-      iframe = document.createElement('iframe');
-      Object.assign(iframe.style, {
-        width: '100%',
-        height: '100%',
-        border: 'none',
-        background: '#08070d',
-      });
-      iframe.srcdoc = INNER_HTML;
-      overlay.appendChild(iframe);
-    } else if (iframe.contentWindow) {
+    const created = mountIframe();
+    if (!created && iframe && iframe.contentWindow) {
       iframe.contentWindow.postMessage('DR_HELPER_REFRESH', '*');
     }
     overlay.style.display = 'flex';
+    try { localStorage.setItem('dr_overlay_open', '1'); } catch (e) {}
   }
 
   function closeOverlay() {
     overlay.style.display = 'none';
+    try { localStorage.setItem('dr_overlay_open', '0'); } catch (e) {}
   }
 
   function toggleOverlay() {
@@ -949,6 +964,17 @@ function buildUserscript() {
 
   document.body.appendChild(overlay);
   document.body.appendChild(fab);
+
+  // Restore overlay / background Auto state after page reload
+  try {
+    const wasOpen = localStorage.getItem('dr_overlay_open') === '1';
+    const autoCfg = JSON.parse(localStorage.getItem('dr_auto_breed_cfg_v3') || '{}');
+    if (wasOpen) {
+      openOverlay();
+    } else if (autoCfg && autoCfg.enabled) {
+      mountIframe();
+    }
+  } catch (e) {}
 })();
 `;
 
