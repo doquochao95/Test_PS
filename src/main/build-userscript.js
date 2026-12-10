@@ -77,6 +77,7 @@ function buildUserscript() {
             window.__PORTAL_BREED_META__ = {
               breed_stones: Number(me.player?.breed_stones) || 0,
               breeding_state: me.breeding_state || null,
+              syncedAt: Date.now(),
             };
             const ownedMap = {};
             const instanceMap = {};

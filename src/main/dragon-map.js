@@ -2518,13 +2518,102 @@ function buildTreeHtml(id, depth, maxDepth, visited, incSug) {
   return html;
 }
 
+function fmtRemainSec(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  if (s <= 0) return '✅ Sẵn sàng!';
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(r).padStart(2, '0');
+}
+
+function renderBreedStateHtml(bm, extraStyle) {
+  const bs = bm && bm.breeding_state;
+  if (!bs) return '';
+  const elapsed = bm.syncedAt ? Math.floor((Date.now() - bm.syncedAt) / 1000) : 0;
+  const bSlots = Array.isArray(bs.breeding_slots) ? bs.breeding_slots : [];
+  const hSlots = Array.isArray(bs.hatchery_slots) ? bs.hatchery_slots : [];
+
+  const bHtml = bSlots.length
+    ? bSlots.map(sl => {
+        const rem = sl.ready ? 0 : Math.max(0, (sl.remaining_sec || 0) - elapsed);
+        const pct = rem <= 0 ? 100 : (sl.total_sec ? Math.min(100, Math.round(((sl.total_sec - rem) / sl.total_sec) * 100)) : (sl.progress_pct || 0));
+        return '<div class="recipe-item" style="flex-direction:column;align-items:stretch;gap:5px">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+            '<div style="display:flex;align-items:center;gap:6px;font-size:12px">' +
+              '<span class="badge" style="margin:0">Ô #' + (sl.slot_index || 1) + '</span>' +
+              (sl.parent1_sprite ? '<img src="' + sl.parent1_sprite + '" style="width:20px;height:20px;border-radius:50%;object-fit:cover" alt="">' : '') +
+              '<b>' + (sl.parent1_name || ('#' + sl.parent1_species_id)) + '</b> <span style="color:var(--muted)">Lv.' + (sl.parent1_level || 1) + '</span>' +
+              '<span style="color:var(--gold)">+</span>' +
+              (sl.parent2_sprite ? '<img src="' + sl.parent2_sprite + '" style="width:20px;height:20px;border-radius:50%;object-fit:cover" alt="">' : '') +
+              '<b>' + (sl.parent2_name || ('#' + sl.parent2_species_id)) + '</b> <span style="color:var(--muted)">Lv.' + (sl.parent2_level || 1) + '</span>' +
+            '</div>' +
+            '<div style="display:flex;align-items:center;gap:6px;font-size:11.5px">' +
+              (sl.egg_sprite ? '<img src="' + sl.egg_sprite + '" style="width:18px;height:18px;object-fit:contain" alt="">' : '') +
+              '<span>' + (sl.egg_element_emoji || '') + ' ' + (sl.egg_element_name || sl.egg_element || '') + '</span>' +
+              (sl.is_legendary_hype ? '<span class="rate-pill" style="margin:0">🌟 Hype</span>' : '') +
+              '<b data-breed-rem="' + (sl.remaining_sec || 0) + '" data-breed-sync="' + (bm.syncedAt || Date.now()) + '" style="color:' + (rem <= 0 ? 'var(--green)' : 'var(--gold-light)') + '">' + fmtRemainSec(rem) + '</b>' +
+            '</div>' +
+          '</div>' +
+          '<div style="height:4px;background:var(--inset);border-radius:999px;overflow:hidden"><div style="width:' + pct + '%;height:100%;background:' + (rem <= 0 ? 'var(--green)' : 'linear-gradient(90deg,#f59e0b,#eab308)') + '"></div></div>' +
+        '</div>';
+      }).join('')
+    : '<div style="color:var(--muted);font-size:12px">Hang Lai đang trống (' + (bs.max_breed_slots || 2) + ' ô sẵn sàng).</div>';
+
+  const hHtml = hSlots.length
+    ? hSlots.map(sl => {
+        const rem = sl.ready ? 0 : Math.max(0, (sl.remaining_sec || 0) - elapsed);
+        const pct = rem <= 0 ? 100 : (sl.total_sec ? Math.min(100, Math.round(((sl.total_sec - rem) / sl.total_sec) * 100)) : (sl.progress_pct || 0));
+        return '<div class="recipe-item" style="flex-direction:column;align-items:stretch;gap:5px">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">' +
+            '<div style="display:flex;align-items:center;gap:6px;font-size:12px">' +
+              '<span class="badge" style="margin:0">Ấp #' + (sl.slot_index || 1) + '</span>' +
+              (sl.egg_sprite ? '<img src="' + sl.egg_sprite + '" style="width:20px;height:20px;object-fit:contain" alt="">' : '') +
+              '<b>Trứng ' + (sl.egg_element_emoji || '') + ' ' + (sl.egg_element_name || sl.egg_element || '') + '</b>' +
+              (sl.source ? '<span style="color:var(--muted);font-size:11px">(' + sl.source + ')</span>' : '') +
+            '</div>' +
+            '<b data-breed-rem="' + (sl.remaining_sec || 0) + '" data-breed-sync="' + (bm.syncedAt || Date.now()) + '" style="font-size:11.5px;color:' + (rem <= 0 ? 'var(--green)' : 'var(--gold-light)') + '">' + (rem <= 0 ? '✅ Sẵn sàng ấp!' : fmtRemainSec(rem)) + '</b>' +
+          '</div>' +
+          '<div style="height:4px;background:var(--inset);border-radius:999px;overflow:hidden"><div style="width:' + pct + '%;height:100%;background:' + (rem <= 0 ? 'var(--green)' : 'linear-gradient(90deg,#38bdf8,#0ea5e9)') + '"></div></div>' +
+        '</div>';
+      }).join('')
+    : '<div style="color:var(--muted);font-size:12px">Lò Ấp đang trống.</div>';
+
+  return '<div class="calc-card" style="grid-column:1 / -1;' + (extraStyle || '') + '">' +
+    '<h3>🥚 Trạng Thái Hang Lai (' + bSlots.length + '/' + (bs.max_breed_slots || 2) + ') &amp; Lò Ấp (' + hSlots.length + '/' + (bs.max_hatch_slots || 4) + ') • Pity: ' + (bs.pity_breed || 0) + '/' + (bs.pity_threshold || 10) + '</h3>' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px">' +
+      '<div class="calc-list">' + bHtml + '</div>' +
+      '<div class="calc-list">' + hHtml + '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+if (!window.__BREED_TICKER__) {
+  window.__BREED_TICKER__ = setInterval(() => {
+    const tView = document.getElementById('view-tree');
+    const cView = document.getElementById('view-calc');
+    if ((!tView || !tView.classList.contains('active')) && (!cView || !cView.classList.contains('active'))) return;
+    document.querySelectorAll('[data-breed-rem]').forEach(el => {
+      const baseRem = parseInt(el.getAttribute('data-breed-rem') || '0', 10);
+      const syncAt = parseInt(el.getAttribute('data-breed-sync') || '0', 10);
+      const elapsed = syncAt ? Math.floor((Date.now() - syncAt) / 1000) : 0;
+      const rem = Math.max(0, baseRem - elapsed);
+      el.textContent = fmtRemainSec(rem);
+      if (rem <= 0) el.style.color = 'var(--green)';
+    });
+  }, 1000);
+}
+
 function renderTree() {
   const id = parseInt(document.getElementById('t-select').value, 10);
   const maxDepth = parseInt(document.getElementById('t-depth').value, 10) || 3;
   const incSug = document.getElementById('t-inc-sug').checked;
   const body = document.getElementById('tree-body');
   if (!id || !BY_ID[id]) { body.innerHTML = '<div style="color:var(--muted)">Chưa có dữ liệu rồng.</div>'; return; }
-  body.innerHTML = buildTreeHtml(id, 0, maxDepth, new Set(), incSug);
+  const breedStateHtml = (typeof window.breedViaPortal === 'function' && window.__PORTAL_BREED_META__)
+    ? renderBreedStateHtml(window.__PORTAL_BREED_META__, 'margin-bottom:12px')
+    : '';
+  body.innerHTML = breedStateHtml + buildTreeHtml(id, 0, maxDepth, new Set(), incSug);
 }
 
 // TAB 3: CALCULATOR
@@ -2569,6 +2658,7 @@ function renderCalc() {
     : '<div style="color:var(--muted)">Không có rồng Lai Tự Do phù hợp.</div>';
 
   let breedBarHtml = '';
+  let breedStateHtml = '';
   if (typeof window.breedViaPortal === 'function') {
     const bm = window.__PORTAL_BREED_META__ || {};
     const bs = bm.breeding_state;
@@ -2582,10 +2672,12 @@ function renderCalc() {
         '<button type="button" class="save-arena-btn" onclick="handleBreedClick(' + idA + ',' + idB + ',this,\\'calc-breed-status\\',\\'calc-breed-stone\\')"' + (!readyPair ? ' disabled title="Cần sở hữu cả 2 rồng (Lv.4+) để lai"' : '') + '>🐣 Lai cặp này trên Portal</button>' +
         '<span id="calc-breed-status" style="font-size:12px"></span>' +
       '</div>';
+    breedStateHtml = renderBreedStateHtml(bm);
   }
 
   body.innerHTML =
     breedBarHtml +
+    breedStateHtml +
     '<div class="calc-card"><h3>✨ Kết quả Signature (' + sigMatches.length + ')</h3><div class="calc-list">' + sigHtml + '</div></div>' +
     '<div class="calc-card"><h3>🧬 Lai Tự Do Theo Hệ — Tổ hợp: ' + Array.from(unionElems).join(' + ') + ' (' + freeMatches.length + ')</h3><div class="calc-list">' + freeHtml + '</div></div>';
 }
