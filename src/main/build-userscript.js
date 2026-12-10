@@ -464,7 +464,7 @@ function buildUserscript() {
     };
   };
 
-  async function postPortalEmptyAction(url, fallbackMsg) {
+  async function postPortalEmptyAction(url, fallbackMsg, skipSync) {
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
     const doPost = () => fetch(url, {
@@ -486,7 +486,7 @@ function buildUserscript() {
     if (!resp.ok || (data && data.ok === false)) {
       return { ok: false, error: (data && (data.error || data.message)) || ('HTTP ' + resp.status) };
     }
-    await liveSyncPortal(false);
+    if (!skipSync) await liveSyncPortal(false);
     const dragonName = data?.dragon?.name_vi || data?.hatched?.name_vi || data?.dragon_name || '';
     return {
       ok: true,
@@ -502,6 +502,7 @@ function buildUserscript() {
   const AUTO_CFG_KEY = 'dr_auto_breed_cfg_v3';
   const defaultBreedSlot = () => ({ autoClaim: false, autoBreed: false, queue: [{ p1Id: 1, p2Id: 2, useStone: false }] });
   const defaultHatchSlot = () => ({ autoHatch: false });
+  const defaultRecallCfg = () => ({ enabled: false, maxRarity: 'R', keepShiny: true, keepOnIsland: true });
   const loadAutoCfg = () => {
     try {
       const saved = JSON.parse(localStorage.getItem(AUTO_CFG_KEY) || '{}');
@@ -509,9 +510,10 @@ function buildUserscript() {
         minGold: Math.max(0, Number(saved.minGold) || 0),
         breedSlots: (saved.breedSlots && typeof saved.breedSlots === 'object') ? saved.breedSlots : {},
         hatchSlots: (saved.hatchSlots && typeof saved.hatchSlots === 'object') ? saved.hatchSlots : {},
+        recall: Object.assign(defaultRecallCfg(), (saved.recall && typeof saved.recall === 'object') ? saved.recall : {}),
       };
     } catch (e) {
-      return { minGold: 0, breedSlots: {}, hatchSlots: {} };
+      return { minGold: 0, breedSlots: {}, hatchSlots: {}, recall: defaultRecallCfg() };
     }
   };
   const autoState = {
@@ -682,6 +684,11 @@ function buildUserscript() {
         }
         if (!bred) backoffMs = 30000;
       }
+
+      // 4. Auto Recall (Phân rã rồng dư Lv.1)
+      if (autoState.cfg.recall && autoState.cfg.recall.enabled && autoState.enabled) {
+        await runRecallPass(false);
+      }
     } catch (err) {
       pushAutoLog('⚠️ Lỗi chu kỳ Auto: ' + (err?.message || err));
       backoffMs = 30000;
@@ -691,6 +698,95 @@ function buildUserscript() {
       notifyAutoUi();
     }
   }
+
+  const RECALL_RARITY_ORDER = ['C', 'R', 'VR', 'E', 'L', 'M', 'H'];
+  function findRecallCandidates(dragons, rc) {
+    const maxIdx = Math.max(0, RECALL_RARITY_ORDER.indexOf(String(rc.maxRarity || 'R').toUpperCase()));
+    const groups = {};
+    (dragons || []).forEach(d => {
+      if (!d || !d.dragon_uid) return;
+      const sid = String(d.species_id || '').trim();
+      if (!sid) return;
+      if (!groups[sid]) groups[sid] = [];
+      groups[sid].push(d);
+    });
+    const out = [];
+    Object.values(groups).forEach(arr => {
+      if (arr.length <= 1) return;
+      // Sort descending so index 0 (the strongest/most valuable) is always preserved
+      arr.sort((a, b) =>
+        ((Number(b.level) || 1) - (Number(a.level) || 1)) ||
+        ((Number(b.stars) || 0) - (Number(a.stars) || 0)) ||
+        (Number(!!b.is_shiny) - Number(!!a.is_shiny)) ||
+        (Number(!!b.on_island) - Number(!!a.on_island)) ||
+        (Number(!!b.trade_locked) - Number(!!a.trade_locked))
+      );
+      for (let i = 1; i < arr.length; i++) {
+        const d = arr[i];
+        if ((Number(d.level) || 1) !== 1) continue;
+        if ((Number(d.stars) || 0) > 0) continue;
+        const rIdx = RECALL_RARITY_ORDER.indexOf(String(d.rarity || '').toUpperCase());
+        if (rIdx < 0 || rIdx > maxIdx) continue;
+        if (rc.keepShiny && d.is_shiny) continue;
+        if (rc.keepOnIsland && d.on_island) continue;
+        if (d.in_team || d.is_breeding || d.busy || d.on_expedition || d.can_recall === false) continue;
+        out.push(d);
+      }
+    });
+    return out;
+  }
+
+  async function runRecallPass(manualTrigger) {
+    const rc = Object.assign(defaultRecallCfg(), autoState.cfg.recall || {});
+    let dragons = [];
+    try {
+      const r = await fetch('/api/portal/me/dragons_full', { credentials: 'include' });
+      if (!r.ok) {
+        if (manualTrigger) pushAutoLog('⚠️ Không tải được kho rồng (HTTP ' + r.status + ').');
+        return 0;
+      }
+      const j = await r.json();
+      dragons = Array.isArray(j?.dragons) ? j.dragons : (Array.isArray(j) ? j : []);
+    } catch (e) {
+      if (manualTrigger) pushAutoLog('⚠️ Lỗi tải /api/portal/me/dragons_full.');
+      return 0;
+    }
+    const cands = findRecallCandidates(dragons, rc);
+    if (!cands.length) {
+      if (manualTrigger) pushAutoLog('ℹ️ Không có rồng dư (Lv.1, ≤ ' + rc.maxRarity + ') đủ điều kiện phân rã.');
+      return 0;
+    }
+    let gold = Number(window.__PORTAL_PLAYER__?.gold || 0);
+    let done = 0;
+    for (let i = 0; i < cands.length; i++) {
+      if (!manualTrigger && !autoState.enabled) break;
+      const d = cands[i];
+      const cost = Number(d.recall_cost_gold || 0);
+      if (cost > 0 && (gold < cost || (gold - cost) < autoState.cfg.minGold)) {
+        pushAutoLog('⏸️ Dừng phân rã: Vàng hiện tại (' + gold.toLocaleString() + ') dưới ngưỡng giữ.');
+        break;
+      }
+      const res = await postPortalEmptyAction('/api/portal/me/dragons/' + encodeURIComponent(d.dragon_uid) + '/recall', 'Đã phân rã', true);
+      if (res.ok) {
+        done++;
+        gold = Math.max(0, gold - cost);
+        pushAutoLog('🔮 Phân rã #' + d.species_id + ' ' + (d.name_vi || '') + ': ' + res.message);
+        await sleepMs(1300);
+      } else {
+        pushAutoLog('⚠️ Dừng phân rã #' + d.species_id + ': ' + res.error);
+        break;
+      }
+    }
+    if (done > 0) await liveSyncPortal(false);
+    return done;
+  }
+
+  window.updateRecallCfg = (patch) => {
+    autoState.cfg.recall = Object.assign(defaultRecallCfg(), autoState.cfg.recall || {}, patch || {});
+    saveAutoCfg();
+    notifyAutoUi();
+  };
+  window.runRecallOnce = () => runRecallPass(true);
 
   window.getAutoBreedState = () => ({
     enabled: autoState.enabled,

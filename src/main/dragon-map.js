@@ -2734,6 +2734,7 @@ function renderAutoBreedPanelHtml() {
   if (typeof window.getAutoBreedState !== 'function') return '';
   const st = window.getAutoBreedState();
   const c = st.cfg || {};
+  const rc = c.recall || { enabled: false, maxRarity: 'R', keepShiny: true, keepOnIsland: true };
   const logsHtml = (st.logs && st.logs.length)
     ? st.logs.map(l => '<div>' + l + '</div>').join('')
     : '<div style="color:var(--muted)">Tích chọn 🤖 Auto ở từng Ô Hang Lai / Ô Ấp phía trên rồi bấm ▶ Bật Auto.</div>';
@@ -2745,6 +2746,17 @@ function renderAutoBreedPanelHtml() {
       '</button>' +
       '<span style="font-size:11px;font-weight:700;color:' + (st.enabled ? 'var(--green)' : 'var(--muted)') + '">' + (st.enabled ? '● Đang chạy ngầm' : '○ Đang tắt') + '</span>' +
       '<span style="display:inline-flex;align-items:center;gap:4px;color:var(--muted)">🪙 Giữ Vàng ≥ <input type="number" step="10000" min="0" value="' + (c.minGold || 0) + '" onchange="window.updateAutoBreedConfig({minGold:Math.max(0,Number(this.value)||0)})" style="width:86px;padding:3px 6px;font-size:11.5px;background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px"></span>' +
+      '<span style="color:var(--border)">|</span>' +
+      '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" ' + (rc.enabled ? 'checked' : '') + ' onchange="onRecallChk(1,this)"> 🔮 Auto Phân Rã (Lv.1 &amp; dư &gt;1)</label>' +
+      '<select style="padding:2px 6px;font-size:11.5px" onchange="window.updateRecallCfg({maxRarity:this.value})">' +
+        '<option value="C"' + (rc.maxRarity === 'C' ? ' selected' : '') + '>Bậc ≤ C</option>' +
+        '<option value="R"' + (!rc.maxRarity || rc.maxRarity === 'R' ? ' selected' : '') + '>Bậc ≤ R</option>' +
+        '<option value="VR"' + (rc.maxRarity === 'VR' ? ' selected' : '') + '>Bậc ≤ VR</option>' +
+        '<option value="E"' + (rc.maxRarity === 'E' ? ' selected' : '') + '>Bậc ≤ E</option>' +
+      '</select>' +
+      '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" ' + (rc.keepShiny !== false ? 'checked' : '') + ' onchange="onRecallChk(2,this)"> ✨ Giữ Shiny</label>' +
+      '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" ' + (rc.keepOnIsland !== false ? 'checked' : '') + ' onchange="onRecallChk(3,this)"> 🏝️ Giữ trên Đảo</label>' +
+      '<button type="button" class="breed-mini-btn" style="margin:0" onclick="handleRunRecallOnce(this)">⚡ Phân rã 1 lần</button>' +
     '</div>' +
     '<div style="background:var(--inset);border:1px solid var(--border-subtle);border-radius:8px;padding:6px 10px;max-height:74px;overflow-y:auto;font-size:11px;line-height:1.45;color:var(--text)">' + logsHtml + '</div>' +
   '</div>';
@@ -2793,6 +2805,21 @@ function onSlotQueueRemove(idx, qi) {
 }
 function onSlotHatchAuto(idx, el) {
   if (typeof window.updateHatchSlotCfg === 'function') window.updateHatchSlotCfg(idx, { autoHatch: !!(el && el.checked) });
+}
+function onRecallChk(kind, el) {
+  if (typeof window.updateRecallCfg !== 'function') return;
+  const v = !!(el && el.checked);
+  if (kind === 1) window.updateRecallCfg({ enabled: v });
+  else if (kind === 2) window.updateRecallCfg({ keepShiny: v });
+  else if (kind === 3) window.updateRecallCfg({ keepOnIsland: v });
+}
+async function handleRunRecallOnce(btn) {
+  if (typeof window.runRecallOnce !== 'function') return;
+  const orig = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang quét...'; }
+  try { await window.runRecallOnce(); } finally {
+    if (btn) { btn.disabled = false; btn.textContent = orig; }
+  }
 }
 
 window.onAutoBreedUpdate = function() {
