@@ -1222,6 +1222,34 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
   color: #ecfdf5;
 }
 .save-arena-btn:disabled { opacity: 0.6; cursor: wait; }
+.breed-mini-btn {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.48);
+  color: var(--gold-light);
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  margin-left: 6px;
+  white-space: nowrap;
+}
+.breed-mini-btn:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.30);
+  border-color: var(--gold-light);
+}
+.breed-mini-btn:disabled { opacity: 0.6; cursor: wait; }
+.calc-breed-bar {
+  grid-column: 1 / -1;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 @media (max-width: 1150px) {
   #drawer:not(.empty) {
     position: fixed;
@@ -2214,20 +2242,27 @@ function selectDragon(id) {
   const sigHtml = sigs.length
     ? sigs.map(s =>
         '<div class="recipe-item"><div>' + dragonChip(s.parentA, s.parentAName) + ' + ' + dragonChip(s.parentB, s.parentBName) + '</div>' +
-        (s.rate != null ? '<span class="rate-pill">~' + s.rate + '%</span>' : '') + '</div>'
+        '<div style="display:flex;align-items:center">' +
+          (s.rate != null ? '<span class="rate-pill">~' + s.rate + '%</span>' : '') +
+          breedBtnHtml(s.parentA, s.parentB, false) +
+        '</div></div>'
       ).join('')
     : '<div style="color:var(--muted);font-size:12px">Không có công thức Signature</div>';
 
   const sugHtml = sugs.length
     ? sugs.map(s =>
-        '<div class="recipe-item"><div>' + dragonChip(s.parentA, s.parentAName) + ' + ' + dragonChip(s.parentB, s.parentBName) + '</div></div>'
+        '<div class="recipe-item"><div>' + dragonChip(s.parentA, s.parentAName) + ' + ' + dragonChip(s.parentB, s.parentBName) + '</div>' +
+        breedBtnHtml(s.parentA, s.parentB, false) + '</div>'
       ).join('')
     : '<div style="color:var(--muted);font-size:12px">Không có gợi ý</div>';
 
   const usedHtml = used.length
     ? used.map(u =>
         '<div class="recipe-item"><div>Ghép với ' + dragonChip(u.partnerId, u.partnerName) + ' → ' + dragonChip(u.childId, u.childName) + '</div>' +
-        '<span class="rate-pill">' + (u.type === 'signature' ? (u.rate != null ? 'Sig ~' + u.rate + '%' : 'Sig') : 'Gợi ý') + '</span></div>'
+        '<div style="display:flex;align-items:center">' +
+          '<span class="rate-pill">' + (u.type === 'signature' ? (u.rate != null ? 'Sig ~' + u.rate + '%' : 'Sig') : 'Gợi ý') + '</span>' +
+          breedBtnHtml(d.id, u.partnerId, false) +
+        '</div></div>'
       ).join('')
     : '<div style="color:var(--muted);font-size:12px">Chưa nằm trong công thức nào</div>';
 
@@ -2399,6 +2434,49 @@ function setAllTreeCollapsed(collapse) {
   });
 }
 
+function canBreedPairNow(idA, idB) {
+  if (typeof window.breedViaPortal !== 'function') return false;
+  const a = BY_ID[idA], b = BY_ID[idB];
+  if (!a || !b || !a.owned || !b.owned) return false;
+  if (idA === idB && (a.owned.count || 0) < 2) return false;
+  return true;
+}
+
+function breedBtnHtml(idA, idB, stopProp) {
+  if (!canBreedPairNow(idA, idB)) return '';
+  const prefix = stopProp ? 'event.stopPropagation();' : '';
+  return '<button type="button" class="breed-mini-btn" onclick="' + prefix + 'handleBreedClick(' + idA + ',' + idB + ',this)" title="Gửi lệnh lai cặp này lên Portal">🐣 Lai</button>';
+}
+
+async function handleBreedClick(idA, idB, btn, statusId, stoneChkId) {
+  if (typeof window.breedViaPortal !== 'function') return;
+  const origText = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang lai...'; }
+  const statusEl = statusId ? document.getElementById(statusId) : null;
+  if (statusEl) statusEl.innerHTML = '';
+  const useBreedStone = !!(stoneChkId && document.getElementById(stoneChkId)?.checked);
+  try {
+    const res = await window.breedViaPortal(idA, idB, { useBreedStone });
+    if (res && res.ok) {
+      if (statusEl) statusEl.innerHTML = '<span style="color:var(--green)">✅ ' + (res.message || 'Đã bắt đầu lai tạo!') + '</span>';
+      else if (btn) { btn.textContent = '✅ Đã lai!'; }
+    } else {
+      const msg = res?.error || 'Lai thất bại';
+      if (statusEl) statusEl.innerHTML = '<span style="color:var(--red)">⚠️ ' + msg + '</span>';
+      else alert('⚠️ ' + msg);
+    }
+  } catch (err) {
+    const msg = err?.message || 'Lỗi kết nối';
+    if (statusEl) statusEl.innerHTML = '<span style="color:var(--red)">⚠️ ' + msg + '</span>';
+    else alert('⚠️ ' + msg);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      if (btn.textContent === '⏳ Đang lai...') btn.textContent = origText;
+    }
+  }
+}
+
 function buildTreeHtml(id, depth, maxDepth, visited, incSug) {
   const d = BY_ID[id];
   if (!d) return '<div class="tree-node"><span class="badge">#' + String(id).padStart(3, '0') + ' (chưa có dữ liệu)</span></div>';
@@ -2416,7 +2494,7 @@ function buildTreeHtml(id, depth, maxDepth, visited, incSug) {
       if (visited.has(p.parentA) && visited.has(p.parentB)) return;
       pairCount++;
       pairsHtml += '<div class="tree-pair-box">' +
-        '<div class="tree-pair-title" onclick="toggleTreePair(this)"><span class="pair-arr">▾</span> Cách ' + pairCount + ' (' + p.kind + (p.rate != null ? ' ~' + p.rate + '%' : '') + '):</div>' +
+        '<div class="tree-pair-title" onclick="toggleTreePair(this)"><span class="pair-arr">▾</span> Cách ' + pairCount + ' (' + p.kind + (p.rate != null ? ' ~' + p.rate + '%' : '') + '):' + breedBtnHtml(p.parentA, p.parentB, true) + '</div>' +
         '<div class="tree-pair-children">' +
           buildTreeHtml(p.parentA, depth + 1, maxDepth, nextVisited, incSug) +
           (p.parentB !== p.parentA ? buildTreeHtml(p.parentB, depth + 1, maxDepth, nextVisited, incSug) : '') +
@@ -2490,7 +2568,24 @@ function renderCalc() {
     ? freeMatches.map(d => '<div class="recipe-item">' + dragonChip(d.id) + '<span class="badge tier-' + (d.tier || 'C') + '">' + (d.tier || '?') + ' • ' + (d.elements || []).join(' ') + '</span></div>').join('')
     : '<div style="color:var(--muted)">Không có rồng Lai Tự Do phù hợp.</div>';
 
+  let breedBarHtml = '';
+  if (typeof window.breedViaPortal === 'function') {
+    const bm = window.__PORTAL_BREED_META__ || {};
+    const bs = bm.breeding_state;
+    const slotText = bs ? ('Hang Lai: <b>' + (bs.breeding_slots?.length || 0) + '/' + (bs.max_breed_slots || 2) + '</b> • ') : '';
+    const stones = bm.breed_stones || 0;
+    const readyPair = canBreedPairNow(idA, idB);
+    breedBarHtml =
+      '<div class="calc-breed-bar">' +
+        '<span style="font-size:12px;color:var(--muted)">' + slotText + 'Cặp: <b style="color:var(--gold-light)">' + dA.code + ' ' + dA.name + '</b> + <b style="color:var(--gold-light)">' + dB.code + ' ' + dB.name + '</b></span>' +
+        '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer"><input id="calc-breed-stone" type="checkbox"' + (stones <= 0 ? ' disabled' : '') + '> 💎 Dùng Đá Lai (còn ' + stones + ')</label>' +
+        '<button type="button" class="save-arena-btn" onclick="handleBreedClick(' + idA + ',' + idB + ',this,\\'calc-breed-status\\',\\'calc-breed-stone\\')"' + (!readyPair ? ' disabled title="Cần sở hữu cả 2 rồng (Lv.4+) để lai"' : '') + '>🐣 Lai cặp này trên Portal</button>' +
+        '<span id="calc-breed-status" style="font-size:12px"></span>' +
+      '</div>';
+  }
+
   body.innerHTML =
+    breedBarHtml +
     '<div class="calc-card"><h3>✨ Kết quả Signature (' + sigMatches.length + ')</h3><div class="calc-list">' + sigHtml + '</div></div>' +
     '<div class="calc-card"><h3>🧬 Lai Tự Do Theo Hệ — Tổ hợp: ' + Array.from(unionElems).join(' + ') + ' (' + freeMatches.length + ')</h3><div class="calc-list">' + freeHtml + '</div></div>';
 }

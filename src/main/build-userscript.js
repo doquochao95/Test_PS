@@ -74,6 +74,10 @@ function buildUserscript() {
           if (me && (me.logged_in || me.player || (Array.isArray(me.dragons) && me.dragons.length))) {
             if (me.csrf_token) window.__PORTAL_CSRF__ = me.csrf_token;
             if (me.team_slots) window.__PORTAL_TEAM_SLOTS__ = me.team_slots;
+            window.__PORTAL_BREED_META__ = {
+              breed_stones: Number(me.player?.breed_stones) || 0,
+              breeding_state: me.breeding_state || null,
+            };
             const ownedMap = {};
             const instanceMap = {};
             const lists = [me.dragons, me.my_dragons, me.owned_dragons].filter(Array.isArray);
@@ -390,6 +394,71 @@ function buildUserscript() {
     };
   };
   window.saveArenaSquadsToPortal = (teams, opts) => window.savePortalSquads(teams, Object.assign({}, opts, { mode: 'arena' }));
+  window.breedViaPortal = async function(parent1Id, parent2Id, opts) {
+    const idA = parseInt(parent1Id, 10);
+    const idB = parseInt(parent2Id, 10);
+    if (!idA || !idB) return { ok: false, error: 'Thiếu ID bố/mẹ.' };
+    if (!window.__PORTAL_CSRF__ || !window.__PORTAL_INSTANCES__) {
+      await liveSyncPortal(false);
+    }
+    if (!window.__PORTAL_CSRF__) {
+      return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    }
+    const instMap = window.__PORTAL_INSTANCES__ || {};
+    const usedUids = new Set();
+    const pickBreedUid = (speciesId) => {
+      const list = (instMap[speciesId] || []).slice().sort((a, b) => {
+        const aReady = (a.level || 1) >= 4 ? 1 : 0;
+        const bReady = (b.level || 1) >= 4 ? 1 : 0;
+        return (bReady - aReady) || ((b.level || 1) - (a.level || 1)) || ((b.cp || 0) - (a.cp || 0));
+      });
+      const ready = list.find(x => !usedUids.has(x.dragon_uid) && (x.level || 1) >= 4);
+      const any = ready || list.find(x => !usedUids.has(x.dragon_uid));
+      if (!any) return { uid: null, level: 0, missing: true };
+      usedUids.add(any.dragon_uid);
+      return { uid: any.dragon_uid, level: any.level || 1, missing: false };
+    };
+
+    const p1 = pickBreedUid(idA);
+    if (p1.missing) return { ok: false, error: 'Bạn chưa sở hữu ' + (BY_ID[idA]?.code || '#' + idA) + ' ' + (BY_ID[idA]?.name || '') + '.' };
+    const p2 = pickBreedUid(idB);
+    if (p2.missing) return { ok: false, error: 'Thiếu cá thể thứ 2 cho ' + (BY_ID[idB]?.code || '#' + idB) + ' ' + (BY_ID[idB]?.name || '') + '.' };
+    if (p1.level < 4) return { ok: false, error: (BY_ID[idA]?.name || '#' + idA) + ' mới Lv.' + p1.level + ' (cần Lv.4+ để lai).' };
+    if (p2.level < 4) return { ok: false, error: (BY_ID[idB]?.name || '#' + idB) + ' mới Lv.' + p2.level + ' (cần Lv.4+ để lai).' };
+
+    const useStone = !!(opts && opts.useBreedStone);
+    const postBreed = async () => fetch('/api/portal/me/breed', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'accept': '*/*',
+        'content-type': 'application/json',
+        'x-csrf-token': window.__PORTAL_CSRF__,
+      },
+      body: JSON.stringify({
+        parent1_uid: p1.uid,
+        parent2_uid: p2.uid,
+        use_breed_stone: useStone,
+      }),
+    });
+
+    let resp = await postBreed();
+    if (resp.status === 403) {
+      await liveSyncPortal(false);
+      resp = await postBreed();
+    }
+    let data = null;
+    try { data = await resp.json(); } catch (e) {}
+    if (!resp.ok || (data && data.ok === false)) {
+      return { ok: false, error: (data && (data.error || data.message)) || ('HTTP ' + resp.status) };
+    }
+    await liveSyncPortal(false);
+    return {
+      ok: true,
+      message: (data && (data.message || data.result_text)) || 'Đã gửi lệnh lai tạo lên Portal!',
+      data,
+    };
+  };
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') window.parent.postMessage('DR_HELPER_CLOSE', '*');
   });
