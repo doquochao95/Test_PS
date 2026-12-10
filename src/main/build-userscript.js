@@ -460,6 +460,41 @@ function buildUserscript() {
       data,
     };
   };
+
+  async function postPortalEmptyAction(url, fallbackMsg) {
+    if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
+    if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    const doPost = () => fetch(url, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'accept': '*/*',
+        'x-csrf-token': window.__PORTAL_CSRF__,
+      },
+      body: null,
+    });
+    let resp = await doPost();
+    if (resp.status === 403) {
+      await liveSyncPortal(false);
+      resp = await doPost();
+    }
+    let data = null;
+    try { data = await resp.json(); } catch (e) {}
+    if (!resp.ok || (data && data.ok === false)) {
+      return { ok: false, error: (data && (data.error || data.message)) || ('HTTP ' + resp.status) };
+    }
+    await liveSyncPortal(false);
+    const dragonName = data?.dragon?.name_vi || data?.hatched?.name_vi || data?.dragon_name || '';
+    return {
+      ok: true,
+      message: (data && (data.message || data.result_text)) || (dragonName ? fallbackMsg + ' (' + dragonName + ')' : fallbackMsg),
+      data,
+    };
+  }
+
+  window.claimBreedingSlot = (slotId) => postPortalEmptyAction('/api/portal/me/breeding/' + encodeURIComponent(slotId) + '/claim', 'Đã chuyển trứng vào Lò Ấp!');
+  window.hatchEggSlot = (slotId) => postPortalEmptyAction('/api/portal/me/hatchery/' + encodeURIComponent(slotId) + '/hatch', 'Đã nở trứng thành công!');
+
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') window.parent.postMessage('DR_HELPER_CLOSE', '*');
   });

@@ -2553,6 +2553,9 @@ function renderBreedStateHtml(bm, extraStyle) {
               '<span>' + (sl.egg_element_emoji || '') + ' ' + (sl.egg_element_name || sl.egg_element || '') + '</span>' +
               (sl.is_legendary_hype ? '<span class="rate-pill" style="margin:0">🌟 Hype</span>' : '') +
               '<b data-breed-rem="' + (sl.remaining_sec || 0) + '" data-breed-sync="' + (bm.syncedAt || Date.now()) + '" style="color:' + (rem <= 0 ? 'var(--green)' : 'var(--gold-light)') + '">' + fmtRemainSec(rem) + '</b>' +
+              (sl.slot_id && typeof window.claimBreedingSlot === 'function'
+                ? '<button type="button" class="breed-mini-btn" data-ready-btn="1" style="' + (rem <= 0 ? '' : 'display:none;') + 'background:rgba(16,185,129,0.2);border-color:rgba(52,211,153,0.55);color:#a7f3d0" onclick="handleClaimSlot(' + sl.slot_id + ',this)">🥚 Đem ấp</button>'
+                : '') +
             '</div>' +
           '</div>' +
           '<div style="height:4px;background:var(--inset);border-radius:999px;overflow:hidden"><div style="width:' + pct + '%;height:100%;background:' + (rem <= 0 ? 'var(--green)' : 'linear-gradient(90deg,#f59e0b,#eab308)') + '"></div></div>' +
@@ -2572,7 +2575,12 @@ function renderBreedStateHtml(bm, extraStyle) {
               '<b>Trứng ' + (sl.egg_element_emoji || '') + ' ' + (sl.egg_element_name || sl.egg_element || '') + '</b>' +
               (sl.source ? '<span style="color:var(--muted);font-size:11px">(' + sl.source + ')</span>' : '') +
             '</div>' +
-            '<b data-breed-rem="' + (sl.remaining_sec || 0) + '" data-breed-sync="' + (bm.syncedAt || Date.now()) + '" style="font-size:11.5px;color:' + (rem <= 0 ? 'var(--green)' : 'var(--gold-light)') + '">' + (rem <= 0 ? '✅ Sẵn sàng ấp!' : fmtRemainSec(rem)) + '</b>' +
+            '<div style="display:flex;align-items:center;gap:6px">' +
+              '<b data-breed-rem="' + (sl.remaining_sec || 0) + '" data-breed-sync="' + (bm.syncedAt || Date.now()) + '" style="font-size:11.5px;color:' + (rem <= 0 ? 'var(--green)' : 'var(--gold-light)') + '">' + (rem <= 0 ? '✅ Sẵn sàng ấp!' : fmtRemainSec(rem)) + '</b>' +
+              (sl.slot_id && typeof window.hatchEggSlot === 'function'
+                ? '<button type="button" class="breed-mini-btn" data-ready-btn="1" style="' + (rem <= 0 ? '' : 'display:none;') + 'background:rgba(16,185,129,0.2);border-color:rgba(52,211,153,0.55);color:#a7f3d0" onclick="handleHatchSlot(' + sl.slot_id + ',this)">🐣 Nở' + (sl.hatch_cost_gold ? ' (' + Math.round(sl.hatch_cost_gold / 1000) + 'k)' : '') + '</button>'
+                : '') +
+            '</div>' +
           '</div>' +
           '<div style="height:4px;background:var(--inset);border-radius:999px;overflow:hidden"><div style="width:' + pct + '%;height:100%;background:' + (rem <= 0 ? 'var(--green)' : 'linear-gradient(90deg,#38bdf8,#0ea5e9)') + '"></div></div>' +
         '</div>';
@@ -2580,13 +2588,42 @@ function renderBreedStateHtml(bm, extraStyle) {
     : '<div style="color:var(--muted);font-size:12px">Lò Ấp đang trống.</div>';
 
   return '<div class="calc-card" style="grid-column:1 / -1;' + (extraStyle || '') + '">' +
-    '<h3>🥚 Trạng Thái Hang Lai (' + bSlots.length + '/' + (bs.max_breed_slots || 2) + ') &amp; Lò Ấp (' + hSlots.length + '/' + (bs.max_hatch_slots || 4) + ') • Pity: ' + (bs.pity_breed || 0) + '/' + (bs.pity_threshold || 10) + '</h3>' +
+    '<h3>🥚 Trạng Thái Hang Lai (' + bSlots.length + '/' + (bs.max_breed_slots || 2) + ') &amp; Lò Ấp (' + hSlots.length + '/' + (bs.max_hatch_slots || 4) + ') • Pity: ' + (bs.pity_breed || 0) + '/' + (bs.pity_threshold || 10) + '<span class="breed-state-msg" style="margin-left:8px;font-size:11.5px;font-weight:600"></span></h3>' +
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px">' +
       '<div class="calc-list">' + bHtml + '</div>' +
       '<div class="calc-list">' + hHtml + '</div>' +
     '</div>' +
   '</div>';
 }
+
+async function runSlotAction(fn, slotId, btn) {
+  if (typeof fn !== 'function') return;
+  const orig = btn ? btn.textContent : '';
+  const msgEl = btn ? btn.closest('.calc-card')?.querySelector('.breed-state-msg') : null;
+  if (btn) { btn.disabled = true; btn.textContent = '⏳...'; }
+  if (msgEl) msgEl.innerHTML = '';
+  try {
+    const res = await fn(slotId);
+    if (res && res.ok) {
+      document.querySelectorAll('.breed-state-msg').forEach(el => {
+        el.innerHTML = '<span style="color:var(--green)">✅ ' + (res.message || 'Thành công!') + '</span>';
+      });
+    } else {
+      const err = res?.error || 'Thao tác thất bại';
+      if (msgEl) msgEl.innerHTML = '<span style="color:var(--red)">⚠️ ' + err + '</span>';
+      else alert('⚠️ ' + err);
+    }
+  } catch (e) {
+    const err = e?.message || 'Lỗi kết nối';
+    if (msgEl) msgEl.innerHTML = '<span style="color:var(--red)">⚠️ ' + err + '</span>';
+    else alert('⚠️ ' + err);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = orig; }
+  }
+}
+
+function handleClaimSlot(slotId, btn) { return runSlotAction(window.claimBreedingSlot, slotId, btn); }
+function handleHatchSlot(slotId, btn) { return runSlotAction(window.hatchEggSlot, slotId, btn); }
 
 if (!window.__BREED_TICKER__) {
   window.__BREED_TICKER__ = setInterval(() => {
@@ -2599,7 +2636,11 @@ if (!window.__BREED_TICKER__) {
       const elapsed = syncAt ? Math.floor((Date.now() - syncAt) / 1000) : 0;
       const rem = Math.max(0, baseRem - elapsed);
       el.textContent = fmtRemainSec(rem);
-      if (rem <= 0) el.style.color = 'var(--green)';
+      if (rem <= 0) {
+        el.style.color = 'var(--green)';
+        const rbtn = el.closest('.recipe-item')?.querySelector('[data-ready-btn]');
+        if (rbtn) rbtn.style.display = '';
+      }
     });
   }, 1000);
 }
