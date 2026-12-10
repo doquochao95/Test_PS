@@ -701,7 +701,8 @@ function buildUserscript() {
   }
 
   const RECALL_RARITY_ORDER = ['C', 'R', 'VR', 'E', 'L', 'M', 'H'];
-  function findRecallCandidates(dragons, rc) {
+  const isDragonOnIsland = (d) => Boolean(d && (d.on_island || d.habitat_id != null || d.habitat_info != null));
+  function findRecallCandidates(dragons, rc, trainingUid) {
     const maxIdx = Math.max(0, RECALL_RARITY_ORDER.indexOf(String(rc.maxRarity || 'R').toUpperCase()));
     const groups = {};
     (dragons || []).forEach(d => {
@@ -719,7 +720,7 @@ function buildUserscript() {
         ((Number(b.level) || 1) - (Number(a.level) || 1)) ||
         ((Number(b.stars) || 0) - (Number(a.stars) || 0)) ||
         (Number(!!b.is_shiny) - Number(!!a.is_shiny)) ||
-        (Number(!!b.on_island) - Number(!!a.on_island)) ||
+        (Number(isDragonOnIsland(b)) - Number(isDragonOnIsland(a))) ||
         (Number(!!b.trade_locked) - Number(!!a.trade_locked))
       );
       for (let i = 1; i < arr.length; i++) {
@@ -729,7 +730,9 @@ function buildUserscript() {
         const rIdx = RECALL_RARITY_ORDER.indexOf(String(d.rarity || '').toUpperCase());
         if (rIdx < 0 || rIdx > maxIdx) continue;
         if (rc.keepShiny && d.is_shiny) continue;
-        if (rc.keepOnIsland && d.on_island) continue;
+        if (rc.keepOnIsland && isDragonOnIsland(d)) continue;
+        if (d.status && String(d.status).toUpperCase() !== 'IDLE') continue;
+        if (trainingUid && d.dragon_uid === trainingUid) continue;
         if (d.in_team || d.is_breeding || d.busy || d.on_expedition || d.can_recall === false) continue;
         out.push(d);
       }
@@ -740,6 +743,7 @@ function buildUserscript() {
   async function runRecallPass(manualTrigger) {
     const rc = Object.assign(defaultRecallCfg(), autoState.cfg.recall || {});
     let dragons = [];
+    let trainingUid = '';
     try {
       const r = await fetch('/api/portal/me/dragons_full', { credentials: 'include' });
       if (!r.ok) {
@@ -748,11 +752,12 @@ function buildUserscript() {
       }
       const j = await r.json();
       dragons = Array.isArray(j?.dragons) ? j.dragons : (Array.isArray(j) ? j : []);
+      trainingUid = j?.active_training?.dragon_uid || '';
     } catch (e) {
       if (manualTrigger) pushAutoLog('⚠️ Lỗi tải /api/portal/me/dragons_full.');
       return 0;
     }
-    const cands = findRecallCandidates(dragons, rc);
+    const cands = findRecallCandidates(dragons, rc, trainingUid);
     if (!cands.length) {
       if (manualTrigger) pushAutoLog('ℹ️ Không có rồng dư (Lv.1, ≤ ' + rc.maxRarity + ') đủ điều kiện phân rã.');
       return 0;
