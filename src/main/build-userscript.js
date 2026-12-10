@@ -75,6 +75,7 @@ function buildUserscript() {
             if (me.csrf_token) window.__PORTAL_CSRF__ = me.csrf_token;
             if (me.team_slots) window.__PORTAL_TEAM_SLOTS__ = me.team_slots;
             window.__PORTAL_PLAYER__ = me.player || null;
+            window.__PORTAL_BREED_PLAN__ = me.breeding_plan || null;
             window.__PORTAL_BREED_META__ = {
               breed_stones: Number(me.player?.breed_stones) || 0,
               breeding_state: me.breeding_state || null,
@@ -497,6 +498,241 @@ function buildUserscript() {
   window.claimBreedingSlot = (slotId) => postPortalEmptyAction('/api/portal/me/breeding/' + encodeURIComponent(slotId) + '/claim', 'Đã chuyển trứng vào Lò Ấp!');
   window.hatchEggSlot = (slotId) => postPortalEmptyAction('/api/portal/me/hatchery/' + encodeURIComponent(slotId) + '/hatch', 'Đã nở trứng thành công!');
 
+  // ================= AUTO HANG LAI & LO AP (PER-SLOT) =================
+  const AUTO_CFG_KEY = 'dr_auto_breed_cfg_v3';
+  const defaultBreedSlot = () => ({ autoClaim: false, autoBreed: false, queue: [{ p1Id: 1, p2Id: 2, useStone: false }] });
+  const defaultHatchSlot = () => ({ autoHatch: false });
+  const loadAutoCfg = () => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(AUTO_CFG_KEY) || '{}');
+      return {
+        minGold: Math.max(0, Number(saved.minGold) || 0),
+        breedSlots: (saved.breedSlots && typeof saved.breedSlots === 'object') ? saved.breedSlots : {},
+        hatchSlots: (saved.hatchSlots && typeof saved.hatchSlots === 'object') ? saved.hatchSlots : {},
+      };
+    } catch (e) {
+      return { minGold: 0, breedSlots: {}, hatchSlots: {} };
+    }
+  };
+  const autoState = {
+    enabled: false,
+    busy: false,
+    timerId: null,
+    nextAt: 0,
+    cfg: loadAutoCfg(),
+    logs: [],
+  };
+  const getBreedSlotCfg = (idx) => {
+    const raw = autoState.cfg.breedSlots[String(idx)] || {};
+    const cfg = Object.assign(defaultBreedSlot(), raw);
+    if (!Array.isArray(cfg.queue) || !cfg.queue.length) {
+      cfg.queue = [{ p1Id: Number(raw.p1Id) || 1, p2Id: Number(raw.p2Id) || 2, useStone: !!raw.useStone }];
+    }
+    return cfg;
+  };
+  const getHatchSlotCfg = (idx) => Object.assign(defaultHatchSlot(), autoState.cfg.hatchSlots[String(idx)] || {});
+  const saveAutoCfg = () => {
+    try { localStorage.setItem(AUTO_CFG_KEY, JSON.stringify(autoState.cfg)); } catch (e) {}
+  };
+  const notifyAutoUi = () => {
+    try { window.parent.postMessage({ type: 'DR_AUTO_STATUS', enabled: autoState.enabled }, '*'); } catch (e) {}
+    if (typeof window.onAutoBreedUpdate === 'function') window.onAutoBreedUpdate();
+  };
+  const pushAutoLog = (msg) => {
+    const t = new Date().toLocaleTimeString('vi-VN', { hour12: false });
+    autoState.logs.unshift('[' + t + '] ' + msg);
+    if (autoState.logs.length > 25) autoState.logs.length = 25;
+    notifyAutoUi();
+  };
+  const sleepMs = (ms) => new Promise(r => setTimeout(r, ms));
+
+  function scheduleNextAutoTick(delayMs) {
+    if (autoState.timerId) { clearTimeout(autoState.timerId); autoState.timerId = null; }
+    if (!autoState.enabled) { autoState.nextAt = 0; return; }
+    let ms = delayMs;
+    if (ms == null) {
+      const bm = window.__PORTAL_BREED_META__ || {};
+      const bs = bm.breeding_state || {};
+      const elapsed = bm.syncedAt ? Math.floor((Date.now() - bm.syncedAt) / 1000) : 0;
+      const rems = [];
+      (bs.hatchery_slots || []).forEach(s => {
+        if (getHatchSlotCfg(s.slot_index || 1).autoHatch) {
+          rems.push(s.ready ? 0 : Math.max(0, (s.remaining_sec || 0) - elapsed));
+        }
+      });
+      (bs.breeding_slots || []).forEach(s => {
+        if (getBreedSlotCfg(s.slot_index || 1).autoClaim) {
+          rems.push(s.ready ? 0 : Math.max(0, (s.remaining_sec || 0) - elapsed));
+        }
+      });
+      const posRems = rems.filter(r => r > 0);
+      if (posRems.length) {
+        const minSec = Math.min(...posRems);
+        ms = Math.min(60000, Math.max(4000, (minSec + 2) * 1000));
+      } else {
+        ms = 20000;
+      }
+    }
+    autoState.nextAt = Date.now() + ms;
+    autoState.timerId = setTimeout(() => runAutoCycle(false), ms);
+  }
+
+  async function runAutoCycle(forceSync) {
+    if (!autoState.enabled || autoState.busy) return;
+    autoState.busy = true;
+    notifyAutoUi();
+    let backoffMs = null;
+    try {
+      const age = Date.now() - (window.__PORTAL_BREED_META__?.syncedAt || 0);
+      if (forceSync || !window.__PORTAL_BREED_META__?.breeding_state || age >= 12000) {
+        await liveSyncPortal(false);
+      }
+
+      const getMeta = () => {
+        const bm = window.__PORTAL_BREED_META__ || {};
+        const bs = bm.breeding_state || {};
+        const p = window.__PORTAL_PLAYER__ || {};
+        const elapsed = bm.syncedAt ? Math.floor((Date.now() - bm.syncedAt) / 1000) : 0;
+        return { bm, bs, p, gold: Number(p.gold || 0), elapsed };
+      };
+
+      // 1. Auto Hatch (per hatchery slot)
+      for (let guard = 0; guard < 6 && autoState.enabled; guard++) {
+        const { bs, gold, elapsed } = getMeta();
+        const readyHatch = (bs.hatchery_slots || []).find(s =>
+          s.slot_id &&
+          getHatchSlotCfg(s.slot_index || 1).autoHatch &&
+          (s.ready || Math.max(0, (s.remaining_sec || 0) - elapsed) <= 0)
+        );
+        if (!readyHatch) break;
+        const cost = Number(readyHatch.hatch_cost_gold || 0);
+        if (gold < cost || (gold - cost) < autoState.cfg.minGold) {
+          pushAutoLog('⏸️ [Ấp #' + readyHatch.slot_index + '] Không đủ Vàng giữ ngưỡng (' + gold.toLocaleString() + '/' + (cost + autoState.cfg.minGold).toLocaleString() + ').');
+          backoffMs = 30000;
+          break;
+        }
+        const res = await window.hatchEggSlot(readyHatch.slot_id);
+        if (res.ok) {
+          pushAutoLog('🐣 [Ấp #' + readyHatch.slot_index + '] ' + res.message);
+          await sleepMs(1600);
+        } else {
+          pushAutoLog('⚠️ [Ấp #' + readyHatch.slot_index + '] ' + res.error);
+          backoffMs = 30000;
+          break;
+        }
+      }
+
+      // 2. Auto Claim (per breeding slot -> Hatchery)
+      for (let guard = 0; guard < 4 && autoState.enabled; guard++) {
+        const { bs, elapsed } = getMeta();
+        const hUsed = (bs.hatchery_slots || []).length;
+        const hMax = bs.max_hatch_slots || 4;
+        if (hUsed >= hMax) break;
+        const readyClaim = (bs.breeding_slots || []).find(s =>
+          s.slot_id &&
+          getBreedSlotCfg(s.slot_index || 1).autoClaim &&
+          (s.ready || Math.max(0, (s.remaining_sec || 0) - elapsed) <= 0)
+        );
+        if (!readyClaim) break;
+        const res = await window.claimBreedingSlot(readyClaim.slot_id);
+        if (res.ok) {
+          pushAutoLog('🥚 [Ô #' + readyClaim.slot_index + '] ' + res.message);
+          await sleepMs(1600);
+        } else {
+          pushAutoLog('⚠️ [Ô #' + readyClaim.slot_index + '] ' + res.error);
+          backoffMs = 30000;
+          break;
+        }
+      }
+
+      // 3. Auto Breed (per empty breeding slot, iterating pair queue)
+      const { bs: bsInit } = getMeta();
+      const bMax = bsInit.max_breed_slots || 2;
+      for (let slotIdx = 1; slotIdx <= bMax && autoState.enabled; slotIdx++) {
+        const { bs, gold } = getMeta();
+        const bSlots = bs.breeding_slots || [];
+        if (bSlots.length >= bMax) break;
+        const occupied = bSlots.some(s => Number(s.slot_index) === slotIdx);
+        if (occupied) continue;
+
+        const sc = getBreedSlotCfg(slotIdx);
+        if (!sc.autoBreed) continue;
+        if (gold <= autoState.cfg.minGold) {
+          pushAutoLog('⏸️ [Ô #' + slotIdx + '] Vàng hiện tại (' + gold.toLocaleString() + ') ≤ ngưỡng giữ (' + autoState.cfg.minGold.toLocaleString() + ').');
+          backoffMs = 30000;
+          continue;
+        }
+
+        const queue = Array.isArray(sc.queue) ? sc.queue : [];
+        let bred = false;
+        for (let qi = 0; qi < queue.length && autoState.enabled; qi++) {
+          const item = queue[qi];
+          const p1 = Number(item && item.p1Id) || 0;
+          const p2 = Number(item && item.p2Id) || 0;
+          if (!p1 || !p2) continue;
+          const res = await window.breedViaPortal(p1, p2, { useBreedStone: !!(item && item.useStone) });
+          if (res.ok) {
+            pushAutoLog('❤️ [Ô #' + slotIdx + '] Lai cặp #' + (qi + 1) + ' (#' + p1 + ' + #' + p2 + '): ' + res.message);
+            bred = true;
+            await sleepMs(1600);
+            break;
+          } else {
+            pushAutoLog('⏭️ [Ô #' + slotIdx + '] Bỏ qua cặp #' + (qi + 1) + ' (#' + p1 + ' + #' + p2 + '): ' + res.error);
+          }
+        }
+        if (!bred) backoffMs = 30000;
+      }
+    } catch (err) {
+      pushAutoLog('⚠️ Lỗi chu kỳ Auto: ' + (err?.message || err));
+      backoffMs = 30000;
+    } finally {
+      autoState.busy = false;
+      scheduleNextAutoTick(backoffMs);
+      notifyAutoUi();
+    }
+  }
+
+  window.getAutoBreedState = () => ({
+    enabled: autoState.enabled,
+    busy: autoState.busy,
+    nextAt: autoState.nextAt,
+    cfg: Object.assign({}, autoState.cfg),
+    getBreedSlot: getBreedSlotCfg,
+    getHatchSlot: getHatchSlotCfg,
+    logs: autoState.logs.slice(),
+  });
+  window.updateAutoBreedConfig = (patch) => {
+    Object.assign(autoState.cfg, patch || {});
+    saveAutoCfg();
+    notifyAutoUi();
+  };
+  window.updateBreedSlotCfg = (slotIdx, patch) => {
+    const k = String(slotIdx);
+    autoState.cfg.breedSlots[k] = Object.assign(getBreedSlotCfg(k), patch || {});
+    saveAutoCfg();
+    notifyAutoUi();
+  };
+  window.updateHatchSlotCfg = (slotIdx, patch) => {
+    const k = String(slotIdx);
+    autoState.cfg.hatchSlots[k] = Object.assign(getHatchSlotCfg(k), patch || {});
+    saveAutoCfg();
+    notifyAutoUi();
+  };
+  window.toggleAutoBreed = (force) => {
+    const next = typeof force === 'boolean' ? force : !autoState.enabled;
+    autoState.enabled = next;
+    if (next) {
+      pushAutoLog('▶️ Đã BẬT Auto Hang Lai & Lò Ấp.');
+      runAutoCycle(true);
+    } else {
+      if (autoState.timerId) { clearTimeout(autoState.timerId); autoState.timerId = null; }
+      autoState.nextAt = 0;
+      pushAutoLog('⏹️ Đã DỪNG Auto.');
+      notifyAutoUi();
+    }
+  };
+  window.runAutoBreedNow = () => runAutoCycle(true);
+
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape') window.parent.postMessage('DR_HELPER_CLOSE', '*');
   });
@@ -594,6 +830,17 @@ function buildUserscript() {
   fab.addEventListener('click', toggleOverlay);
   window.addEventListener('message', (e) => {
     if (e.data === 'DR_HELPER_CLOSE') closeOverlay();
+    else if (e.data && e.data.type === 'DR_AUTO_STATUS') {
+      if (e.data.enabled) {
+        fab.textContent = '🐉 Sơ Đồ & 3v3 • 🤖 Auto ON';
+        fab.style.borderColor = 'rgba(52, 211, 153, 0.85)';
+        fab.style.color = '#6ee7b7';
+      } else {
+        fab.textContent = '🐉 Sơ Đồ & 3v3';
+        fab.style.borderColor = 'rgba(246, 213, 142, 0.55)';
+        fab.style.color = '#f6d58e';
+      }
+    }
   });
   window.addEventListener('keydown', (e) => {
     if (e.altKey && (e.key === 'd' || e.key === 'D')) {

@@ -2563,30 +2563,97 @@ function renderBreedStateHtml(bm, extraStyle) {
   const pityBreed = bs.pity_breed ?? 0;
   const pityThresh = bs.pity_threshold ?? 10;
 
+  const autoSt = (typeof window.getAutoBreedState === 'function') ? window.getAutoBreedState() : null;
+  const slotDragonOpts = (selectedId) => DATA.dragons
+    .filter(d => d.owned || d.id === selectedId)
+    .concat(DATA.dragons.filter(d => !d.owned && d.id !== selectedId))
+    .map(d => '<option value="' + d.id + '"' + (d.id === selectedId ? ' selected' : '') + '>' + d.code + ' ' + d.name + (d.owned ? ' (Lv.' + (d.owned.maxLevel || 1) + ')' : '') + '</option>')
+    .join('');
+
+  const resolveSlotParentId = (sl, num) => {
+    if (!sl) return 0;
+    const raw = num === 1 ? (sl.parent1_species_id ?? sl.parent1_id) : (sl.parent2_species_id ?? sl.parent2_id);
+    const byRaw = parseInt(String(raw || '').replace(/[^0-9]/g, ''), 10);
+    if (byRaw) return byRaw;
+    const spr = String(num === 1 ? (sl.parent1_sprite || '') : (sl.parent2_sprite || ''));
+    const m = spr.match(/\\/dragons\\/(\\d+)_/);
+    if (m) return parseInt(m[1], 10);
+    const nm = String(num === 1 ? (sl.parent1_name || '') : (sl.parent2_name || '')).trim();
+    if (nm) {
+      const found = DATA.dragons.find(d => d.name === nm);
+      if (found) return found.id;
+    }
+    return 0;
+  };
+
+  const renderSlotBreedCtrl = (idx, sl) => {
+    if (!autoSt) return '';
+    const sc = autoSt.getBreedSlot(idx);
+    const queue = Array.isArray(sc.queue) && sc.queue.length ? sc.queue : [{ p1Id: 1, p2Id: 2, useStone: false }];
+    const curP1 = resolveSlotParentId(sl, 1);
+    const curP2 = resolveSlotParentId(sl, 2);
+    const queueHtml = sc.autoBreed
+      ? '<div style="display:flex;flex-direction:column;gap:4px;width:100%;margin-top:4px">' +
+          queue.map((it, qi) =>
+            '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px">' +
+              '<span style="color:var(--gold);font-weight:700;min-width:18px">#' + (qi + 1) + '</span>' +
+              '<select style="padding:2px 5px;font-size:11px;max-width:145px" onchange="onSlotQueueEdit(' + idx + ',' + qi + ',1,this)">' + slotDragonOpts(it.p1Id || 1) + '</select>' +
+              '<span>+</span>' +
+              '<select style="padding:2px 5px;font-size:11px;max-width:145px" onchange="onSlotQueueEdit(' + idx + ',' + qi + ',2,this)">' + slotDragonOpts(it.p2Id || 2) + '</select>' +
+              '<label style="display:inline-flex;align-items:center;gap:2px;cursor:pointer" title="Dùng Đá lai"><input type="checkbox" ' + (it.useStone ? 'checked' : '') + ' onchange="onSlotQueueEdit(' + idx + ',' + qi + ',3,this)"> 💎</label>' +
+              (queue.length > 1 ? '<button type="button" class="breed-mini-btn" style="margin:0;padding:1px 6px;border-color:rgba(239,68,68,0.45);color:#fca5a5;background:rgba(239,68,68,0.12)" onclick="onSlotQueueRemove(' + idx + ',' + qi + ')" title="Xóa cặp này">✕</button>' : '') +
+            '</div>'
+          ).join('') +
+        '</div>'
+      : '';
+    return '<div style="display:flex;flex-direction:column;gap:4px;padding-top:4px;border-top:1px dashed var(--border-subtle);font-size:11px;color:var(--muted)">' +
+      '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">' +
+        '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:var(--text)"><input type="checkbox" ' + (sc.autoClaim ? 'checked' : '') + ' onchange="onSlotBreedClaim(' + idx + ',this)"> 🤖 Auto đem ấp</label>' +
+        '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;color:var(--text)"><input type="checkbox" ' + (sc.autoBreed ? 'checked' : '') + ' onchange="onSlotBreedAuto(' + idx + ',this,' + curP1 + ',' + curP2 + ')"> 🔁 Auto lai ô này</label>' +
+        (sc.autoBreed ? '<button type="button" class="breed-mini-btn" style="margin:0;padding:1px 7px" onclick="onSlotQueueAdd(' + idx + ')">+ Thêm cặp</button>' : '') +
+      '</div>' +
+      queueHtml +
+    '</div>';
+  };
+
+  const renderSlotHatchCtrl = (idx) => {
+    if (!autoSt) return '';
+    const hc = autoSt.getHatchSlot(idx);
+    return '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text);cursor:pointer;white-space:nowrap">' +
+      '<input type="checkbox" ' + (hc.autoHatch ? 'checked' : '') + ' onchange="onSlotHatchAuto(' + idx + ',this)"> 🤖 Auto nở</label>';
+  };
+
   const bCards = [];
   for (let idx = 1; idx <= maxBreed; idx++) {
     const sl = bSlots.find(x => Number(x.slot_index) === idx) || (bSlots.every(x => x.slot_index == null) ? bSlots[idx - 1] : null);
     if (!sl) {
       bCards.push(
-        '<div class="recipe-item" style="border-style:dashed;opacity:0.72;justify-content:space-between">' +
-          '<span style="font-size:12px"><span class="badge" style="margin:0">Ô #' + idx + '</span> <span style="color:var(--muted)">Trống — Sẵn sàng lai tạo</span></span>' +
-          '<span style="color:var(--green);font-size:11px;font-weight:600">● Sẵn sàng</span>' +
+        '<div class="recipe-item" style="border-style:dashed;flex-direction:column;align-items:stretch;gap:5px;opacity:0.88">' +
+          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">' +
+            '<span style="font-size:12px"><span class="badge" style="margin:0">Ô #' + idx + '</span> <span style="color:var(--muted)">Trống — Sẵn sàng lai tạo</span></span>' +
+            '<span style="color:var(--green);font-size:11px;font-weight:600">● Sẵn sàng</span>' +
+          '</div>' +
+          renderSlotBreedCtrl(idx, null) +
         '</div>'
       );
       continue;
     }
     const rem = sl.ready ? 0 : Math.max(0, (sl.remaining_sec || 0) - elapsed);
     const pct = rem <= 0 ? 100 : (sl.total_sec ? Math.min(100, Math.round(((sl.total_sec - rem) / sl.total_sec) * 100)) : (sl.progress_pct || 0));
+    const p1IdNum = resolveSlotParentId(sl, 1);
+    const p2IdNum = resolveSlotParentId(sl, 2);
+    const p1Code = p1IdNum ? ('#' + String(p1IdNum).padStart(3, '0') + ' ') : '';
+    const p2Code = p2IdNum ? ('#' + String(p2IdNum).padStart(3, '0') + ' ') : '';
     bCards.push(
       '<div class="recipe-item" style="flex-direction:column;align-items:stretch;gap:5px">' +
         '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
           '<div style="display:flex;align-items:center;gap:6px;font-size:12px">' +
             '<span class="badge" style="margin:0">Ô #' + (sl.slot_index || idx) + '</span>' +
             (sl.parent1_sprite ? '<img src="' + sl.parent1_sprite + '" style="width:20px;height:20px;border-radius:50%;object-fit:cover" alt="">' : '') +
-            '<b>' + (sl.parent1_name || ('#' + sl.parent1_species_id)) + '</b> <span style="color:var(--muted)">Lv.' + (sl.parent1_level || 1) + '</span>' +
+            '<b>' + p1Code + (sl.parent1_name || '') + '</b> <span style="color:var(--muted)">Lv.' + (sl.parent1_level || 1) + '</span>' +
             '<span style="color:var(--gold)">+</span>' +
             (sl.parent2_sprite ? '<img src="' + sl.parent2_sprite + '" style="width:20px;height:20px;border-radius:50%;object-fit:cover" alt="">' : '') +
-            '<b>' + (sl.parent2_name || ('#' + sl.parent2_species_id)) + '</b> <span style="color:var(--muted)">Lv.' + (sl.parent2_level || 1) + '</span>' +
+            '<b>' + p2Code + (sl.parent2_name || '') + '</b> <span style="color:var(--muted)">Lv.' + (sl.parent2_level || 1) + '</span>' +
           '</div>' +
           '<div style="display:flex;align-items:center;gap:6px;font-size:11.5px">' +
             (sl.egg_sprite ? '<img src="' + sl.egg_sprite + '" style="width:18px;height:18px;object-fit:contain" alt="">' : '') +
@@ -2599,6 +2666,7 @@ function renderBreedStateHtml(bm, extraStyle) {
           '</div>' +
         '</div>' +
         '<div style="height:4px;background:var(--inset);border-radius:999px;overflow:hidden"><div style="width:' + pct + '%;height:100%;background:' + (rem <= 0 ? 'var(--green)' : 'linear-gradient(90deg,#f59e0b,#eab308)') + '"></div></div>' +
+        renderSlotBreedCtrl(idx, sl) +
       '</div>'
     );
   }
@@ -2609,9 +2677,12 @@ function renderBreedStateHtml(bm, extraStyle) {
     const sl = hSlots.find(x => Number(x.slot_index) === idx) || (hSlots.every(x => x.slot_index == null) ? hSlots[idx - 1] : null);
     if (!sl) {
       hCards.push(
-        '<div class="recipe-item" style="border-style:dashed;opacity:0.72;justify-content:space-between">' +
+        '<div class="recipe-item" style="border-style:dashed;opacity:0.85;justify-content:space-between;gap:8px">' +
           '<span style="font-size:12px"><span class="badge" style="margin:0">Ấp #' + idx + '</span> <span style="color:var(--muted)">Trống — Sẵn sàng ấp trứng</span></span>' +
-          '<span style="color:var(--green);font-size:11px;font-weight:600">● Sẵn sàng</span>' +
+          '<span style="display:flex;align-items:center;gap:8px">' +
+            renderSlotHatchCtrl(idx) +
+            '<span style="color:var(--green);font-size:11px;font-weight:600">● Sẵn sàng</span>' +
+          '</span>' +
         '</div>'
       );
       continue;
@@ -2620,14 +2691,15 @@ function renderBreedStateHtml(bm, extraStyle) {
     const pct = rem <= 0 ? 100 : (sl.total_sec ? Math.min(100, Math.round(((sl.total_sec - rem) / sl.total_sec) * 100)) : (sl.progress_pct || 0));
     hCards.push(
       '<div class="recipe-item" style="flex-direction:column;align-items:stretch;gap:5px">' +
-        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
           '<div style="display:flex;align-items:center;gap:6px;font-size:12px">' +
             '<span class="badge" style="margin:0">Ấp #' + (sl.slot_index || idx) + '</span>' +
             (sl.egg_sprite ? '<img src="' + sl.egg_sprite + '" style="width:20px;height:20px;object-fit:contain" alt="">' : '') +
             '<b>Trứng ' + (sl.egg_element_emoji || '') + ' ' + (sl.egg_element_name || sl.egg_element || '') + '</b>' +
             (sl.source ? '<span style="color:var(--muted);font-size:11px">(' + sl.source + ')</span>' : '') +
           '</div>' +
-          '<div style="display:flex;align-items:center;gap:6px">' +
+          '<div style="display:flex;align-items:center;gap:8px">' +
+            renderSlotHatchCtrl(idx) +
             '<b data-breed-rem="' + (sl.remaining_sec || 0) + '" data-breed-sync="' + (bm.syncedAt || Date.now()) + '" style="font-size:11.5px;color:' + (rem <= 0 ? 'var(--green)' : 'var(--gold-light)') + '">' + (rem <= 0 ? '✅ Sẵn sàng ấp!' : fmtRemainSec(rem)) + '</b>' +
             (sl.slot_id && typeof window.hatchEggSlot === 'function'
               ? '<button type="button" class="breed-mini-btn" data-ready-btn="1" style="' + (rem <= 0 ? '' : 'display:none;') + 'background:rgba(16,185,129,0.2);border-color:rgba(52,211,153,0.55);color:#a7f3d0" onclick="handleHatchSlot(' + sl.slot_id + ',this)">🐣 Nở' + (sl.hatch_cost_gold ? ' (' + Math.round(sl.hatch_cost_gold / 1000) + 'k)' : '') + '</button>'
@@ -2640,7 +2712,9 @@ function renderBreedStateHtml(bm, extraStyle) {
   }
   const hHtml = hCards.join('');
 
-  return '<div class="calc-card" style="grid-column:1 / -1;' + (extraStyle || '') + '">' +
+  const autoHtml = autoSt ? renderAutoBreedPanelHtml() : '';
+
+  return '<div class="calc-card breed-state-card" data-extra-style="' + (extraStyle || '') + '" style="grid-column:1 / -1;' + (extraStyle || '') + '">' +
     '<h3 style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">' +
       '<span>🥚 Hang Lai &amp; Lò Ấp</span>' +
       '<span class="pbar-pill" style="font-size:11px">🥚 Hang Lai: <b>' + bSlots.length + '/' + maxBreed + '</b> (Max ' + maxBreed + ')</span>' +
@@ -2648,12 +2722,88 @@ function renderBreedStateHtml(bm, extraStyle) {
       '<span class="pbar-pill" style="font-size:11px">✨ Pity Lai: <b>' + pityBreed + '/' + pityThresh + '</b></span>' +
       '<span class="breed-state-msg" style="margin-left:4px;font-size:11.5px;font-weight:600"></span>' +
     '</h3>' +
-    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px">' +
+    '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px">' +
       '<div class="calc-list">' + bHtml + '</div>' +
       '<div class="calc-list">' + hHtml + '</div>' +
     '</div>' +
+    autoHtml +
   '</div>';
 }
+
+function renderAutoBreedPanelHtml() {
+  if (typeof window.getAutoBreedState !== 'function') return '';
+  const st = window.getAutoBreedState();
+  const c = st.cfg || {};
+  const logsHtml = (st.logs && st.logs.length)
+    ? st.logs.map(l => '<div>' + l + '</div>').join('')
+    : '<div style="color:var(--muted)">Tích chọn 🤖 Auto ở từng Ô Hang Lai / Ô Ấp phía trên rồi bấm ▶ Bật Auto.</div>';
+
+  return '<div class="auto-breed-box" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:8px">' +
+    '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px">' +
+      '<button type="button" class="' + (st.enabled ? 'breed-mini-btn' : 'save-arena-btn') + '" style="margin:0;padding:4px 12px;font-size:12px" onclick="window.toggleAutoBreed()">' +
+        (st.enabled ? (st.busy ? '⏳ Đang xử lý...' : '⏹ Dừng Auto') : '▶ Bật Auto') +
+      '</button>' +
+      '<span style="font-size:11px;font-weight:700;color:' + (st.enabled ? 'var(--green)' : 'var(--muted)') + '">' + (st.enabled ? '● Đang chạy ngầm' : '○ Đang tắt') + '</span>' +
+      '<span style="display:inline-flex;align-items:center;gap:4px;color:var(--muted)">🪙 Giữ Vàng ≥ <input type="number" step="10000" min="0" value="' + (c.minGold || 0) + '" onchange="window.updateAutoBreedConfig({minGold:Math.max(0,Number(this.value)||0)})" style="width:86px;padding:3px 6px;font-size:11.5px;background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px"></span>' +
+    '</div>' +
+    '<div style="background:var(--inset);border:1px solid var(--border-subtle);border-radius:8px;padding:6px 10px;max-height:74px;overflow-y:auto;font-size:11px;line-height:1.45;color:var(--text)">' + logsHtml + '</div>' +
+  '</div>';
+}
+
+function onSlotBreedClaim(idx, el) {
+  if (typeof window.updateBreedSlotCfg === 'function') window.updateBreedSlotCfg(idx, { autoClaim: !!(el && el.checked) });
+}
+function onSlotBreedAuto(idx, el, curP1, curP2) {
+  if (typeof window.updateBreedSlotCfg !== 'function' || typeof window.getAutoBreedState !== 'function') return;
+  const checked = !!(el && el.checked);
+  const patch = { autoBreed: checked };
+  if (checked && curP1 && curP2) {
+    const sc = window.getAutoBreedState().getBreedSlot(idx);
+    const q = (sc.queue || []).slice();
+    if (!q.length || (q.length === 1 && q[0].p1Id === 1 && q[0].p2Id === 2)) {
+      patch.queue = [{ p1Id: curP1, p2Id: curP2, useStone: !!(q[0] && q[0].useStone) }];
+    }
+  }
+  window.updateBreedSlotCfg(idx, patch);
+}
+function onSlotQueueEdit(idx, qi, field, el) {
+  if (typeof window.updateBreedSlotCfg !== 'function' || typeof window.getAutoBreedState !== 'function') return;
+  const sc = window.getAutoBreedState().getBreedSlot(idx);
+  const q = (sc.queue || []).map(x => Object.assign({}, x));
+  if (!q[qi]) return;
+  if (field === 1) q[qi].p1Id = Number(el.value) || 1;
+  else if (field === 2) q[qi].p2Id = Number(el.value) || 2;
+  else if (field === 3) q[qi].useStone = !!(el && el.checked);
+  window.updateBreedSlotCfg(idx, { queue: q });
+}
+function onSlotQueueAdd(idx) {
+  if (typeof window.updateBreedSlotCfg !== 'function' || typeof window.getAutoBreedState !== 'function') return;
+  const sc = window.getAutoBreedState().getBreedSlot(idx);
+  const q = (sc.queue || []).map(x => Object.assign({}, x));
+  const last = q[q.length - 1] || { p1Id: 1, p2Id: 2, useStone: false };
+  q.push({ p1Id: last.p1Id, p2Id: last.p2Id, useStone: false });
+  window.updateBreedSlotCfg(idx, { autoBreed: true, queue: q });
+}
+function onSlotQueueRemove(idx, qi) {
+  if (typeof window.updateBreedSlotCfg !== 'function' || typeof window.getAutoBreedState !== 'function') return;
+  const sc = window.getAutoBreedState().getBreedSlot(idx);
+  const q = (sc.queue || []).filter((_, i) => i !== qi);
+  if (!q.length) q.push({ p1Id: 1, p2Id: 2, useStone: false });
+  window.updateBreedSlotCfg(idx, { queue: q });
+}
+function onSlotHatchAuto(idx, el) {
+  if (typeof window.updateHatchSlotCfg === 'function') window.updateHatchSlotCfg(idx, { autoHatch: !!(el && el.checked) });
+}
+
+window.onAutoBreedUpdate = function() {
+  if (!window.__PORTAL_BREED_META__) return;
+  document.querySelectorAll('.breed-state-card').forEach(card => {
+    const extra = card.getAttribute('data-extra-style') || '';
+    const tmp = document.createElement('div');
+    tmp.innerHTML = renderBreedStateHtml(window.__PORTAL_BREED_META__, extra);
+    if (tmp.firstElementChild) card.replaceWith(tmp.firstElementChild);
+  });
+};
 
 window.renderPortalPlayerBar = function() {
   const bar = document.getElementById('player-bar');
