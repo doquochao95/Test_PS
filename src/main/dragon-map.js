@@ -1250,6 +1250,29 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
   flex-wrap: wrap;
   gap: 10px;
 }
+.player-bar {
+  display: none;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 16px;
+  background: rgba(15, 13, 24, 0.92);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 11.5px;
+  color: var(--text);
+  flex-shrink: 0;
+}
+.pbar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--inset);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 9px;
+  white-space: nowrap;
+}
+.pbar-pill b { color: var(--gold-light); }
 @media (max-width: 1150px) {
   #drawer:not(.empty) {
     position: fixed;
@@ -1280,6 +1303,7 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
   </div>
   <div class="header-meta" id="hdr-meta"></div>
 </header>
+<div id="player-bar" class="player-bar"></div>
 
 <div class="main">
   <!-- TAB 1: GRAPH -->
@@ -2534,67 +2558,131 @@ function renderBreedStateHtml(bm, extraStyle) {
   const bSlots = Array.isArray(bs.breeding_slots) ? bs.breeding_slots : [];
   const hSlots = Array.isArray(bs.hatchery_slots) ? bs.hatchery_slots : [];
 
-  const bHtml = bSlots.length
-    ? bSlots.map(sl => {
-        const rem = sl.ready ? 0 : Math.max(0, (sl.remaining_sec || 0) - elapsed);
-        const pct = rem <= 0 ? 100 : (sl.total_sec ? Math.min(100, Math.round(((sl.total_sec - rem) / sl.total_sec) * 100)) : (sl.progress_pct || 0));
-        return '<div class="recipe-item" style="flex-direction:column;align-items:stretch;gap:5px">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
-            '<div style="display:flex;align-items:center;gap:6px;font-size:12px">' +
-              '<span class="badge" style="margin:0">Ô #' + (sl.slot_index || 1) + '</span>' +
-              (sl.parent1_sprite ? '<img src="' + sl.parent1_sprite + '" style="width:20px;height:20px;border-radius:50%;object-fit:cover" alt="">' : '') +
-              '<b>' + (sl.parent1_name || ('#' + sl.parent1_species_id)) + '</b> <span style="color:var(--muted)">Lv.' + (sl.parent1_level || 1) + '</span>' +
-              '<span style="color:var(--gold)">+</span>' +
-              (sl.parent2_sprite ? '<img src="' + sl.parent2_sprite + '" style="width:20px;height:20px;border-radius:50%;object-fit:cover" alt="">' : '') +
-              '<b>' + (sl.parent2_name || ('#' + sl.parent2_species_id)) + '</b> <span style="color:var(--muted)">Lv.' + (sl.parent2_level || 1) + '</span>' +
-            '</div>' +
-            '<div style="display:flex;align-items:center;gap:6px;font-size:11.5px">' +
-              (sl.egg_sprite ? '<img src="' + sl.egg_sprite + '" style="width:18px;height:18px;object-fit:contain" alt="">' : '') +
-              '<span>' + (sl.egg_element_emoji || '') + ' ' + (sl.egg_element_name || sl.egg_element || '') + '</span>' +
-              (sl.is_legendary_hype ? '<span class="rate-pill" style="margin:0">🌟 Hype</span>' : '') +
-              '<b data-breed-rem="' + (sl.remaining_sec || 0) + '" data-breed-sync="' + (bm.syncedAt || Date.now()) + '" style="color:' + (rem <= 0 ? 'var(--green)' : 'var(--gold-light)') + '">' + fmtRemainSec(rem) + '</b>' +
-              (sl.slot_id && typeof window.claimBreedingSlot === 'function'
-                ? '<button type="button" class="breed-mini-btn" data-ready-btn="1" style="' + (rem <= 0 ? '' : 'display:none;') + 'background:rgba(16,185,129,0.2);border-color:rgba(52,211,153,0.55);color:#a7f3d0" onclick="handleClaimSlot(' + sl.slot_id + ',this)">🥚 Đem ấp</button>'
-                : '') +
-            '</div>' +
-          '</div>' +
-          '<div style="height:4px;background:var(--inset);border-radius:999px;overflow:hidden"><div style="width:' + pct + '%;height:100%;background:' + (rem <= 0 ? 'var(--green)' : 'linear-gradient(90deg,#f59e0b,#eab308)') + '"></div></div>' +
-        '</div>';
-      }).join('')
-    : '<div style="color:var(--muted);font-size:12px">Hang Lai đang trống (' + (bs.max_breed_slots || 2) + ' ô sẵn sàng).</div>';
+  const maxBreed = Math.max(bSlots.length, bs.max_breed_slots ?? 2);
+  const maxHatch = Math.max(hSlots.length, bs.max_hatch_slots ?? 4);
+  const pityBreed = bs.pity_breed ?? 0;
+  const pityThresh = bs.pity_threshold ?? 10;
 
-  const hHtml = hSlots.length
-    ? hSlots.map(sl => {
-        const rem = sl.ready ? 0 : Math.max(0, (sl.remaining_sec || 0) - elapsed);
-        const pct = rem <= 0 ? 100 : (sl.total_sec ? Math.min(100, Math.round(((sl.total_sec - rem) / sl.total_sec) * 100)) : (sl.progress_pct || 0));
-        return '<div class="recipe-item" style="flex-direction:column;align-items:stretch;gap:5px">' +
-          '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">' +
-            '<div style="display:flex;align-items:center;gap:6px;font-size:12px">' +
-              '<span class="badge" style="margin:0">Ấp #' + (sl.slot_index || 1) + '</span>' +
-              (sl.egg_sprite ? '<img src="' + sl.egg_sprite + '" style="width:20px;height:20px;object-fit:contain" alt="">' : '') +
-              '<b>Trứng ' + (sl.egg_element_emoji || '') + ' ' + (sl.egg_element_name || sl.egg_element || '') + '</b>' +
-              (sl.source ? '<span style="color:var(--muted);font-size:11px">(' + sl.source + ')</span>' : '') +
-            '</div>' +
-            '<div style="display:flex;align-items:center;gap:6px">' +
-              '<b data-breed-rem="' + (sl.remaining_sec || 0) + '" data-breed-sync="' + (bm.syncedAt || Date.now()) + '" style="font-size:11.5px;color:' + (rem <= 0 ? 'var(--green)' : 'var(--gold-light)') + '">' + (rem <= 0 ? '✅ Sẵn sàng ấp!' : fmtRemainSec(rem)) + '</b>' +
-              (sl.slot_id && typeof window.hatchEggSlot === 'function'
-                ? '<button type="button" class="breed-mini-btn" data-ready-btn="1" style="' + (rem <= 0 ? '' : 'display:none;') + 'background:rgba(16,185,129,0.2);border-color:rgba(52,211,153,0.55);color:#a7f3d0" onclick="handleHatchSlot(' + sl.slot_id + ',this)">🐣 Nở' + (sl.hatch_cost_gold ? ' (' + Math.round(sl.hatch_cost_gold / 1000) + 'k)' : '') + '</button>'
-                : '') +
-            '</div>' +
+  const bCards = [];
+  for (let idx = 1; idx <= maxBreed; idx++) {
+    const sl = bSlots.find(x => Number(x.slot_index) === idx) || (bSlots.every(x => x.slot_index == null) ? bSlots[idx - 1] : null);
+    if (!sl) {
+      bCards.push(
+        '<div class="recipe-item" style="border-style:dashed;opacity:0.72;justify-content:space-between">' +
+          '<span style="font-size:12px"><span class="badge" style="margin:0">Ô #' + idx + '</span> <span style="color:var(--muted)">Trống — Sẵn sàng lai tạo</span></span>' +
+          '<span style="color:var(--green);font-size:11px;font-weight:600">● Sẵn sàng</span>' +
+        '</div>'
+      );
+      continue;
+    }
+    const rem = sl.ready ? 0 : Math.max(0, (sl.remaining_sec || 0) - elapsed);
+    const pct = rem <= 0 ? 100 : (sl.total_sec ? Math.min(100, Math.round(((sl.total_sec - rem) / sl.total_sec) * 100)) : (sl.progress_pct || 0));
+    bCards.push(
+      '<div class="recipe-item" style="flex-direction:column;align-items:stretch;gap:5px">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">' +
+          '<div style="display:flex;align-items:center;gap:6px;font-size:12px">' +
+            '<span class="badge" style="margin:0">Ô #' + (sl.slot_index || idx) + '</span>' +
+            (sl.parent1_sprite ? '<img src="' + sl.parent1_sprite + '" style="width:20px;height:20px;border-radius:50%;object-fit:cover" alt="">' : '') +
+            '<b>' + (sl.parent1_name || ('#' + sl.parent1_species_id)) + '</b> <span style="color:var(--muted)">Lv.' + (sl.parent1_level || 1) + '</span>' +
+            '<span style="color:var(--gold)">+</span>' +
+            (sl.parent2_sprite ? '<img src="' + sl.parent2_sprite + '" style="width:20px;height:20px;border-radius:50%;object-fit:cover" alt="">' : '') +
+            '<b>' + (sl.parent2_name || ('#' + sl.parent2_species_id)) + '</b> <span style="color:var(--muted)">Lv.' + (sl.parent2_level || 1) + '</span>' +
           '</div>' +
-          '<div style="height:4px;background:var(--inset);border-radius:999px;overflow:hidden"><div style="width:' + pct + '%;height:100%;background:' + (rem <= 0 ? 'var(--green)' : 'linear-gradient(90deg,#38bdf8,#0ea5e9)') + '"></div></div>' +
-        '</div>';
-      }).join('')
-    : '<div style="color:var(--muted);font-size:12px">Lò Ấp đang trống.</div>';
+          '<div style="display:flex;align-items:center;gap:6px;font-size:11.5px">' +
+            (sl.egg_sprite ? '<img src="' + sl.egg_sprite + '" style="width:18px;height:18px;object-fit:contain" alt="">' : '') +
+            '<span>' + (sl.egg_element_emoji || '') + ' ' + (sl.egg_element_name || sl.egg_element || '') + '</span>' +
+            (sl.is_legendary_hype ? '<span class="rate-pill" style="margin:0">🌟 Hype</span>' : '') +
+            '<b data-breed-rem="' + (sl.remaining_sec || 0) + '" data-breed-sync="' + (bm.syncedAt || Date.now()) + '" style="color:' + (rem <= 0 ? 'var(--green)' : 'var(--gold-light)') + '">' + fmtRemainSec(rem) + '</b>' +
+            (sl.slot_id && typeof window.claimBreedingSlot === 'function'
+              ? '<button type="button" class="breed-mini-btn" data-ready-btn="1" style="' + (rem <= 0 ? '' : 'display:none;') + 'background:rgba(16,185,129,0.2);border-color:rgba(52,211,153,0.55);color:#a7f3d0" onclick="handleClaimSlot(' + sl.slot_id + ',this)">🥚 Đem ấp</button>'
+              : '') +
+          '</div>' +
+        '</div>' +
+        '<div style="height:4px;background:var(--inset);border-radius:999px;overflow:hidden"><div style="width:' + pct + '%;height:100%;background:' + (rem <= 0 ? 'var(--green)' : 'linear-gradient(90deg,#f59e0b,#eab308)') + '"></div></div>' +
+      '</div>'
+    );
+  }
+  const bHtml = bCards.join('');
+
+  const hCards = [];
+  for (let idx = 1; idx <= maxHatch; idx++) {
+    const sl = hSlots.find(x => Number(x.slot_index) === idx) || (hSlots.every(x => x.slot_index == null) ? hSlots[idx - 1] : null);
+    if (!sl) {
+      hCards.push(
+        '<div class="recipe-item" style="border-style:dashed;opacity:0.72;justify-content:space-between">' +
+          '<span style="font-size:12px"><span class="badge" style="margin:0">Ấp #' + idx + '</span> <span style="color:var(--muted)">Trống — Sẵn sàng ấp trứng</span></span>' +
+          '<span style="color:var(--green);font-size:11px;font-weight:600">● Sẵn sàng</span>' +
+        '</div>'
+      );
+      continue;
+    }
+    const rem = sl.ready ? 0 : Math.max(0, (sl.remaining_sec || 0) - elapsed);
+    const pct = rem <= 0 ? 100 : (sl.total_sec ? Math.min(100, Math.round(((sl.total_sec - rem) / sl.total_sec) * 100)) : (sl.progress_pct || 0));
+    hCards.push(
+      '<div class="recipe-item" style="flex-direction:column;align-items:stretch;gap:5px">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px">' +
+          '<div style="display:flex;align-items:center;gap:6px;font-size:12px">' +
+            '<span class="badge" style="margin:0">Ấp #' + (sl.slot_index || idx) + '</span>' +
+            (sl.egg_sprite ? '<img src="' + sl.egg_sprite + '" style="width:20px;height:20px;object-fit:contain" alt="">' : '') +
+            '<b>Trứng ' + (sl.egg_element_emoji || '') + ' ' + (sl.egg_element_name || sl.egg_element || '') + '</b>' +
+            (sl.source ? '<span style="color:var(--muted);font-size:11px">(' + sl.source + ')</span>' : '') +
+          '</div>' +
+          '<div style="display:flex;align-items:center;gap:6px">' +
+            '<b data-breed-rem="' + (sl.remaining_sec || 0) + '" data-breed-sync="' + (bm.syncedAt || Date.now()) + '" style="font-size:11.5px;color:' + (rem <= 0 ? 'var(--green)' : 'var(--gold-light)') + '">' + (rem <= 0 ? '✅ Sẵn sàng ấp!' : fmtRemainSec(rem)) + '</b>' +
+            (sl.slot_id && typeof window.hatchEggSlot === 'function'
+              ? '<button type="button" class="breed-mini-btn" data-ready-btn="1" style="' + (rem <= 0 ? '' : 'display:none;') + 'background:rgba(16,185,129,0.2);border-color:rgba(52,211,153,0.55);color:#a7f3d0" onclick="handleHatchSlot(' + sl.slot_id + ',this)">🐣 Nở' + (sl.hatch_cost_gold ? ' (' + Math.round(sl.hatch_cost_gold / 1000) + 'k)' : '') + '</button>'
+              : '') +
+          '</div>' +
+        '</div>' +
+        '<div style="height:4px;background:var(--inset);border-radius:999px;overflow:hidden"><div style="width:' + pct + '%;height:100%;background:' + (rem <= 0 ? 'var(--green)' : 'linear-gradient(90deg,#38bdf8,#0ea5e9)') + '"></div></div>' +
+      '</div>'
+    );
+  }
+  const hHtml = hCards.join('');
 
   return '<div class="calc-card" style="grid-column:1 / -1;' + (extraStyle || '') + '">' +
-    '<h3>🥚 Trạng Thái Hang Lai (' + bSlots.length + '/' + (bs.max_breed_slots || 2) + ') &amp; Lò Ấp (' + hSlots.length + '/' + (bs.max_hatch_slots || 4) + ') • Pity: ' + (bs.pity_breed || 0) + '/' + (bs.pity_threshold || 10) + '<span class="breed-state-msg" style="margin-left:8px;font-size:11.5px;font-weight:600"></span></h3>' +
+    '<h3 style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">' +
+      '<span>🥚 Hang Lai &amp; Lò Ấp</span>' +
+      '<span class="pbar-pill" style="font-size:11px">🥚 Hang Lai: <b>' + bSlots.length + '/' + maxBreed + '</b> (Max ' + maxBreed + ')</span>' +
+      '<span class="pbar-pill" style="font-size:11px">🐣 Lò Ấp: <b>' + hSlots.length + '/' + maxHatch + '</b> (Max ' + maxHatch + ')</span>' +
+      '<span class="pbar-pill" style="font-size:11px">✨ Pity Lai: <b>' + pityBreed + '/' + pityThresh + '</b></span>' +
+      '<span class="breed-state-msg" style="margin-left:4px;font-size:11.5px;font-weight:600"></span>' +
+    '</h3>' +
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px">' +
       '<div class="calc-list">' + bHtml + '</div>' +
       '<div class="calc-list">' + hHtml + '</div>' +
     '</div>' +
   '</div>';
 }
+
+window.renderPortalPlayerBar = function() {
+  const bar = document.getElementById('player-bar');
+  if (!bar) return;
+  const p = window.__PORTAL_PLAYER__;
+  if (!p) { bar.style.display = 'none'; return; }
+  const bm = window.__PORTAL_BREED_META__ || {};
+  const bs = bm.breeding_state || {};
+  const bUsed = Array.isArray(bs.breeding_slots) ? bs.breeding_slots.length : 0;
+  const hUsed = Array.isArray(bs.hatchery_slots) ? bs.hatchery_slots.length : 0;
+  const maxBreed = bs.max_breed_slots ?? 2;
+  const maxHatch = bs.max_hatch_slots ?? 4;
+  const pityBreed = bs.pity_breed ?? p.pity_breed ?? 0;
+  const pityThresh = bs.pity_threshold ?? 10;
+  const stones = bm.breed_stones ?? p.breed_stones ?? 0;
+
+  bar.style.display = 'flex';
+  bar.innerHTML =
+    '<span class="pbar-pill">' + (p.vip_badge ? '<b>' + p.vip_badge + '</b> • ' : '👤 ') + '<b>' + (p.username || 'Player') + '</b> (' + ownedSet.size + '/' + DATA.count + ' loài)</span>' +
+    '<span class="pbar-pill">🪙 Vàng: <b>' + Number(p.gold || 0).toLocaleString() + '</b></span>' +
+    '<span class="pbar-pill">🍖 Food: <b>' + Number(p.food || 0).toLocaleString() + '</b></span>' +
+    '<span class="pbar-pill">💎 Gems: <b>' + Number(p.gems || 0).toLocaleString() + '</b></span>' +
+    '<span class="pbar-pill">🪨 Đá lai: <b>' + Number(stones).toLocaleString() + '</b></span>' +
+    '<span class="pbar-pill">🏆 ELO: <b>' + Number(p.arena_elo || 0).toLocaleString() + '</b></span>' +
+    '<span class="pbar-pill">🎲 Pity Gacha: <b>' + Number(p.pity_gacha || 0) + '</b></span>' +
+    '<span class="pbar-pill">🥚 Hang Lai: <b>' + bUsed + '/' + maxBreed + '</b></span>' +
+    '<span class="pbar-pill">🐣 Lò Ấp: <b>' + hUsed + '/' + maxHatch + '</b></span>' +
+    '<span class="pbar-pill">✨ Pity Lai: <b>' + pityBreed + '/' + pityThresh + '</b></span>';
+};
 
 async function runSlotAction(fn, slotId, btn) {
   if (typeof fn !== 'function') return;

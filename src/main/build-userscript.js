@@ -74,6 +74,7 @@ function buildUserscript() {
           if (me && (me.logged_in || me.player || (Array.isArray(me.dragons) && me.dragons.length))) {
             if (me.csrf_token) window.__PORTAL_CSRF__ = me.csrf_token;
             if (me.team_slots) window.__PORTAL_TEAM_SLOTS__ = me.team_slots;
+            window.__PORTAL_PLAYER__ = me.player || null;
             window.__PORTAL_BREED_META__ = {
               breed_stones: Number(me.player?.breed_stones) || 0,
               breeding_state: me.breeding_state || null,
@@ -227,6 +228,7 @@ function buildUserscript() {
       const sigEdges = DATA.edges.filter(e => e.type === 'signature').length;
       document.getElementById('hdr-meta').textContent =
         DATA.count + ' rồng • ' + sigEdges + ' Signature • ' + userTag;
+      if (typeof window.renderPortalPlayerBar === 'function') window.renderPortalPlayerBar();
 
       renderGraph();
       renderTree();
