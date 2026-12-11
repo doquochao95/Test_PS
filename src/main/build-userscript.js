@@ -456,24 +456,44 @@ function buildUserscript() {
       return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
     }
     const instMap = window.__PORTAL_INSTANCES__ || {};
+    const busyUids = new Set();
+    (window.__PORTAL_BREED_META__?.breeding_state?.breeding_slots || []).forEach(sl => {
+      if (sl?.parent1_uid) busyUids.add(sl.parent1_uid);
+      if (sl?.parent2_uid) busyUids.add(sl.parent2_uid);
+    });
+    const df = window.__PORTAL_DRAGONS_FULL__;
+    if (df?.active_training?.dragon_uid) busyUids.add(df.active_training.dragon_uid);
+    (df?.dragons || []).forEach(d => {
+      if (!d?.dragon_uid) return;
+      const st = String(d.status || 'IDLE').toUpperCase();
+      if ((st !== 'IDLE' && st !== 'STORAGE') || d.is_breeding || d.on_expedition || d.in_expedition || d.is_expedition || d.expedition_id) {
+        busyUids.add(d.dragon_uid);
+      }
+    });
+
     const usedUids = new Set();
     const pickBreedUid = (speciesId) => {
       const list = (instMap[speciesId] || []).slice().sort((a, b) => {
+        const aFree = !busyUids.has(a.dragon_uid) ? 1 : 0;
+        const bFree = !busyUids.has(b.dragon_uid) ? 1 : 0;
         const aReady = (a.level || 1) >= 4 ? 1 : 0;
         const bReady = (b.level || 1) >= 4 ? 1 : 0;
-        return (bReady - aReady) || ((b.level || 1) - (a.level || 1)) || ((b.cp || 0) - (a.cp || 0));
+        return (bFree - aFree) || (bReady - aReady) || ((b.level || 1) - (a.level || 1)) || ((b.cp || 0) - (a.cp || 0));
       });
-      const ready = list.find(x => !usedUids.has(x.dragon_uid) && (x.level || 1) >= 4);
-      const any = ready || list.find(x => !usedUids.has(x.dragon_uid));
-      if (!any) return { uid: null, level: 0, missing: true };
+      const freeReady = list.find(x => !usedUids.has(x.dragon_uid) && !busyUids.has(x.dragon_uid) && (x.level || 1) >= 4);
+      const freeLow = list.find(x => !usedUids.has(x.dragon_uid) && !busyUids.has(x.dragon_uid));
+      const any = freeReady || freeLow || list.find(x => !usedUids.has(x.dragon_uid));
+      if (!any) return { uid: null, level: 0, missing: true, allBusy: false };
       usedUids.add(any.dragon_uid);
-      return { uid: any.dragon_uid, level: any.level || 1, missing: false };
+      return { uid: any.dragon_uid, level: any.level || 1, missing: false, allBusy: busyUids.has(any.dragon_uid) };
     };
 
     const p1 = pickBreedUid(idA);
     if (p1.missing) return { ok: false, error: 'Bạn chưa sở hữu ' + (BY_ID[idA]?.code || '#' + idA) + ' ' + (BY_ID[idA]?.name || '') + '.' };
+    if (p1.allBusy) return { ok: false, error: (BY_ID[idA]?.name || '#' + idA) + ' hiện tất cả cá thể đều đang bận (lai/thám hiểm/luyện skill).' };
     const p2 = pickBreedUid(idB);
     if (p2.missing) return { ok: false, error: 'Thiếu cá thể thứ 2 cho ' + (BY_ID[idB]?.code || '#' + idB) + ' ' + (BY_ID[idB]?.name || '') + '.' };
+    if (p2.allBusy) return { ok: false, error: (BY_ID[idB]?.name || '#' + idB) + ' hiện tất cả cá thể đều đang bận (lai/thám hiểm/luyện skill).' };
     if (p1.level < 4) return { ok: false, error: (BY_ID[idA]?.name || '#' + idA) + ' mới Lv.' + p1.level + ' (cần Lv.4+ để lai).' };
     if (p2.level < 4) return { ok: false, error: (BY_ID[idB]?.name || '#' + idB) + ' mới Lv.' + p2.level + ' (cần Lv.4+ để lai).' };
 
