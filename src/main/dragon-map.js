@@ -1777,6 +1777,77 @@ function getDragonAttackElements(d) {
   return Array.from(set);
 }
 
+function calcTeamSynergies(trio) {
+  const dragons = (trio || []).filter(Boolean);
+  const allElems = new Set();
+  const counts = {};
+  dragons.forEach(d => {
+    const seen = new Set(d.elementKeys || []);
+    seen.forEach(e => {
+      allElems.add(e);
+      counts[e] = (counts[e] || 0) + 1;
+    });
+  });
+  const list = [];
+  if ((counts['Lửa'] || 0) >= 2) {
+    list.push({ id: 'inferno_2', label: '🔥 Hỏa Ngục', summary: '+18% ATK', w: 22, aiW: 2200, color: '#fb923c' });
+  }
+  if (allElems.has('Biển') && allElems.has('Băng')) {
+    list.push({ id: 'frost_tide', label: '❄️ Hàn Thủy Hộ Thể', summary: 'Khiên 18% HP & -12% ST', w: 24, aiW: 2400, color: '#38bdf8' });
+  }
+  if (allElems.has('Tự Nhiên') && allElems.has('Đất')) {
+    list.push({ id: 'verdant_earth', label: '🌿 Đại Địa Sinh Trường', summary: '+15% HP & Hồi 5%/lượt', w: 22, aiW: 2200, color: '#22c55e' });
+  }
+  if (allElems.has('Sấm') && allElems.has('Ánh Sáng')) {
+    list.push({ id: 'storm_radiance', label: '⚡ Lôi Quang Tốc Chiến', summary: '+18% SPD & +12% Crit', w: 22, aiW: 2200, color: '#facc15' });
+  }
+  const celCnt = dragons.filter(d => (d.elementKeys || []).some(e => e === 'Thời Không' || e === 'Thuần Khiết' || e === 'Nguyên Thủy')).length;
+  if (celCnt >= 2) {
+    list.push({ id: 'celestial_order', label: '⏳ Thời Không Thuần Khiết', summary: '+15% ST Skill & +10% SPD', w: 24, aiW: 2400, color: '#e2e8f0' });
+  }
+  if (allElems.size >= 5) {
+    list.push({ id: 'prismatic_harmony', label: '🌈 Tứ Linh Hòa Hợp', summary: '+12% All & +15% Khắc Hệ', w: 26, aiW: 2600, color: '#ec4899' });
+  }
+  const totalWeight = list.reduce((s, x) => s + x.w, 0);
+  const totalAiWeight = list.reduce((s, x) => s + x.aiW, 0);
+  return { list, totalWeight, totalAiWeight };
+}
+
+function renderSynergyBadgesHtml(syns) {
+  if (!syns || !syns.list || !syns.list.length) return '';
+  return '<div style="display:flex;flex-wrap:wrap;gap:5px;margin-top:4px">' + syns.list.map(s =>
+    '<span title="' + farmEsc(s.summary) + '" style="font-size:10.5px;padding:2px 7px;border-radius:999px;border:1px solid ' + s.color + ';color:' + s.color + ';background:rgba(255,255,255,.04);font-weight:700">' + s.label + ' <span style="font-weight:500;color:var(--muted)">(' + s.summary + ')</span></span>'
+  ).join('') + '</div>';
+}
+
+function getBattleContextMeta(battleMode) {
+  const mode = battleMode || (document.getElementById('ct-battle-mode')?.value || 'campaign');
+  const campCounters = new Set();
+  if (mode === 'campaign' && window.__PORTAL_CAMPAIGN__?.active_map?.recommended_counters) {
+    window.__PORTAL_CAMPAIGN__.active_map.recommended_counters.forEach(rc => {
+      const k = rc.name_vi || SKILL_PREFIX_TO_KEY[String(rc.code || '').toUpperCase()] || '';
+      if (k) campCounters.add(k);
+    });
+  }
+  const arenaRuleId = window.__PORTAL_COMBAT__?.arena?.rule_id || '';
+  const noShieldHeal = mode === 'arena' && arenaRuleId === 'no_shield_blitz';
+  const bannedSpeciesIds = new Set();
+  if (mode === 'arena' && Array.isArray(window.__PORTAL_COMBAT__?.squad_dragons)) {
+    const allowedBySpecies = {};
+    window.__PORTAL_COMBAT__.squad_dragons.forEach(sd => {
+      const sid = parseInt(String(sd.species_id || '').replace(/[^\\d]/g, ''), 10);
+      if (!sid) return;
+      if (!allowedBySpecies[sid]) allowedBySpecies[sid] = { hasFree: false, hasBanned: false };
+      if (sd.banned) allowedBySpecies[sid].hasBanned = true;
+      else allowedBySpecies[sid].hasFree = true;
+    });
+    Object.keys(allowedBySpecies).forEach(k => {
+      if (allowedBySpecies[k].hasBanned && !allowedBySpecies[k].hasFree) bannedSpeciesIds.add(Number(k));
+    });
+  }
+  return { mode, campCounters, arenaRuleId, noShieldHeal, bannedSpeciesIds };
+}
+
 function getAllowedSkillsForDragon(d) {
   const cat = getSkillCatalog();
   const map = new Map();
@@ -3345,7 +3416,7 @@ window.renderFarmTab = function() {
   const farmAutoState = (typeof window.getFarmAutoState === 'function' ? window.getFarmAutoState() : null) || {};
   const autoCfg = farmAutoState.cfg || {};
   const curCrop = document.getElementById('farm-crop-sel')?.value || autoCfg.cropType || (crops[0]?.key || 'berry_15m');
-  const curGarden = document.getElementById('farm-garden-sel')?.value || autoCfg.garden || 'normal';
+  const curGarden = document.getElementById('farm-garden-sel')?.value || autoCfg.garden || 'all';
 
   let readyCnt = 0, growCnt = 0, emptyCnt = 0;
   farms.forEach(f => {
@@ -3415,8 +3486,9 @@ window.renderFarmTab = function() {
     + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
     +   '<select id="farm-crop-sel" onchange="window.updateFarmAutoCfg && window.updateFarmAutoCfg({cropType:this.value})" style="flex:1;min-width:240px;background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px">' + cropOpts + '</select>'
     +   '<select id="farm-garden-sel" onchange="window.updateFarmAutoCfg && window.updateFarmAutoCfg({garden:this.value})" style="background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px">'
-    +     '<option value="normal"' + (curGarden === 'normal' ? ' selected' : '') + '>🌿 Vườn Thường</option>'
-    +     '<option value="vip"' + (curGarden === 'vip' ? ' selected' : '') + (vip.unlocked ? '' : ' disabled') + '>🌟 Vườn VIP' + (vip.unlocked ? '' : ' (Khóa)') + '</option>'
+    +     '<option value="all"' + (curGarden === 'all' ? ' selected' : '') + '>🌍 Cả 2 vườn (Thường + VIP)</option>'
+    +     '<option value="normal"' + (curGarden === 'normal' ? ' selected' : '') + '>🌿 Chỉ Vườn Thường</option>'
+    +     '<option value="vip"' + (curGarden === 'vip' ? ' selected' : '') + (vip.unlocked ? '' : ' disabled') + '>🌟 Chỉ Vườn VIP' + (vip.unlocked ? '' : ' (Khóa)') + '</option>'
     +   '</select>'
     +   '<button onclick="uiPlantFarm(null)" style="background:#1a5a3e;color:#fff;border:1px solid #2a8a5e;border-radius:6px;padding:7px 14px;cursor:pointer;font-size:12px;font-weight:700">🌱 Gieo tất cả ô trống</button>'
     +   '<button onclick="uiHarvestFarm()" style="' + harvestStyle + ';border-radius:6px;padding:7px 14px;cursor:pointer;font-size:12px;font-weight:700">🌾 Thu hoạch tất cả</button>'
@@ -4173,7 +4245,7 @@ function analyze1v1(my, enemy) {
   return { bestOff, off2xBy, worstDef, def2xBy, off2xSkills, def2xSkills };
 }
 
-function scoreCandidateForSlot(my, enemies, slotIdx, mode, ownedOnly) {
+function scoreCandidateForSlot(my, enemies, slotIdx, mode, ownedOnly, ctx) {
   const target = enemies[slotIdx];
   const m1 = analyze1v1(my, target);
 
@@ -4201,13 +4273,26 @@ function scoreCandidateForSlot(my, enemies, slotIdx, mode, ownedOnly) {
     else elScore -= 12;
   });
 
+  // Campaign terrain bonus & Arena rule / SPD / Passive
+  if (ctx && ctx.campCounters && ctx.campCounters.size) {
+    const hitTerrain = (my.elementKeys || []).some(e => ctx.campCounters.has(e));
+    elScore += hitTerrain ? 22 : -10;
+  }
+  const mySpd = my.owned?.bestSpd || my.stats?.spd || 0;
+  const enSpd = target?.stats?.spd || 0;
+  if (mySpd > 0 && enSpd > 0) elScore += (mySpd >= enSpd ? 10 : -5);
+
   // Normalized stats power + skill/passive bonus
   const hp = my.stats?.hp5 || my.stats?.hp0 || 0;
   const atk = my.stats?.atk5 || my.stats?.atk0 || 0;
   const spd = my.stats?.spd || 0;
   const maxSkillPwr = Math.max(0, ...(my.skills || []).map(s => s.power || 0));
-  const passiveBonus = my.passive ? 10 : 0;
-  const statScore = (hp / 300) + (atk / 80) + (spd * 0.35) + (tierIdx(my.tier) * 8) + (maxSkillPwr * 0.06) + passiveBonus;
+  const passiveBonus = my.passive ? 14 : 0;
+  const effMatched = getDragonEffects(my).matched;
+  let roleBonus = 0;
+  if (effMatched.includes('stun') || effMatched.includes('revive') || effMatched.includes('pierce')) roleBonus += 10;
+  if (!(ctx && ctx.noShieldHeal) && (effMatched.includes('heal') || effMatched.includes('shield'))) roleBonus += 8;
+  const statScore = (hp / 300) + (atk / 80) + (spd * 0.35) + (tierIdx(my.tier) * 8) + (maxSkillPwr * 0.06) + passiveBonus + roleBonus;
 
   const hasOwnedPower = !!(ownedOnly && my.owned);
   const realPowerBonus = hasOwnedPower
@@ -4443,13 +4528,14 @@ window.uiApplyRecommendedSkills = async function(btn) {
   }
 };
 
-function solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly) {
-  let avail = pool.filter(d => !usedIds.has(d.id));
+function solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly, ctx) {
+  let avail = pool.filter(d => !usedIds.has(d.id) && !(ctx && ctx.bannedSpeciesIds && ctx.bannedSpeciesIds.has(d.id)));
+  if (avail.length < 3) avail = pool.filter(d => !usedIds.has(d.id));
   if (avail.length < 3) avail = pool.slice();
   const rankedPerSlot = [0, 1, 2].map(si =>
-    avail.map(d => scoreCandidateForSlot(d, enemies, si, mode, ownedOnly)).sort((a, b) => b.total - a.total)
+    avail.map(d => scoreCandidateForSlot(d, enemies, si, mode, ownedOnly, ctx)).sort((a, b) => b.total - a.total)
   );
-  const topK = rankedPerSlot.map(arr => arr.slice(0, 10));
+  const topK = rankedPerSlot.map(arr => arr.slice(0, 15));
   let bestCombo = null;
   let bestSum = -Infinity;
   for (let i = 0; i < topK[0].length; i++) {
@@ -4457,7 +4543,8 @@ function solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly) {
       if (topK[1][j].dragon.id === topK[0][i].dragon.id) continue;
       for (let k = 0; k < topK[2].length; k++) {
         if (topK[2][k].dragon.id === topK[0][i].dragon.id || topK[2][k].dragon.id === topK[1][j].dragon.id) continue;
-        const s = topK[0][i].total + topK[1][j].total + topK[2][k].total;
+        const syns = calcTeamSynergies([topK[0][i].dragon, topK[1][j].dragon, topK[2][k].dragon]);
+        const s = topK[0][i].total + topK[1][j].total + topK[2][k].total + syns.totalWeight;
         if (s > bestSum) {
           bestSum = s;
           bestCombo = [topK[0][i], topK[1][j], topK[2][k]];
@@ -4641,18 +4728,19 @@ function renderCounter(keepOverrides) {
   const neededCount = numTeams * 3;
   if (pool.length < neededCount) pool = DATA.dragons.slice();
 
+  const ctx = getBattleContextMeta(battleMode);
   const usedIds = new Set();
   const teamResults = enemyTeams.map((enemies, ti) => {
-    const { bestCombo, rankedPerSlot } = solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly);
+    const { bestCombo, rankedPerSlot } = solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly, ctx);
     const chosen = bestCombo.map((c, si) => {
       const gIdx = ti * 3 + si;
       if (manualCounterOverrides[gIdx] && BY_ID[manualCounterOverrides[gIdx]]) {
-        return scoreCandidateForSlot(BY_ID[manualCounterOverrides[gIdx]], enemies, si, mode, ownedOnly);
+        return scoreCandidateForSlot(BY_ID[manualCounterOverrides[gIdx]], enemies, si, mode, ownedOnly, ctx);
       }
       return c;
     });
     chosen.forEach(c => usedIds.add(c.dragon.id));
-    return { enemies, chosen, rankedPerSlot };
+    return { enemies, chosen, rankedPerSlot, syns: calcTeamSynergies(chosen.map(c => c.dragon)) };
   });
 
   window._lastCounterTeams = teamResults.map(r => r.chosen.map(c => c.dragon));
@@ -4671,10 +4759,15 @@ function renderCounter(keepOverrides) {
       '</span>'
     : '';
 
+  const arenaRuleHtml = (battleMode === 'arena' && window.__PORTAL_COMBAT__?.arena?.rule_name)
+    ? '<div style="font-size:11px;color:#fcd34d;margin-top:3px">⚖️ Luật Arena tuần: <b>' + farmEsc(window.__PORTAL_COMBAT__.arena.rule_name) + '</b> — ' + farmEsc(window.__PORTAL_COMBAT__.arena.rule_desc || '') + '</div>'
+    : '';
+  const singleSynHtml = numTeams === 1 ? renderSynergyBadgesHtml(teamResults[0]?.syns) : '';
+
   document.getElementById('ct-summary').innerHTML =
     'Khắc hoàn hảo: <b style="color:var(--green)">' + perfectCount + '/' + totalSlots + '</b> • Có chiêu 2x: <b style="color:var(--gold)">' + off2xCount + '/' + totalSlots + '</b>' +
     (totalRealCp > 0 ? ' • Tổng CP thật: <b style="color:var(--gold-light)">⚡ ' + totalRealCp.toLocaleString() + '</b>' : '') +
-    ctSaveHtml;
+    ctSaveHtml + arenaRuleHtml + singleSynHtml;
 
   const mgEl = document.getElementById('matchup-grid');
   if (numTeams === 1) {
@@ -4691,9 +4784,12 @@ function renderCounter(keepOverrides) {
       const tCp = r.chosen.reduce((s, c) => s + (c.dragon.owned?.bestCp || 0), 0);
       const cardsHtml = r.chosen.map((c, si) => renderCounterCard(c, r.enemies, si, ti * 3 + si, r.rankedPerSlot)).join('');
       return '<div class="ai-team-block">' +
-        '<div class="ai-team-head">' +
-          '<span class="ai-team-title">⚔️ Đội Khắc Chế #' + (ti + 1) + ' (vs Đội Địch #' + (ti + 1) + ')</span>' +
-          '<span style="font-size:11.5px;color:var(--muted)">Khắc hoàn hảo: <b style="color:var(--green)">' + pCnt + '/3</b> • Có chiêu 2x: <b style="color:var(--gold)">' + oCnt + '/3</b>' + (tCp > 0 ? ' • CP thật: <b style="color:var(--gold-light)">⚡ ' + tCp.toLocaleString() + '</b>' : '') + '</span>' +
+        '<div class="ai-team-head" style="flex-direction:column;align-items:flex-start">' +
+          '<div style="display:flex;width:100%;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">' +
+            '<span class="ai-team-title">⚔️ Đội Khắc Chế #' + (ti + 1) + ' (vs Đội Địch #' + (ti + 1) + ')</span>' +
+            '<span style="font-size:11.5px;color:var(--muted)">Khắc hoàn hảo: <b style="color:var(--green)">' + pCnt + '/3</b> • Có chiêu 2x: <b style="color:var(--gold)">' + oCnt + '/3</b>' + (tCp > 0 ? ' • CP thật: <b style="color:var(--gold-light)">⚡ ' + tCp.toLocaleString() + '</b>' : '') + '</span>' +
+          '</div>' +
+          renderSynergyBadgesHtml(r.syns) +
         '</div>' +
         '<div class="matchup-grid">' + cardsHtml + '</div>' +
       '</div>';
@@ -4873,27 +4969,37 @@ function useAiPrompt(text, teamCount, forceOwned) {
   runAiAssistant();
 }
 
-function scoreTeamCombo(trio, wantEffects) {
+function scoreTeamCombo(trio, wantEffects, ctx) {
   let sum = trio.reduce((s, d) => s + dragonPowerScore(d), 0);
   const coveredEff = new Set();
+  const teamRoles = new Set();
   trio.forEach(d => {
     const ef = getDragonEffects(d).matched;
+    ef.forEach(x => teamRoles.add(x));
     wantEffects.forEach(w => { if (ef.includes(w)) coveredEff.add(w); });
   });
   sum += coveredEff.size * 3800;
+  if (!(ctx && ctx.noShieldHeal)) {
+    if (teamRoles.has('heal')) sum += 550;
+    if (teamRoles.has('shield')) sum += 550;
+  }
+  if (teamRoles.has('stun') || teamRoles.has('revive') || teamRoles.has('pierce')) sum += 500;
 
   const atkSet = new Set();
   const weakCount = {};
   trio.forEach(d => {
-    getOffenseTargets(d.elementKeys).forEach(t => atkSet.add(t));
+    getOffenseTargets(getDragonAttackElements(d)).forEach(t => atkSet.add(t));
     getWeaknesses(d.primaryElement).forEach(w => { weakCount[w] = (weakCount[w] || 0) + 1; });
   });
   sum += atkSet.size * 220;
   Object.values(weakCount).forEach(cnt => { if (cnt >= 2) sum -= (cnt - 1) * 450; });
-  return { score: sum, coveredCount: coveredEff.size, atkCount: atkSet.size };
+
+  const syns = calcTeamSynergies(trio);
+  sum += syns.totalAiWeight;
+  return { score: sum, coveredCount: coveredEff.size, atkCount: atkSet.size, syns };
 }
 
-function pickBestTrio(pool, wantEffects) {
+function pickBestTrio(pool, wantEffects, ctx) {
   if (pool.length <= 3) return pool.slice();
   const scored = pool.map(d => {
     const ef = getDragonEffects(d).matched;
@@ -4901,7 +5007,7 @@ function pickBestTrio(pool, wantEffects) {
     return { d, s: dragonPowerScore(d) + matchCnt * 2600 };
   }).sort((a, b) => b.s - a.s);
 
-  const candSet = new Set(scored.slice(0, 12).map(x => x.d));
+  const candSet = new Set(scored.slice(0, 15).map(x => x.d));
   wantEffects.forEach(w => {
     scored.filter(x => getDragonEffects(x.d).matched.includes(w)).slice(0, 4).forEach(x => candSet.add(x.d));
   });
@@ -4913,7 +5019,7 @@ function pickBestTrio(pool, wantEffects) {
   for (let i = 0; i < cands.length; i++) {
     for (let j = i + 1; j < cands.length; j++) {
       for (let k = j + 1; k < cands.length; k++) {
-        const res = scoreTeamCombo([cands[i], cands[j], cands[k]], wantEffects);
+        const res = scoreTeamCombo([cands[i], cands[j], cands[k]], wantEffects, ctx);
         if (res.score > bestScore) {
           bestScore = res.score;
           best = [cands[i], cands[j], cands[k]];
@@ -4924,10 +5030,13 @@ function pickBestTrio(pool, wantEffects) {
   return best;
 }
 
-function buildAiTeams(pool, wantEffects, numTeams, strat) {
-  const remaining = pool.slice();
+function buildAiTeams(pool, wantEffects, numTeams, strat, ctx) {
+  const cleanPool = (ctx && ctx.bannedSpeciesIds && ctx.bannedSpeciesIds.size)
+    ? pool.filter(d => !ctx.bannedSpeciesIds.has(d.id))
+    : pool;
+  const remaining = (cleanPool.length >= numTeams * 3 ? cleanPool : pool).slice();
   if (numTeams === 1) {
-    return [pickBestTrio(remaining, wantEffects)];
+    return [pickBestTrio(remaining, wantEffects, ctx)];
   }
   if (strat === 'balanced') {
     const teams = [[], [], []];
@@ -4954,7 +5063,15 @@ function buildAiTeams(pool, wantEffects, numTeams, strat) {
       });
       const target = idxOrder.find(i => teams[i].length < 3);
       if (target === undefined) break;
-      teams[target].push(rest.shift());
+      let bestIdx = 0;
+      let bestGain = -Infinity;
+      const checkLim = Math.min(8, rest.length);
+      for (let ri = 0; ri < checkLim; ri++) {
+        const candTeam = teams[target].concat([rest[ri]]);
+        const g = scoreTeamCombo(candTeam, wantEffects, ctx).score - scoreTeamCombo(teams[target], wantEffects, ctx).score;
+        if (g > bestGain) { bestGain = g; bestIdx = ri; }
+      }
+      teams[target].push(rest.splice(bestIdx, 1)[0]);
     }
     return teams.filter(t => t.length > 0);
   }
@@ -4962,7 +5079,7 @@ function buildAiTeams(pool, wantEffects, numTeams, strat) {
   const teams = [];
   for (let ti = 0; ti < numTeams; ti++) {
     if (!remaining.length) break;
-    const trio = pickBestTrio(remaining, wantEffects);
+    const trio = pickBestTrio(remaining, wantEffects, ctx);
     if (!trio.length) break;
     teams.push(trio);
     const chosenIds = new Set(trio.map(d => d.id));
@@ -5018,13 +5135,17 @@ function runAiAssistant() {
       out.innerHTML = '<div class="ai-summary" style="border-color:var(--red)">Không có rồng nào thỏa mãn bộ lọc hiện tại.</div>';
       return;
     }
-    const teams = buildAiTeams(pool, parsed.effects, numTeams, strat);
+    const aiCtx = getBattleContextMeta(numTeams === 3 ? 'arena' : 'campaign');
+    const teams = buildAiTeams(pool, parsed.effects, numTeams, strat, aiCtx);
+    const saveMode = teams.length === 3 ? 'arena' : 'campaign';
     window._lastAiTeams = teams;
     const effLabels = parsed.effects.map(k => AI_EFFECTS.find(e => e.key === k)?.label || k);
     const warnNeed = (numTeams === 3 && pool.length < 9)
       ? '<div style="color:var(--gold-light);margin-top:4px">⚠️ Hiện có ' + pool.length + ' rồng thỏa điều kiện (chưa đủ 9 con để xếp đủ 3 đội × 3 slot).</div>'
       : '';
-    const saveMode = teams.length === 3 ? 'arena' : 'campaign';
+    const arenaRuleNote = (saveMode === 'arena' && window.__PORTAL_COMBAT__?.arena?.rule_name)
+      ? '<div style="color:#fcd34d;margin-top:3px;font-size:11.5px">⚖️ Luật Arena tuần: <b>' + farmEsc(window.__PORTAL_COMBAT__.arena.rule_name) + '</b> — ' + farmEsc(window.__PORTAL_COMBAT__.arena.rule_desc || '') + '</div>'
+      : '';
     const saveBarHtml = ((typeof window.savePortalSquads === 'function' || typeof window.saveArenaSquadsToPortal === 'function') && teams.length >= 1)
       ? '<div class="save-arena-bar">' +
           '<button type="button" class="save-arena-btn" data-save-mode="' + saveMode + '" onclick="handleSaveAiTeams(this)">' +
@@ -5036,19 +5157,20 @@ function runAiAssistant() {
 
     const summaryHtml = '<div class="ai-summary">' +
       '<b>🤖 Phân tích AI:</b> Đề xuất <b>' + teams.length + ' đội hình</b> (không trùng rồng' + (ownedOnly ? ', từ ' + pool.length + ' rồng bạn đang có' : '') + ')' +
-      (effLabels.length ? ' • Ưu tiên kỹ năng: <b>' + effLabels.join(' + ') + '</b>' : ' • Tối ưu Power + Phủ hệ 2x + Cân bằng điểm yếu') +
+      (effLabels.length ? ' • Ưu tiên kỹ năng: <b>' + effLabels.join(' + ') + '</b>' : ' • Tối ưu Power + Synergy + Phủ hệ 2x + Cân bằng điểm yếu') +
       (numTeams === 3 ? ' • Kiểu xếp: <b>' + (strat === 'balanced' ? 'Cân đều 3 đội' : 'Đội 1 mạnh nhất → Đội 3') + '</b>' : '') +
-      warnNeed + saveBarHtml + '</div>';
+      arenaRuleNote + warnNeed + saveBarHtml + '</div>';
 
     const teamsHtml = teams.map((trio, ti) => {
       const totalPwr = trio.reduce((s, d) => s + dragonPowerScore(d), 0);
       const atkCov = new Set();
       const weaks = new Set();
       trio.forEach(d => {
-        getOffenseTargets(d.elementKeys).forEach(x => atkCov.add(x));
+        getOffenseTargets(getDragonAttackElements(d)).forEach(x => atkCov.add(x));
         getWeaknesses(d.primaryElement).forEach(w => weaks.add(w));
       });
       const teamRealCp = trio.reduce((s, d) => s + (d.owned?.bestCp || 0), 0);
+      const teamSyns = calcTeamSynergies(trio);
       const cardsHtml = trio.map((d, si) => {
         const ef = getDragonEffects(d);
         const matchHls = parsed.effects.length
@@ -5075,9 +5197,12 @@ function runAiAssistant() {
       }).join('');
 
       return '<div class="ai-team-block">' +
-        '<div class="ai-team-head">' +
-          '<span class="ai-team-title">⚔️ Đội Hình #' + (ti + 1) + '</span>' +
-          '<span style="font-size:11.5px;color:var(--muted)">' + (teamRealCp > 0 ? 'CP thật: <b style="color:var(--gold-light)">⚡ ' + teamRealCp.toLocaleString() + '</b> • ' : '') + 'Điểm tổng: <b style="color:var(--gold-light)">' + totalPwr.toLocaleString() + '</b> • Phủ 2x: <b style="color:var(--green)">' + atkCov.size + '/12 hệ</b> • Điểm yếu chính: <span style="color:var(--red)">' + Array.from(weaks).slice(0, 4).map(elemLabel).join(' ') + '</span></span>' +
+        '<div class="ai-team-head" style="flex-direction:column;align-items:flex-start">' +
+          '<div style="display:flex;width:100%;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">' +
+            '<span class="ai-team-title">⚔️ Đội Hình #' + (ti + 1) + '</span>' +
+            '<span style="font-size:11.5px;color:var(--muted)">' + (teamRealCp > 0 ? 'CP thật: <b style="color:var(--gold-light)">⚡ ' + teamRealCp.toLocaleString() + '</b> • ' : '') + 'Điểm tổng: <b style="color:var(--gold-light)">' + totalPwr.toLocaleString() + '</b> • Phủ 2x: <b style="color:var(--green)">' + atkCov.size + '/12 hệ</b> • Điểm yếu chính: <span style="color:var(--red)">' + Array.from(weaks).slice(0, 4).map(elemLabel).join(' ') + '</span></span>' +
+          '</div>' +
+          renderSynergyBadgesHtml(teamSyns) +
         '</div>' +
         '<div class="ai-team-grid">' + cardsHtml + '</div>' +
       '</div>';

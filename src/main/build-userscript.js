@@ -631,6 +631,21 @@ function buildUserscript() {
   window.plantFarm = async function(cropType, slotIndex, garden) {
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    if (garden === 'all' && (slotIndex == null || slotIndex === '')) {
+      const wd = window.__PORTAL_WORLD__ || {};
+      const farms = Array.isArray(wd.farms) ? wd.farms : [];
+      const targets = ['normal'];
+      if (wd.vip_farm && wd.vip_farm.unlocked) targets.push('vip');
+      const msgs = [];
+      for (const g of targets) {
+        if (farms.length && !farms.some(f => f.state === 'EMPTY' && (f.garden || 'normal') === g)) continue;
+        const r = await window.plantFarm(cropType, null, g);
+        if (!r.ok) return r;
+        if (r.message) msgs.push(r.message);
+      }
+      if (!msgs.length) return { ok: false, error: 'Không có ô đất trống nào để gieo.' };
+      return { ok: true, message: msgs.join(' • ') };
+    }
     const bodyObj = {
       crop_type: String(cropType || 'berry_15m'),
       slot_index: (slotIndex == null || slotIndex === '') ? null : Number(slotIndex),
@@ -730,7 +745,7 @@ function buildUserscript() {
   const defaultBreedSlot = () => ({ autoClaim: false, autoBreed: false, queue: [{ p1Id: 1, p2Id: 2, useStone: false }] });
   const defaultHatchSlot = () => ({ autoHatch: false });
   const defaultRecallCfg = () => ({ enabled: false, maxRarity: 'R', keepShiny: true, keepOnIsland: true });
-  const defaultFarmCfg = () => ({ enabled: false, cropType: 'berry_15m', garden: 'normal' });
+  const defaultFarmCfg = () => ({ enabled: false, cropType: 'berry_15m', garden: 'all' });
   const loadAutoCfg = () => {
     try {
       const saved = JSON.parse(localStorage.getItem(AUTO_CFG_KEY) || '{}');
@@ -1110,27 +1125,36 @@ function buildUserscript() {
       }
     }
     const fc = farmAutoState.cfg;
-    const targetGarden = (fc.garden === 'vip' && wd.vip_farm && wd.vip_farm.unlocked) ? 'vip' : 'normal';
-    const empties = (wd.farms || []).filter(f => f.state === 'EMPTY' && (f.garden || 'normal') === targetGarden);
-    if (!empties.length) return;
+    const vipUnlocked = !!(wd.vip_farm && wd.vip_farm.unlocked);
+    const gardensToPlant = (fc.garden === 'vip' && vipUnlocked)
+      ? ['vip']
+      : (fc.garden === 'normal' ? ['normal'] : (vipUnlocked ? ['normal', 'vip'] : ['normal']));
     const crop = (wd.crops || []).find(c => c.key === fc.cropType) || (wd.crops || [])[0];
     if (!crop) return;
-    const totalCost = Number(crop.cost_gold || 0) * empties.length;
-    const gold = Number(window.__PORTAL_PLAYER__?.gold || 0);
-    const minGold = Number(autoState.cfg.minGold || 0);
-    if (gold < totalCost || (gold - totalCost) < minGold) {
-      farmAutoState.lastMsg = '⏸️ Không đủ Vàng giữ ngưỡng (' + gold.toLocaleString() + '/' + (totalCost + minGold).toLocaleString() + ').';
-      pushAutoLog('⏸️ [Vườn Cây] ' + farmAutoState.lastMsg);
-      return;
-    }
-    const pRes = await window.plantFarm(crop.key, null, targetGarden);
-    if (pRes.ok) {
-      farmAutoState.lastMsg = '🌱 ' + pRes.message;
-      pushAutoLog('🌱 [Vườn Cây] ' + pRes.message);
-      await sleepMs(1200);
-    } else {
-      farmAutoState.lastMsg = '⚠️ ' + pRes.error;
-      pushAutoLog('⚠️ [Vườn Cây] ' + pRes.error);
+
+    for (const targetGarden of gardensToPlant) {
+      if (!farmAutoState.enabled) break;
+      const empties = (wd.farms || []).filter(f => f.state === 'EMPTY' && (f.garden || 'normal') === targetGarden);
+      if (!empties.length) continue;
+      const totalCost = Number(crop.cost_gold || 0) * empties.length;
+      const gold = Number(window.__PORTAL_PLAYER__?.gold || 0);
+      const minGold = Number(autoState.cfg.minGold || 0);
+      if (gold < totalCost || (gold - totalCost) < minGold) {
+        farmAutoState.lastMsg = '⏸️ Không đủ Vàng giữ ngưỡng (' + gold.toLocaleString() + '/' + (totalCost + minGold).toLocaleString() + ').';
+        pushAutoLog('⏸️ [Vườn Cây] ' + farmAutoState.lastMsg);
+        break;
+      }
+      const pRes = await window.plantFarm(crop.key, null, targetGarden);
+      if (pRes.ok) {
+        farmAutoState.lastMsg = '🌱 ' + pRes.message;
+        pushAutoLog('🌱 [Vườn Cây] ' + pRes.message);
+        wd = window.__PORTAL_WORLD__ || wd;
+        await sleepMs(1200);
+      } else {
+        farmAutoState.lastMsg = '⚠️ ' + pRes.error;
+        pushAutoLog('⚠️ [Vườn Cây] ' + pRes.error);
+        if (pRes.needCaptcha) break;
+      }
     }
   }
 
@@ -1343,6 +1367,7 @@ function buildUserscript() {
       iframe.contentWindow.postMessage('DR_HELPER_REFRESH', '*');
     }
     overlay.style.display = 'flex';
+    captchaToast.style.display = 'none';
     try { localStorage.setItem('dr_overlay_open', '1'); } catch (e) {}
   }
 
@@ -1356,6 +1381,30 @@ function buildUserscript() {
     else openOverlay();
   }
 
+  const captchaToast = document.createElement('div');
+  captchaToast.id = 'dr-captcha-toast';
+  Object.assign(captchaToast.style, {
+    position: 'fixed',
+    right: '18px',
+    bottom: '66px',
+    zIndex: '2147483641',
+    display: 'none',
+    alignItems: 'center',
+    gap: '10px',
+    padding: '10px 14px',
+    borderRadius: '12px',
+    border: '1.5px solid rgba(248, 113, 113, 0.9)',
+    background: 'linear-gradient(135deg, #2a1018 0%, #1a0c14 100%)',
+    color: '#fecaca',
+    font: '600 12.5px/1.35 "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif',
+    boxShadow: '0 10px 28px rgba(0,0,0,0.75)',
+  });
+  captchaToast.innerHTML = '<span>🛡️ <b>Cần xác minh CAPTCHA</b> (Auto Vườn đã tạm dừng)</span>'
+    + '<button type="button" style="background:#dc2626;color:#fff;border:1px solid #f87171;border-radius:8px;padding:5px 10px;cursor:pointer;font:700 12px inherit;white-space:nowrap">Nhập ngay</button>';
+  captchaToast.querySelector('button').addEventListener('click', () => {
+    openOverlay();
+  });
+
   fab.addEventListener('click', toggleOverlay);
   window.addEventListener('message', (e) => {
     if (e.data === 'DR_HELPER_CLOSE') closeOverlay();
@@ -1366,21 +1415,25 @@ function buildUserscript() {
         fab.title = 'Vườn Cây cần xác minh người thật (Alt+D)';
         fab.style.borderColor = 'rgba(248, 113, 113, 0.9)';
         fab.style.color = '#fca5a5';
-      } else if (e.data.enabled && m && Array.isArray(m.labels) && m.labels.length) {
-        fab.textContent = '🐉 Trợ Lý Rồng • 🤖 ' + m.labels.join(' • ');
-        fab.title = 'Auto đang chạy: ' + m.labels.join(', ') + ' (Alt+D)';
-        fab.style.borderColor = 'rgba(52, 211, 153, 0.85)';
-        fab.style.color = '#6ee7b7';
-      } else if (e.data.enabled) {
-        fab.textContent = '🐉 Trợ Lý Rồng • 🤖 Auto ON';
-        fab.title = 'Mở Trợ Lý Dragon Realm (Alt+D)';
-        fab.style.borderColor = 'rgba(52, 211, 153, 0.85)';
-        fab.style.color = '#6ee7b7';
+        if (overlay.style.display !== 'flex') captchaToast.style.display = 'flex';
       } else {
-        fab.textContent = '🐉 Trợ Lý Rồng';
-        fab.title = 'Mở Trợ Lý Dragon Realm (Alt+D)';
-        fab.style.borderColor = 'rgba(246, 213, 142, 0.55)';
-        fab.style.color = '#f6d58e';
+        captchaToast.style.display = 'none';
+        if (e.data.enabled && m && Array.isArray(m.labels) && m.labels.length) {
+          fab.textContent = '🐉 Trợ Lý Rồng • 🤖 ' + m.labels.join(' • ');
+          fab.title = 'Auto đang chạy: ' + m.labels.join(', ') + ' (Alt+D)';
+          fab.style.borderColor = 'rgba(52, 211, 153, 0.85)';
+          fab.style.color = '#6ee7b7';
+        } else if (e.data.enabled) {
+          fab.textContent = '🐉 Trợ Lý Rồng • 🤖 Auto ON';
+          fab.title = 'Mở Trợ Lý Dragon Realm (Alt+D)';
+          fab.style.borderColor = 'rgba(52, 211, 153, 0.85)';
+          fab.style.color = '#6ee7b7';
+        } else {
+          fab.textContent = '🐉 Trợ Lý Rồng';
+          fab.title = 'Mở Trợ Lý Dragon Realm (Alt+D)';
+          fab.style.borderColor = 'rgba(246, 213, 142, 0.55)';
+          fab.style.color = '#f6d58e';
+        }
       }
     }
   });
@@ -1394,15 +1447,17 @@ function buildUserscript() {
   });
 
   document.body.appendChild(overlay);
+  document.body.appendChild(captchaToast);
   document.body.appendChild(fab);
 
   // Restore overlay / background Auto state after page reload
   try {
     const wasOpen = localStorage.getItem('dr_overlay_open') === '1';
     const autoCfg = JSON.parse(localStorage.getItem('dr_auto_breed_cfg_v3') || '{}');
+    const farmCfg = JSON.parse(localStorage.getItem('dr_auto_farm_cfg_v1') || '{}');
     if (wasOpen) {
       openOverlay();
-    } else if (autoCfg && autoCfg.enabled) {
+    } else if ((autoCfg && autoCfg.enabled) || (farmCfg && farmCfg.enabled)) {
       mountIframe();
     }
   } catch (e) {}
