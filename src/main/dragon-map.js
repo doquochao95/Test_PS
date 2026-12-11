@@ -1300,6 +1300,9 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
     <button class="tab-btn" onclick="switchTab('counter')">⚔️ Khắc Chế 3v3</button>
     <button class="tab-btn" onclick="switchTab('table')">📊 Bách Khoa & Trụ Cột</button>
     <button class="tab-btn" onclick="switchTab('ai')">🤖 AI Tìm Kiếm</button>
+    <button class="tab-btn" onclick="switchTab('farm')">🌱 Vườn Cây</button>
+    <button class="tab-btn" onclick="switchTab('storage')">🎒 Kho Rồng</button>
+    <button class="tab-btn" onclick="switchTab('breed')">🥚 Lai Ấp</button>
   </div>
   <div class="header-meta" id="hdr-meta"></div>
 </header>
@@ -1565,6 +1568,65 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
         </div>
       </div>
       <div id="ai-results" style="display:flex;flex-direction:column;gap:12px"></div>
+    </div>
+  </div>
+
+  <!-- TAB 7: FARM -->
+  <div id="view-farm" class="view">
+    <div style="flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
+      <div id="farm-body"></div>
+    </div>
+  </div>
+
+  <!-- TAB 8: STORAGE (KHO RONG) -->
+  <div id="view-storage" class="view">
+    <div style="flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
+      <div id="storage-body"></div>
+    </div>
+  </div>
+
+  <!-- TAB 9: BREED & HATCH (LAI AP) -->
+  <div id="view-breed" class="view">
+    <div style="flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
+      <div id="breed-body"></div>
+    </div>
+  </div>
+
+  <!-- CAPTCHA VERIFY MODAL -->
+  <div id="captcha-modal" class="modal-bg" onclick="if(event.target===this)closeCaptchaModal()">
+    <div class="modal-card" style="width:420px;max-width:94vw">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <b style="color:#fca5a5;font-size:14px">🛡️ Xác Minh Người Thật (Vườn Cây)</b>
+        <button onclick="closeCaptchaModal()" style="background:#2a2a4a;color:#eee;border:1px solid var(--border);border-radius:5px;padding:3px 9px;cursor:pointer;font-size:12px">✕</button>
+      </div>
+      <div id="captcha-prompt" style="font-size:12px;color:var(--muted)"></div>
+      <div style="display:flex;justify-content:center;padding:8px;background:var(--inset);border:1px solid var(--border);border-radius:8px">
+        <img id="captcha-img" alt="CAPTCHA" style="max-width:100%;max-height:110px;border-radius:6px;background:#fff;padding:4px">
+      </div>
+      <input id="captcha-answer" type="text" autocomplete="off" placeholder="Nhập chính xác mã trong ảnh..." onkeydown="if(event.key==='Enter')uiSubmitCaptcha()" style="width:100%;background:var(--inset);color:var(--text);border:1px solid var(--border-strong);border-radius:7px;padding:9px 12px;font:700 15px monospace;letter-spacing:2px;text-align:center;outline:none">
+      <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer">
+        <input id="captcha-resume-auto" type="checkbox"> Tự bật lại 🤖 Auto Vườn Cây sau khi xác minh
+      </label>
+      <div id="captcha-msg" style="font-size:12px;min-height:16px"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button onclick="closeCaptchaModal()" style="background:var(--elevated);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 12px;cursor:pointer;font-size:12px">Để sau</button>
+        <button id="captcha-submit-btn" onclick="uiSubmitCaptcha()" style="background:linear-gradient(135deg,#2e7d32,#43a047);color:#fff;border:1px solid #66bb6a;border-radius:6px;padding:7px 16px;cursor:pointer;font-size:12px;font-weight:700">✅ Gửi xác minh</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SHARED AUTO LOG MODAL -->
+  <div id="auto-log-modal" class="modal-bg" onclick="if(event.target===this)closeAutoLogModal()">
+    <div class="modal-card" style="width:640px;max-width:95vw">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <b style="color:var(--gold-light);font-size:14px">📋 Nhật Ký Auto Chung (Lai • Ấp • Phân Rã • Vườn Cây)</b>
+        <div style="display:flex;gap:6px">
+          <button onclick="window.clearAutoLogs && window.clearAutoLogs()" style="background:#4a1d2a;color:#fff;border:1px solid #7a2a3e;border-radius:5px;padding:3px 9px;cursor:pointer;font-size:12px">🗑️ Xóa log</button>
+          <button onclick="closeAutoLogModal()" style="background:#2a2a4a;color:#eee;border:1px solid var(--border);border-radius:5px;padding:3px 9px;cursor:pointer;font-size:12px">✕</button>
+        </div>
+      </div>
+      <div id="auto-log-modal-badges" style="display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px"></div>
+      <div id="auto-log-modal-list" style="background:var(--inset);border:1px solid var(--border);border-radius:8px;padding:10px 12px;max-height:55vh;overflow-y:auto;font:12px/1.6 monospace;color:var(--text);display:flex;flex-direction:column;gap:4px"></div>
     </div>
   </div>
 
@@ -2034,10 +2096,13 @@ document.addEventListener('click', () => {
 function switchTab(name) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-  const idx = { graph: 0, tree: 1, calc: 2, counter: 3, table: 4, ai: 5 }[name] || 0;
+  const idx = { graph: 0, tree: 1, calc: 2, counter: 3, table: 4, ai: 5, farm: 6, storage: 7, breed: 8 }[name] || 0;
   document.querySelectorAll('.tab-btn')[idx].classList.add('active');
   document.getElementById('view-' + name).classList.add('active');
   if (name === 'ai') runAiAssistant();
+  if (name === 'farm') renderFarmTab();
+  if (name === 'storage') renderStorageTab();
+  if (name === 'breed') renderBreedTab();
   saveUiState();
 }
 
@@ -2765,8 +2830,6 @@ function renderBreedStateHtml(bm, extraStyle) {
   }
   const hHtml = hCards.join('');
 
-  const autoHtml = autoSt ? renderAutoBreedPanelHtml() : '';
-
   return '<div class="calc-card breed-state-card" data-extra-style="' + (extraStyle || '') + '" style="grid-column:1 / -1;' + (extraStyle || '') + '">' +
     '<h3 style="display:flex;align-items:center;flex-wrap:wrap;gap:6px">' +
       '<span>🥚 Hang Lai &amp; Lò Ấp</span>' +
@@ -2779,39 +2842,6 @@ function renderBreedStateHtml(bm, extraStyle) {
       '<div class="calc-list">' + bHtml + '</div>' +
       '<div class="calc-list">' + hHtml + '</div>' +
     '</div>' +
-    autoHtml +
-  '</div>';
-}
-
-function renderAutoBreedPanelHtml() {
-  if (typeof window.getAutoBreedState !== 'function') return '';
-  const st = window.getAutoBreedState();
-  const c = st.cfg || {};
-  const rc = c.recall || { enabled: false, maxRarity: 'R', keepShiny: true, keepOnIsland: true };
-  const logsHtml = (st.logs && st.logs.length)
-    ? st.logs.map(l => '<div>' + l + '</div>').join('')
-    : '<div style="color:var(--muted)">Tích chọn 🤖 Auto ở từng Ô Hang Lai / Ô Ấp phía trên rồi bấm ▶ Bật Auto.</div>';
-
-  return '<div class="auto-breed-box" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:8px">' +
-    '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px">' +
-      '<button type="button" class="' + (st.enabled ? 'breed-mini-btn' : 'save-arena-btn') + '" style="margin:0;padding:4px 12px;font-size:12px" onclick="window.toggleAutoBreed()">' +
-        (st.enabled ? (st.busy ? '⏳ Đang xử lý...' : '⏹ Dừng Auto') : '▶ Bật Auto') +
-      '</button>' +
-      '<span style="font-size:11px;font-weight:700;color:' + (st.enabled ? 'var(--green)' : 'var(--muted)') + '">' + (st.enabled ? '● Đang chạy ngầm' : '○ Đang tắt') + '</span>' +
-      '<span style="display:inline-flex;align-items:center;gap:4px;color:var(--muted)">🪙 Giữ Vàng ≥ <input type="number" step="10000" min="0" value="' + (c.minGold || 0) + '" onchange="window.updateAutoBreedConfig({minGold:Math.max(0,Number(this.value)||0)})" style="width:86px;padding:3px 6px;font-size:11.5px;background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px"></span>' +
-      '<span style="color:var(--border)">|</span>' +
-      '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" ' + (rc.enabled ? 'checked' : '') + ' onchange="onRecallChk(1,this)"> 🔮 Auto Phân Rã (Lv.1 &amp; dư &gt;1)</label>' +
-      '<select style="padding:2px 6px;font-size:11.5px" onchange="window.updateRecallCfg({maxRarity:this.value})">' +
-        '<option value="C"' + (rc.maxRarity === 'C' ? ' selected' : '') + '>Bậc ≤ C</option>' +
-        '<option value="R"' + (!rc.maxRarity || rc.maxRarity === 'R' ? ' selected' : '') + '>Bậc ≤ R</option>' +
-        '<option value="VR"' + (rc.maxRarity === 'VR' ? ' selected' : '') + '>Bậc ≤ VR</option>' +
-        '<option value="E"' + (rc.maxRarity === 'E' ? ' selected' : '') + '>Bậc ≤ E</option>' +
-      '</select>' +
-      '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" ' + (rc.keepShiny !== false ? 'checked' : '') + ' onchange="onRecallChk(2,this)"> ✨ Giữ Shiny</label>' +
-      '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" ' + (rc.keepOnIsland !== false ? 'checked' : '') + ' onchange="onRecallChk(3,this)"> 🏝️ Giữ trên Đảo</label>' +
-      '<button type="button" class="breed-mini-btn" style="margin:0" onclick="handleRunRecallOnce(this)">⚡ Phân rã 1 lần</button>' +
-    '</div>' +
-    '<div style="background:var(--inset);border:1px solid var(--border-subtle);border-radius:8px;padding:6px 10px;max-height:74px;overflow-y:auto;font-size:11px;line-height:1.45;color:var(--text)">' + logsHtml + '</div>' +
   '</div>';
 }
 
@@ -2900,6 +2930,19 @@ window.renderPortalPlayerBar = function() {
   const pityThresh = bs.pity_threshold ?? 10;
   const stones = bm.breed_stones ?? p.breed_stones ?? 0;
 
+  const modes = (typeof window.getActiveAutoModes === 'function' ? window.getActiveAutoModes() : null);
+  const logCnt = (typeof window.getAutoBreedState === 'function' ? (window.getAutoBreedState()?.logs?.length || 0) : 0);
+  let autoPills = '';
+  if (modes) {
+    if (modes.breedCount > 0) autoPills += '<button type="button" data-tab="breed" onclick="switchTab(this.dataset.tab)" class="pbar-pill" style="cursor:pointer;border-color:rgba(52,211,153,.55);background:rgba(16,185,129,.14);color:#6ee7b7">🥚 Lai (' + modes.breedCount + ' ô)</button>';
+    if (modes.hatchCount > 0) autoPills += '<button type="button" data-tab="breed" onclick="switchTab(this.dataset.tab)" class="pbar-pill" style="cursor:pointer;border-color:rgba(56,189,248,.55);background:rgba(56,189,248,.14);color:#7dd3fc">🐣 Ấp (' + modes.hatchCount + ' ô)</button>';
+    if (modes.recallOn) autoPills += '<button type="button" data-tab="storage" onclick="switchTab(this.dataset.tab)" class="pbar-pill" style="cursor:pointer;border-color:rgba(167,139,250,.55);background:rgba(167,139,250,.14);color:#c4b5fd">🔮 Phân rã ≤' + farmEsc(modes.recallMax) + '</button>';
+    if (modes.farmOn) autoPills += '<button type="button" data-tab="farm" onclick="switchTab(this.dataset.tab)" class="pbar-pill" style="cursor:pointer;border-color:rgba(52,211,153,.55);background:rgba(16,185,129,.14);color:#6ee7b7">🌱 Vườn Cây</button>';
+    if (!modes.any) autoPills += '<span class="pbar-pill" style="color:var(--muted)">🤖 Auto: Đang tắt</span>';
+    if (modes.needCaptcha) autoPills += '<button type="button" onclick="openCaptchaModal()" class="pbar-pill" style="cursor:pointer;border-color:rgba(248,113,113,.75);background:rgba(248,113,113,.18);color:#fca5a5;font-weight:700">🛡️ Cần CAPTCHA</button>';
+    autoPills += '<button type="button" onclick="openAutoLogModal()" class="pbar-pill" style="cursor:pointer;border-color:var(--border-strong);background:var(--elevated);color:var(--gold-light)">📋 Log Auto' + (logCnt ? ' (' + logCnt + ')' : '') + '</button>';
+  }
+
   bar.style.display = 'flex';
   bar.innerHTML =
     '<span class="pbar-pill">' + (p.vip_badge ? '<b>' + p.vip_badge + '</b> • ' : '👤 ') + '<b>' + (p.username || 'Player') + '</b> (' + ownedSet.size + '/' + DATA.count + ' loài)</span>' +
@@ -2911,7 +2954,83 @@ window.renderPortalPlayerBar = function() {
     '<span class="pbar-pill">🎲 Pity Gacha: <b>' + Number(p.pity_gacha || 0) + '</b></span>' +
     '<span class="pbar-pill">🥚 Hang Lai: <b>' + bUsed + '/' + maxBreed + '</b></span>' +
     '<span class="pbar-pill">🐣 Lò Ấp: <b>' + hUsed + '/' + maxHatch + '</b></span>' +
-    '<span class="pbar-pill">✨ Pity Lai: <b>' + pityBreed + '/' + pityThresh + '</b></span>';
+    '<span class="pbar-pill">✨ Pity Lai: <b>' + pityBreed + '/' + pityThresh + '</b></span>' +
+    autoPills;
+};
+
+window.renderAutoLogModal = function() {
+  const listEl = document.getElementById('auto-log-modal-list');
+  const badgeEl = document.getElementById('auto-log-modal-badges');
+  if (!listEl || !badgeEl) return;
+  const modes = typeof window.getActiveAutoModes === 'function' ? window.getActiveAutoModes() : null;
+  if (modes) {
+    const mk = (on, lbl, col) => '<span style="padding:2px 8px;border-radius:999px;border:1px solid ' + (on ? col : 'var(--border)') + ';color:' + (on ? col : 'var(--muted)') + ';background:' + (on ? 'rgba(255,255,255,0.05)' : 'var(--inset)') + '">' + (on ? '● ' : '○ ') + lbl + '</span>';
+    badgeEl.innerHTML =
+      mk(modes.breedCount > 0, '🥚 Lai (' + modes.breedCount + ' ô)', '#6ee7b7') +
+      mk(modes.hatchCount > 0, '🐣 Ấp (' + modes.hatchCount + ' ô)', '#7dd3fc') +
+      mk(modes.recallOn, '🔮 Phân rã ≤' + farmEsc(modes.recallMax), '#c4b5fd') +
+      mk(modes.farmOn, '🌱 Vườn Cây', '#6ee7b7');
+  }
+  const logs = typeof window.getAutoBreedState === 'function' ? (window.getAutoBreedState()?.logs || []) : [];
+  listEl.innerHTML = logs.length
+    ? logs.map(l => '<div style="padding:3px 6px;border-bottom:1px solid rgba(255,255,255,0.04)">' + farmEsc(l) + '</div>').join('')
+    : '<div style="color:var(--muted)">Chưa có nhật ký Auto nào.</div>';
+};
+function openAutoLogModal() {
+  window.renderAutoLogModal();
+  const m = document.getElementById('auto-log-modal');
+  if (m) m.classList.add('open');
+}
+function closeAutoLogModal() {
+  const m = document.getElementById('auto-log-modal');
+  if (m) m.classList.remove('open');
+}
+window.openCaptchaModal = function() {
+  const cap = window.__PORTAL_CAPTCHA__;
+  const m = document.getElementById('captcha-modal');
+  if (!m || !cap) return;
+  const pEl = document.getElementById('captcha-prompt');
+  const imgEl = document.getElementById('captcha-img');
+  const ansEl = document.getElementById('captcha-answer');
+  const resChk = document.getElementById('captcha-resume-auto');
+  const msgEl = document.getElementById('captcha-msg');
+  if (pEl) pEl.textContent = cap.prompt || 'Nhập chính xác mã trong ảnh:';
+  if (imgEl) imgEl.src = cap.image_uri || '';
+  if (ansEl) { ansEl.value = ''; setTimeout(() => ansEl.focus(), 60); }
+  if (resChk) resChk.checked = !!cap.resumeAuto;
+  if (msgEl) msgEl.innerHTML = cap.error ? '<span style="color:#fca5a5">⚠️ ' + farmEsc(cap.error) + '</span>' : '';
+  m.classList.add('open');
+};
+function closeCaptchaModal() {
+  const m = document.getElementById('captcha-modal');
+  if (m) m.classList.remove('open');
+}
+window.uiSubmitCaptcha = async function() {
+  if (typeof window.verifyHarvestCaptcha !== 'function') return;
+  const ansEl = document.getElementById('captcha-answer');
+  const resChk = document.getElementById('captcha-resume-auto');
+  const msgEl = document.getElementById('captcha-msg');
+  const btn = document.getElementById('captcha-submit-btn');
+  const ans = ansEl ? ansEl.value.trim() : '';
+  const resumeAuto = !!(resChk && resChk.checked);
+  if (!ans) {
+    if (msgEl) msgEl.innerHTML = '<span style="color:#fca5a5">⚠️ Vui lòng nhập mã trong ảnh.</span>';
+    return;
+  }
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang gửi...'; }
+  if (msgEl) msgEl.innerHTML = '<span style="color:var(--muted)">⏳ Đang xác minh...</span>';
+  try {
+    const res = await window.verifyHarvestCaptcha(ans, resumeAuto);
+    if (res && res.ok) {
+      closeCaptchaModal();
+    } else if (res && res.newCaptcha) {
+      window.openCaptchaModal();
+    } else if (msgEl) {
+      msgEl.innerHTML = '<span style="color:#fca5a5">❌ ' + farmEsc(res?.error || 'Xác minh thất bại') + '</span>';
+    }
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '✅ Gửi xác minh'; }
+  }
 };
 
 async function runSlotAction(fn, slotId, btn) {
@@ -2947,21 +3066,428 @@ if (!window.__BREED_TICKER__) {
   window.__BREED_TICKER__ = setInterval(() => {
     const tView = document.getElementById('view-tree');
     const cView = document.getElementById('view-calc');
-    if ((!tView || !tView.classList.contains('active')) && (!cView || !cView.classList.contains('active'))) return;
-    document.querySelectorAll('[data-breed-rem]').forEach(el => {
-      const baseRem = parseInt(el.getAttribute('data-breed-rem') || '0', 10);
-      const syncAt = parseInt(el.getAttribute('data-breed-sync') || '0', 10);
-      const elapsed = syncAt ? Math.floor((Date.now() - syncAt) / 1000) : 0;
-      const rem = Math.max(0, baseRem - elapsed);
-      el.textContent = fmtRemainSec(rem);
-      if (rem <= 0) {
-        el.style.color = 'var(--green)';
-        const rbtn = el.closest('.recipe-item')?.querySelector('[data-ready-btn]');
-        if (rbtn) rbtn.style.display = '';
-      }
-    });
+    const bView = document.getElementById('view-breed');
+    const fView = document.getElementById('view-farm');
+    const breedActive = (tView && tView.classList.contains('active')) || (cView && cView.classList.contains('active')) || (bView && bView.classList.contains('active'));
+    const farmActive = !!(fView && fView.classList.contains('active'));
+    if (breedActive) {
+      document.querySelectorAll('[data-breed-rem]').forEach(el => {
+        const baseRem = parseInt(el.getAttribute('data-breed-rem') || '0', 10);
+        const syncAt = parseInt(el.getAttribute('data-breed-sync') || '0', 10);
+        const elapsed = syncAt ? Math.floor((Date.now() - syncAt) / 1000) : 0;
+        const rem = Math.max(0, baseRem - elapsed);
+        el.textContent = fmtRemainSec(rem);
+        if (rem <= 0) {
+          el.style.color = 'var(--green)';
+          const rbtn = el.closest('.recipe-item')?.querySelector('[data-ready-btn]');
+          if (rbtn) rbtn.style.display = '';
+        }
+      });
+    }
+    if (farmActive) {
+      document.querySelectorAll('[data-farm-rem]').forEach(el => {
+        const baseRem = parseInt(el.getAttribute('data-farm-rem') || '0', 10);
+        const syncAt = parseInt(el.getAttribute('data-farm-sync') || '0', 10);
+        const elapsed = syncAt ? Math.floor((Date.now() - syncAt) / 1000) : 0;
+        const rem = Math.max(0, baseRem - elapsed);
+        if (rem <= 0) {
+          el.textContent = '✅ Sẵn sàng thu hoạch!';
+          el.style.color = 'var(--green)';
+        } else {
+          el.textContent = fmtRemainSec(rem);
+        }
+      });
+    }
   }, 1000);
 }
+
+const farmEsc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+window.uiHarvestFarm = async function() {
+  const msgEl = document.getElementById('farm-action-msg');
+  if (typeof window.harvestFarm !== 'function') return;
+  if (msgEl) msgEl.innerHTML = '<span style="color:var(--muted)">⏳ Đang thu hoạch vườn cây...</span>';
+  const res = await window.harvestFarm();
+  const msg2 = document.getElementById('farm-action-msg');
+  if (msg2) {
+    msg2.innerHTML = res.ok
+      ? '<span style="color:var(--green)">✅ ' + farmEsc(res.message) + '</span>'
+      : '<span style="color:var(--red)">❌ ' + farmEsc(res.error) + '</span>';
+  }
+};
+
+window.uiPlantFarm = async function(slotIndex, forceGarden) {
+  const msgEl = document.getElementById('farm-action-msg');
+  if (typeof window.plantFarm !== 'function') return;
+  const cropSel = document.getElementById('farm-crop-sel');
+  const gardenSel = document.getElementById('farm-garden-sel');
+  const cropType = cropSel ? cropSel.value : 'berry_15m';
+  const garden = forceGarden || (gardenSel ? gardenSel.value : 'normal');
+  if (msgEl) msgEl.innerHTML = '<span style="color:var(--muted)">⏳ Đang gieo hạt...</span>';
+  const res = await window.plantFarm(cropType, slotIndex, garden);
+  const msg2 = document.getElementById('farm-action-msg');
+  if (msg2) {
+    msg2.innerHTML = res.ok
+      ? '<span style="color:var(--green)">✅ ' + farmEsc(res.message) + '</span>'
+      : '<span style="color:var(--red)">❌ ' + farmEsc(res.error) + '</span>';
+  }
+};
+
+window.uiPlantFarmBtn = function(btn) {
+  const s = btn.getAttribute('data-slot');
+  const g = btn.getAttribute('data-garden') || 'normal';
+  window.uiPlantFarm(s ? parseInt(s, 10) : null, g);
+};
+
+window.renderFarmTab = function() {
+  const body = document.getElementById('farm-body');
+  if (!body) return;
+  const wd = window.__PORTAL_WORLD__;
+  if (!wd || !Array.isArray(wd.farms)) {
+    const isUserscript = typeof window.plantFarm === 'function' || !!document.getElementById('btn-live-sync');
+    if (isUserscript) {
+      const errNote = window.__PORTAL_WORLD_ERR__
+        ? '<div style="color:var(--red);margin-bottom:8px">⚠️ ' + farmEsc(window.__PORTAL_WORLD_ERR__) + '</div>'
+        : '';
+      body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">'
+        + errNote
+        + '⏳ Chưa có dữ liệu Vườn Cây từ Portal. '
+        + '<button onclick="document.getElementById(&quot;btn-live-sync&quot;)?.click()" style="margin-left:8px;background:#1a5a3e;color:#fff;border:1px solid #2a8a5e;border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700">🔄 Đồng bộ ngay</button>'
+        + '</div>';
+    } else {
+      body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">'
+        + '🌱 Tab <b>Vườn Cây</b> chỉ hoạt động khi mở trực tiếp trên <b>Web Portal</b> qua Userscript.'
+        + '</div>';
+    }
+    return;
+  }
+
+  const syncAt = wd.syncedAt || Date.now();
+  const elapsed = Math.floor((Date.now() - syncAt) / 1000);
+  const farms = wd.farms || [];
+  const crops = wd.crops || [];
+  const vip = wd.vip_farm || {};
+  const farmAutoState = (typeof window.getFarmAutoState === 'function' ? window.getFarmAutoState() : null) || {};
+  const autoCfg = farmAutoState.cfg || {};
+  const curCrop = document.getElementById('farm-crop-sel')?.value || autoCfg.cropType || (crops[0]?.key || 'berry_15m');
+  const curGarden = document.getElementById('farm-garden-sel')?.value || autoCfg.garden || 'normal';
+
+  let readyCnt = 0, growCnt = 0, emptyCnt = 0;
+  farms.forEach(f => {
+    const rem = f.state === 'GROWING' ? Math.max(0, (f.remaining_sec || 0) - elapsed) : 0;
+    if (f.state === 'EMPTY') emptyCnt++;
+    else if (f.state === 'READY' || (f.state === 'GROWING' && rem <= 0)) readyCnt++;
+    else growCnt++;
+  });
+
+  const cropOpts = crops.map(c => {
+    const sel = c.key === curCrop ? ' selected' : '';
+    const label = farmEsc(c.name_vi || c.key) + ' (' + Number(c.cost_gold || 0).toLocaleString('en-US') + ' 🪙 → +' + Number(c.yield_food || 0).toLocaleString('en-US') + ' 🍖 • ' + fmtRemainSec(c.duration_sec || 0) + ')';
+    return '<option value="' + farmEsc(c.key) + '"' + sel + '>' + label + '</option>';
+  }).join('');
+
+  const vipBadge = vip.unlocked
+    ? '<span style="background:rgba(255,215,64,.14);border:1px solid var(--gold);color:var(--gold);padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700">🌟 Vườn VIP (+' + (vip.speed_bonus_pct || 0) + '% tốc độ)</span>'
+    : '<span style="background:var(--inset);border:1px solid var(--border);color:var(--muted);padding:2px 8px;border-radius:12px;font-size:11px">🔒 Vườn VIP chưa mở (' + (vip.cost_gems || 0) + ' 💎)</span>';
+
+  const cardsHtml = farms.map(f => {
+    const isVip = f.garden === 'vip';
+    const rem = f.state === 'GROWING' ? Math.max(0, (f.remaining_sec || 0) - elapsed) : 0;
+    const isReady = f.state === 'READY' || (f.state === 'GROWING' && rem <= 0);
+    const gardenTag = isVip
+      ? '<span style="color:var(--gold);font-size:11px;font-weight:700">🌟 VIP #' + (f.local_index || f.slot_index) + (f.speed_bonus_pct ? ' (+' + f.speed_bonus_pct + '%)' : '') + '</span>'
+      : '<span style="color:var(--muted);font-size:11px;font-weight:700">🌿 Ô #' + (f.local_index || f.slot_index) + '</span>';
+
+    let bodyHtml = '';
+    if (f.state === 'EMPTY') {
+      bodyHtml = '<div style="color:var(--muted);font-size:12px;margin:6px 0">🟫 Ô đất trống</div>'
+        + '<button data-slot="' + Number(f.slot_index) + '" data-garden="' + (isVip ? 'vip' : 'normal') + '" onclick="uiPlantFarmBtn(this)" style="width:100%;background:#1a5a3e;color:#fff;border:1px solid #2a8a5e;border-radius:6px;padding:6px 10px;cursor:pointer;font-size:12px;font-weight:700">🌱 Gieo ô này</button>';
+    } else if (isReady) {
+      bodyHtml = '<div style="font-size:13px;font-weight:700;color:var(--green);margin:4px 0">🌾 ' + farmEsc(f.crop_name || f.crop_type) + '</div>'
+        + '<div style="font-size:12px;color:var(--gold);margin-bottom:8px">+' + Number(f.yield_food || 0).toLocaleString('en-US') + ' 🍖 • <span style="color:var(--green);font-weight:700">✅ Sẵn sàng thu hoạch!</span></div>'
+        + '<button onclick="uiHarvestFarm()" style="width:100%;background:linear-gradient(135deg,#2e7d32,#43a047);color:#fff;border:1px solid #66bb6a;border-radius:6px;padding:6px 10px;cursor:pointer;font-size:12px;font-weight:700">🌾 Thu hoạch</button>';
+    } else {
+      bodyHtml = '<div style="font-size:13px;font-weight:700;color:var(--text);margin:4px 0">🌱 ' + farmEsc(f.crop_name || f.crop_type) + '</div>'
+        + '<div style="font-size:12px;color:var(--muted)">Sản lượng: <b style="color:var(--gold)">+' + Number(f.yield_food || 0).toLocaleString('en-US') + ' 🍖</b></div>'
+        + '<div style="font-size:12px;margin-top:4px">⏳ Còn: <b data-farm-rem="' + Number(f.remaining_sec || 0) + '" data-farm-sync="' + syncAt + '" style="color:var(--accent)">' + fmtRemainSec(rem) + '</b></div>';
+    }
+
+    const borderCol = isReady ? 'var(--green)' : (isVip ? 'rgba(255,215,64,.4)' : 'var(--border)');
+    return '<div style="background:var(--inset);border:1px solid ' + borderCol + ';border-radius:9px;padding:11px 12px;display:flex;flex-direction:column;justify-content:space-between">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px">' + gardenTag + '<span style="font-size:10px;color:var(--muted)">Slot #' + Number(f.slot_index) + '</span></div>'
+      + bodyHtml
+      + '</div>';
+  }).join('');
+
+  const autoChecked = autoCfg.enabled ? ' checked' : '';
+  const harvestStyle = readyCnt > 0
+    ? 'background:linear-gradient(135deg,#2e7d32,#43a047);color:#fff;border:1px solid #66bb6a'
+    : 'background:var(--inset);color:var(--text);border:1px solid var(--border)';
+
+  body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:12px">'
+    + '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">'
+    +   '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+    +     '<b style="font-size:15px;color:var(--gold)">🌱 Vườn Cây &amp; Nông Trại</b>'
+    +     '<span style="background:rgba(102,187,106,.15);border:1px solid var(--green);color:var(--green);padding:2px 8px;border-radius:12px;font-size:11px;font-weight:700">🌾 Chín: ' + readyCnt + '</span>'
+    +     '<span style="background:rgba(79,195,247,.12);border:1px solid var(--accent);color:var(--accent);padding:2px 8px;border-radius:12px;font-size:11px">⏳ Đang trồng: ' + growCnt + '</span>'
+    +     '<span style="background:var(--inset);border:1px solid var(--border);color:var(--muted);padding:2px 8px;border-radius:12px;font-size:11px">🟫 Trống: ' + emptyCnt + '</span>'
+    +     vipBadge
+    +   '</div>'
+    +   '<label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;background:var(--inset);border:1px solid var(--border);padding:5px 10px;border-radius:7px">'
+    +     '<input type="checkbox"' + autoChecked + ' onchange="window.updateFarmAutoCfg && window.updateFarmAutoCfg({enabled:this.checked,cropType:document.getElementById(&quot;farm-crop-sel&quot;).value,garden:document.getElementById(&quot;farm-garden-sel&quot;).value})"> 🤖 Auto Vườn Cây'
+    +   '</label>'
+    + '</div>'
+    + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+    +   '<select id="farm-crop-sel" onchange="window.updateFarmAutoCfg && window.updateFarmAutoCfg({cropType:this.value})" style="flex:1;min-width:240px;background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px">' + cropOpts + '</select>'
+    +   '<select id="farm-garden-sel" onchange="window.updateFarmAutoCfg && window.updateFarmAutoCfg({garden:this.value})" style="background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 10px;font-size:12px">'
+    +     '<option value="normal"' + (curGarden === 'normal' ? ' selected' : '') + '>🌿 Vườn Thường</option>'
+    +     '<option value="vip"' + (curGarden === 'vip' ? ' selected' : '') + (vip.unlocked ? '' : ' disabled') + '>🌟 Vườn VIP' + (vip.unlocked ? '' : ' (Khóa)') + '</option>'
+    +   '</select>'
+    +   '<button onclick="uiPlantFarm(null)" style="background:#1a5a3e;color:#fff;border:1px solid #2a8a5e;border-radius:6px;padding:7px 14px;cursor:pointer;font-size:12px;font-weight:700">🌱 Gieo tất cả ô trống</button>'
+    +   '<button onclick="uiHarvestFarm()" style="' + harvestStyle + ';border-radius:6px;padding:7px 14px;cursor:pointer;font-size:12px;font-weight:700">🌾 Thu hoạch tất cả</button>'
+    + '</div>'
+    + '<div id="farm-action-msg" style="font-size:12px;min-height:16px">' + (farmAutoState.lastMsg ? '<span style="color:var(--muted)">' + farmEsc(farmAutoState.lastMsg) + '</span>' : '') + '</div>'
+    + '</div>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px">' + cardsHtml + '</div>';
+};
+
+window.uiRecallSingle = async function(btn) {
+  if (typeof window.recallSingleDragon !== 'function') return;
+  const uid = btn.getAttribute('data-uid');
+  if (!uid) return;
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳...';
+  const msgEl = document.getElementById('storage-action-msg');
+  try {
+    const res = await window.recallSingleDragon(uid);
+    if (msgEl) {
+      msgEl.innerHTML = res && res.ok
+        ? '<span style="color:var(--green)">✅ ' + farmEsc(res.message) + '</span>'
+        : '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi phân rã') + '</span>';
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+};
+
+window.renderStorageTab = function() {
+  const body = document.getElementById('storage-body');
+  if (!body) return;
+  const df = window.__PORTAL_DRAGONS_FULL__;
+  if (!df || !Array.isArray(df.dragons)) {
+    const isUserscript = typeof window.recallSingleDragon === 'function' || !!document.getElementById('btn-live-sync');
+    if (isUserscript) {
+      const errNote = window.__PORTAL_DRAGONS_FULL_ERR__
+        ? '<div style="color:var(--red);margin-bottom:8px">⚠️ ' + farmEsc(window.__PORTAL_DRAGONS_FULL_ERR__) + '</div>'
+        : '';
+      body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">'
+        + errNote
+        + '⏳ Chưa có dữ liệu Kho Rồng từ Portal. '
+        + '<button onclick="document.getElementById(&quot;btn-live-sync&quot;)?.click()" style="margin-left:8px;background:#1a5a3e;color:#fff;border:1px solid #2a8a5e;border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700">🔄 Đồng bộ ngay</button>'
+        + '</div>';
+    } else {
+      body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">'
+        + '🎒 Tab <b>Kho Rồng</b> chỉ hoạt động khi mở trực tiếp trên <b>Web Portal</b> qua Userscript.'
+        + '</div>';
+    }
+    return;
+  }
+
+  const allDragons = df.dragons || [];
+  const pInfo = df.player || {};
+  const isOnIsland = d => Boolean(d && (d.on_island || d.habitat_id != null || d.habitat_info != null));
+  const inStorageCnt = allDragons.filter(d => !isOnIsland(d)).length;
+  const onIslandCnt = allDragons.length - inStorageCnt;
+
+  const q = (document.getElementById('st-search')?.value || '').trim().toLowerCase();
+  const loc = document.getElementById('st-loc')?.value || 'all';
+  const rar = document.getElementById('st-rarity')?.value || '';
+  const stFilter = document.getElementById('st-status')?.value || '';
+
+  const trainingUid = df.active_training?.dragon_uid || '';
+  const breedBusyUids = new Set();
+  (window.__PORTAL_BREED_META__?.breeding_state?.breeding_slots || []).forEach(sl => {
+    if (sl?.parent1_uid) breedBusyUids.add(sl.parent1_uid);
+    if (sl?.parent2_uid) breedBusyUids.add(sl.parent2_uid);
+  });
+  const sqCache = window.__PORTAL_SQUADS_CACHE__ || {};
+  const arenaUids = new Set();
+  Object.values(sqCache.arena || {}).forEach(sq => Object.values(sq || {}).forEach(u => u && arenaUids.add(u)));
+  const campUids = new Set();
+  Object.values(sqCache.campaign || {}).forEach(sq => Object.values(sq || {}).forEach(u => u && campUids.add(u)));
+
+  const getActivity = (d) => {
+    const raw = String(d.status || 'IDLE').toUpperCase();
+    const uid = d.dragon_uid;
+    const isExp = raw === 'EXPEDITION' || raw === 'THAMHIEM' || !!d.on_expedition || !!d.in_expedition || !!d.expedition_id;
+    const isTrain = raw === 'TRAINING' || (trainingUid && uid === trainingUid);
+    const isBreed = raw === 'BREEDING' || !!d.is_breeding || (uid && breedBusyUids.has(uid));
+    let key = 'OTHER', label = '⏳ ' + raw, color = 'var(--accent)';
+    if (isExp) { key = 'EXPEDITION'; label = '🧭 Đang thám hiểm'; color = '#fbbf24'; }
+    else if (isTrain) { key = 'TRAINING'; label = '🏋️ Đang luyện skill'; color = '#38bdf8'; }
+    else if (isBreed) { key = 'BREEDING'; label = '💕 Đang lai'; color = '#f472b6'; }
+    else if (raw === 'IDLE' || raw === 'STORAGE') { key = 'IDLE'; label = '🟢 Đang rảnh'; color = 'var(--green)'; }
+    const tags = [];
+    if (uid && arenaUids.has(uid)) tags.push('⚔️ Arena');
+    if (uid && campUids.has(uid)) tags.push('🗺️ Ải');
+    if (!tags.length && d.in_team) tags.push('⚔️ Trong đội');
+    return { key, label, color, teamTags: tags };
+  };
+
+  const autoSt = typeof window.getAutoBreedState === 'function' ? window.getAutoBreedState() : null;
+  const c = autoSt?.cfg || {};
+  const rc = c.recall || { enabled: false, maxRarity: 'R', keepShiny: true, keepOnIsland: true };
+
+  const filtered = allDragons.filter(d => {
+    const onIsl = isOnIsland(d);
+    if (loc === 'storage' && onIsl) return false;
+    if (loc === 'island' && !onIsl) return false;
+    if (rar && String(d.rarity || '').toUpperCase() !== rar) return false;
+    if (stFilter && getActivity(d).key !== stFilter) return false;
+    if (q) {
+      const txt = ('#' + (d.species_id || '') + ' ' + (d.name_display || '') + ' ' + (d.name_vi || '')).toLowerCase();
+      if (!txt.includes(q)) return false;
+    }
+    return true;
+  }).sort((a, b) =>
+    (Number(String(a.species_id || '').replace(/\\D/g, '') || 0) - Number(String(b.species_id || '').replace(/\\D/g, '') || 0))
+    || (Number(b.level || 1) - Number(a.level || 1))
+    || (Number(b.power || 0) - Number(a.power || 0))
+  );
+
+  const renderDragonCard = (d) => {
+    const onIsl = isOnIsland(d);
+    const act = getActivity(d);
+    const canRecall = act.key === 'IDLE' && !d.in_team && !d.is_breeding && !d.on_expedition && !d.in_expedition && d.can_recall !== false;
+    const sprite = d.sprite ? (d.sprite.startsWith('http') ? d.sprite : 'https://daoverse.duckdns.org' + d.sprite) : '';
+    const habEl = d.habitat_info?.element_emoji ? (d.habitat_info.element_emoji + ' ') : '';
+    const locBadge = onIsl
+      ? '<span style="color:#6ee7b7;font-size:10.5px">🏝️ Đảo ' + (d.habitat_info?.island_slot || '?') + (d.habitat_info?.grid_slot ? ' • Ô ' + d.habitat_info.grid_slot : '') + ' ' + habEl + '</span>'
+      : '<span style="color:#fcd34d;font-size:10.5px">📦 Trong Kho</span>';
+    const stBadge = '<span style="color:' + act.color + ';font-size:10.5px;font-weight:700">' + farmEsc(act.label) + '</span>';
+    const teamLine = act.teamTags.length
+      ? '<div style="font-size:10px;color:#c4b5fd">' + act.teamTags.map(t => '<span style="background:rgba(167,139,250,.14);border:1px solid rgba(167,139,250,.35);padding:1px 5px;border-radius:4px;margin-right:4px">' + t + '</span>').join('') + '</div>'
+      : '';
+    const recallBtn = canRecall
+      ? '<button type="button" data-uid="' + farmEsc(d.dragon_uid) + '" onclick="uiRecallSingle(this)" style="margin-top:6px;width:100%;background:rgba(167,139,250,.15);color:#e9d5ff;border:1px solid rgba(167,139,250,.45);border-radius:6px;padding:4px 8px;cursor:pointer;font-size:11px;font-weight:700">🔮 Phân rã (+' + Number(d.recall_orbs || 0) + ' orb)</button>'
+      : '<div style="margin-top:6px;font-size:10.5px;color:var(--muted);text-align:center">' + farmEsc(act.label) + '</div>';
+
+    return '<div style="background:var(--inset);border:1px solid ' + (onIsl ? 'var(--border)' : 'rgba(251,191,36,.35)') + ';border-radius:9px;padding:10px;display:flex;flex-direction:column;gap:4px">'
+      + '<div style="display:flex;align-items:center;gap:8px">'
+      +   (sprite ? '<img src="' + farmEsc(sprite) + '" style="width:42px;height:42px;object-fit:contain;border-radius:6px;background:rgba(255,255,255,.04)">' : '')
+      +   '<div style="min-width:0;flex:1">'
+      +     '<div style="font-size:12.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">#' + farmEsc(d.species_id) + ' ' + farmEsc(d.name_display || d.name_vi) + (d.is_shiny ? ' ✨' : '') + '</div>'
+      +     '<div style="font-size:11px;color:var(--muted)">Bậc <b style="color:' + farmEsc(d.rarity_color || 'var(--gold)') + '">' + farmEsc(d.rarity) + '</b> • Lv.' + Number(d.level || 1) + (d.stars ? ' • ' + Number(d.stars) + '★' : '') + '</div>'
+      +     '<div style="font-size:11px;color:var(--accent)">⚔️ CP: <b>' + Number(d.power || 0).toLocaleString() + '</b></div>'
+      +   '</div>'
+      + '</div>'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:2px">' + locBadge + stBadge + '</div>'
+      + teamLine
+      + recallBtn
+      + '</div>';
+  };
+
+  let contentHtml = '';
+  if (!filtered.length) {
+    contentHtml = '<div style="color:var(--muted);padding:14px">Không có rồng nào khớp bộ lọc.</div>';
+  } else if (loc === 'island') {
+    const worldIslands = window.__PORTAL_WORLD__?.islands || [];
+    const groups = new Map();
+    filtered.forEach(d => {
+      const key = isOnIsland(d) ? ('isl_' + (d.habitat_info?.island_slot ?? 0)) : 'storage';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(d);
+    });
+    const keys = Array.from(groups.keys()).sort((a, b) => {
+      if (a === 'storage') return -1;
+      if (b === 'storage') return 1;
+      return Number(a.slice(4)) - Number(b.slice(4));
+    });
+    contentHtml = keys.map(k => {
+      const list = groups.get(k);
+      let title = '📦 Trong Kho (' + list.length + ')';
+      if (k !== 'storage') {
+        const slotNo = Number(k.slice(4));
+        const islMeta = worldIslands.find(x => Number(x.slot) === slotNo);
+        title = '🏝️ Đảo #' + (slotNo || '?') + (islMeta?.name_vi ? ' · ' + farmEsc(islMeta.name_vi) : '') + ' (' + list.length + ' rồng)';
+        list.sort((a, b) => ((a.habitat_info?.grid_slot || 99) - (b.habitat_info?.grid_slot || 99)) || (Number(b.power || 0) - Number(a.power || 0)));
+      }
+      return '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px">'
+        + '<div style="font-size:13.5px;font-weight:700;color:var(--gold-light)">' + title + '</div>'
+        + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px">' + list.map(renderDragonCard).join('') + '</div>'
+        + '</div>';
+    }).join('');
+  } else {
+    contentHtml = '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px">' + filtered.map(renderDragonCard).join('') + '</div>';
+  }
+
+  const rarityOpts = ['', 'C', 'R', 'VR', 'E', 'L', 'M', 'H'].map(r => '<option value="' + r + '"' + (rar === r ? ' selected' : '') + '>' + (r ? 'Bậc ' + r : 'Tất cả Bậc') + '</option>').join('');
+
+  body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">'
+    + '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">'
+    +   '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+    +     '<b style="font-size:15px;color:var(--gold)">🎒 Kho Rồng &amp; Auto Phân Rã</b>'
+    +     '<span class="pbar-pill" style="font-size:11px">📦 Trong Kho: <b>' + inStorageCnt + '</b>' + (pInfo.max_storage_slots ? '/' + pInfo.max_storage_slots : '') + '</span>'
+    +     '<span class="pbar-pill" style="font-size:11px">🏝️ Trên Đảo: <b>' + onIslandCnt + '</b></span>'
+    +     '<span class="pbar-pill" style="font-size:11px">🐉 Tổng: <b>' + allDragons.length + '</b></span>'
+    +   '</div>'
+    + '</div>'
+    + '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;padding:8px 10px;background:var(--inset);border:1px solid var(--border-subtle);border-radius:8px">'
+    +   '<label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:700"><input type="checkbox" ' + (rc.enabled ? 'checked' : '') + ' onchange="onRecallChk(1,this)"> 🔮 Auto Phân Rã (Lv.1 &amp; dư &gt;1)</label>'
+    +   '<select style="padding:3px 7px;font-size:11.5px" onchange="window.updateRecallCfg && window.updateRecallCfg({maxRarity:this.value})">'
+    +     '<option value="C"' + (rc.maxRarity === 'C' ? ' selected' : '') + '>Bậc ≤ C</option>'
+    +     '<option value="R"' + (!rc.maxRarity || rc.maxRarity === 'R' ? ' selected' : '') + '>Bậc ≤ R</option>'
+    +     '<option value="VR"' + (rc.maxRarity === 'VR' ? ' selected' : '') + '>Bậc ≤ VR</option>'
+    +     '<option value="E"' + (rc.maxRarity === 'E' ? ' selected' : '') + '>Bậc ≤ E</option>'
+    +   '</select>'
+    +   '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" ' + (rc.keepShiny !== false ? 'checked' : '') + ' onchange="onRecallChk(2,this)"> ✨ Giữ Shiny</label>'
+    +   '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" ' + (rc.keepOnIsland !== false ? 'checked' : '') + ' onchange="onRecallChk(3,this)"> 🏝️ Giữ trên Đảo</label>'
+    +   '<span style="display:inline-flex;align-items:center;gap:4px;color:var(--muted)">🪙 Giữ Vàng ≥ <input type="number" step="10000" min="0" value="' + (c.minGold || 0) + '" onchange="window.updateAutoBreedConfig && window.updateAutoBreedConfig({minGold:Math.max(0,Number(this.value)||0)})" style="width:86px;padding:3px 6px;font-size:11.5px;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:6px"></span>'
+    +   '<button type="button" class="breed-mini-btn" style="margin:0" onclick="handleRunRecallOnce(this)">⚡ Phân rã 1 lần</button>'
+    + '</div>'
+    + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+    +   '<input id="st-search" type="text" value="' + farmEsc(q) + '" oninput="renderStorageTab()" placeholder="Tìm #mã hoặc tên rồng..." style="flex:1;min-width:180px;background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px">'
+    +   '<select id="st-loc" onchange="renderStorageTab()" style="background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px">'
+    +     '<option value="all"' + (loc === 'all' ? ' selected' : '') + '>🌍 Tất cả (' + allDragons.length + ')</option>'
+    +     '<option value="storage"' + (loc === 'storage' ? ' selected' : '') + '>📦 Trong Kho (' + inStorageCnt + ')</option>'
+    +     '<option value="island"' + (loc === 'island' ? ' selected' : '') + '>🏝️ Trên Đảo (' + onIslandCnt + ')</option>'
+    +   '</select>'
+    +   '<select id="st-rarity" onchange="renderStorageTab()" style="background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px">' + rarityOpts + '</select>'
+    +   '<select id="st-status" onchange="renderStorageTab()" style="background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 10px;font-size:12px">'
+    +     '<option value=""' + (stFilter === '' ? ' selected' : '') + '>Tất cả trạng thái</option>'
+    +     '<option value="IDLE"' + (stFilter === 'IDLE' ? ' selected' : '') + '>🟢 Đang rảnh</option>'
+    +     '<option value="BREEDING"' + (stFilter === 'BREEDING' ? ' selected' : '') + '>💕 Đang lai</option>'
+    +     '<option value="EXPEDITION"' + (stFilter === 'EXPEDITION' ? ' selected' : '') + '>🧭 Đang thám hiểm</option>'
+    +     '<option value="TRAINING"' + (stFilter === 'TRAINING' ? ' selected' : '') + '>🏋️ Đang luyện skill</option>'
+    +   '</select>'
+    + '</div>'
+    + '<div id="storage-action-msg" style="font-size:12px;min-height:16px"></div>'
+    + '</div>'
+    + contentHtml;
+};
+
+window.renderBreedTab = function() {
+  const body = document.getElementById('breed-body');
+  if (!body) return;
+  const bm = window.__PORTAL_BREED_META__;
+  if (!bm || !bm.breeding_state) {
+    const isUserscript = typeof window.breedViaPortal === 'function' || !!document.getElementById('btn-live-sync');
+    if (isUserscript) {
+      body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">'
+        + '⏳ Chưa có dữ liệu Hang Lai &amp; Lò Ấp từ Portal. '
+        + '<button onclick="document.getElementById(&quot;btn-live-sync&quot;)?.click()" style="margin-left:8px;background:#1a5a3e;color:#fff;border:1px solid #2a8a5e;border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700">🔄 Đồng bộ ngay</button>'
+        + '</div>';
+    } else {
+      body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">'
+        + '🥚 Tab <b>Lai Ấp</b> chỉ hoạt động khi mở trực tiếp trên <b>Web Portal</b> qua Userscript.'
+        + '</div>';
+    }
+    return;
+  }
+  body.innerHTML = renderBreedStateHtml(bm);
+};
 
 function renderTree() {
   saveUiState();
@@ -2970,10 +3496,7 @@ function renderTree() {
   const incSug = document.getElementById('t-inc-sug').checked;
   const body = document.getElementById('tree-body');
   if (!id || !BY_ID[id]) { body.innerHTML = '<div style="color:var(--muted)">Chưa có dữ liệu rồng.</div>'; return; }
-  const breedStateHtml = (typeof window.breedViaPortal === 'function' && window.__PORTAL_BREED_META__)
-    ? renderBreedStateHtml(window.__PORTAL_BREED_META__, 'margin-bottom:12px')
-    : '';
-  body.innerHTML = breedStateHtml + buildTreeHtml(id, 0, maxDepth, new Set(), incSug);
+  body.innerHTML = buildTreeHtml(id, 0, maxDepth, new Set(), incSug);
 }
 
 // TAB 3: CALCULATOR
@@ -3033,12 +3556,10 @@ function renderCalc() {
         '<button type="button" class="save-arena-btn" onclick="handleBreedClick(' + idA + ',' + idB + ',this,\\'calc-breed-status\\',\\'calc-breed-stone\\')"' + (!readyPair ? ' disabled title="Cần sở hữu cả 2 rồng (Lv.4+) để lai"' : '') + '>🐣 Lai cặp này trên Portal</button>' +
         '<span id="calc-breed-status" style="font-size:12px"></span>' +
       '</div>';
-    breedStateHtml = renderBreedStateHtml(bm);
   }
 
   body.innerHTML =
     breedBarHtml +
-    breedStateHtml +
     '<div class="calc-card"><h3>✨ Kết quả Signature (' + sigMatches.length + ')</h3><div class="calc-list">' + sigHtml + '</div></div>' +
     '<div class="calc-card"><h3>🧬 Lai Tự Do Theo Hệ — Tổ hợp: ' + Array.from(unionElems).join(' + ') + ' (' + freeMatches.length + ')</h3><div class="calc-list">' + freeHtml + '</div></div>';
 }

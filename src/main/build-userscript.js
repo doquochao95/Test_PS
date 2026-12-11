@@ -226,10 +226,49 @@ function buildUserscript() {
         }
       } catch (e) {}
 
+      // 5. Đồng bộ Vườn Cây & Thế Giới (/api/portal/me/world)
+      try {
+        window.__PORTAL_WORLD_ERR__ = '';
+        const wRes = await fetch('/api/portal/me/world', { credentials: 'include' });
+        if (wRes.ok) {
+          const wData = await wRes.json();
+          if (wData && wData.ok) {
+            window.__PORTAL_WORLD__ = Object.assign({ syncedAt: Date.now() }, wData);
+          } else {
+            window.__PORTAL_WORLD_ERR__ = (wData && (wData.detail || wData.message || wData.error)) || 'Dữ liệu /api/portal/me/world không hợp lệ';
+          }
+        } else {
+          window.__PORTAL_WORLD_ERR__ = 'HTTP ' + wRes.status + ' khi tải /api/portal/me/world';
+        }
+      } catch (e) {
+        window.__PORTAL_WORLD_ERR__ = e?.message || String(e);
+      }
+
+      // 6. Đồng bộ Kho Rồng đầy đủ (/api/portal/me/dragons_full)
+      try {
+        window.__PORTAL_DRAGONS_FULL_ERR__ = '';
+        const dfRes = await fetch('/api/portal/me/dragons_full', { credentials: 'include' });
+        if (dfRes.ok) {
+          const dfData = await dfRes.json();
+          if (dfData && (Array.isArray(dfData.dragons) || dfData.ok)) {
+            window.__PORTAL_DRAGONS_FULL__ = Object.assign({ syncedAt: Date.now() }, dfData);
+          } else {
+            window.__PORTAL_DRAGONS_FULL_ERR__ = (dfData && (dfData.detail || dfData.message || dfData.error)) || 'Dữ liệu /api/portal/me/dragons_full không hợp lệ';
+          }
+        } else {
+          window.__PORTAL_DRAGONS_FULL_ERR__ = 'HTTP ' + dfRes.status + ' khi tải /api/portal/me/dragons_full';
+        }
+      } catch (e) {
+        window.__PORTAL_DRAGONS_FULL_ERR__ = e?.message || String(e);
+      }
+
       const sigEdges = DATA.edges.filter(e => e.type === 'signature').length;
       document.getElementById('hdr-meta').textContent =
         DATA.count + ' rồng • ' + sigEdges + ' Signature • ' + userTag;
       if (typeof window.renderPortalPlayerBar === 'function') window.renderPortalPlayerBar();
+      if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
+      if (typeof window.renderStorageTab === 'function') window.renderStorageTab();
+      if (typeof window.renderBreedTab === 'function') window.renderBreedTab();
 
       renderGraph();
       renderTree();
@@ -385,6 +424,14 @@ function buildUserscript() {
     let data = null;
     try { data = await resp.json(); } catch (e) {}
     if (!resp.ok || (data && data.ok === false)) {
+      if (data && data.code === 'NEED_CAPTCHA') {
+        return {
+          ok: false,
+          needCaptcha: true,
+          captcha: data.captcha || null,
+          error: data.error || data.message || 'Cần xác minh CAPTCHA!',
+        };
+      }
       return { ok: false, error: (data && (data.error || data.message)) || ('HTTP ' + resp.status) };
     }
     window.__PORTAL_SQUADS_CACHE__ = window.__PORTAL_SQUADS_CACHE__ || {};
@@ -454,6 +501,14 @@ function buildUserscript() {
     let data = null;
     try { data = await resp.json(); } catch (e) {}
     if (!resp.ok || (data && data.ok === false)) {
+      if (data && data.code === 'NEED_CAPTCHA') {
+        return {
+          ok: false,
+          needCaptcha: true,
+          captcha: data.captcha || null,
+          error: data.error || data.message || 'Cần xác minh CAPTCHA!',
+        };
+      }
       return { ok: false, error: (data && (data.error || data.message)) || ('HTTP ' + resp.status) };
     }
     await liveSyncPortal(false);
@@ -484,6 +539,14 @@ function buildUserscript() {
     let data = null;
     try { data = await resp.json(); } catch (e) {}
     if (!resp.ok || (data && data.ok === false)) {
+      if (data && data.code === 'NEED_CAPTCHA') {
+        return {
+          ok: false,
+          needCaptcha: true,
+          captcha: data.captcha || null,
+          error: data.error || data.message || 'Cần xác minh CAPTCHA!',
+        };
+      }
       return { ok: false, error: (data && (data.error || data.message)) || ('HTTP ' + resp.status) };
     }
     if (!skipSync) await liveSyncPortal(false);
@@ -497,12 +560,117 @@ function buildUserscript() {
 
   window.claimBreedingSlot = (slotId) => postPortalEmptyAction('/api/portal/me/breeding/' + encodeURIComponent(slotId) + '/claim', 'Đã chuyển trứng vào Lò Ấp!');
   window.hatchEggSlot = (slotId) => postPortalEmptyAction('/api/portal/me/hatchery/' + encodeURIComponent(slotId) + '/hatch', 'Đã nở trứng thành công!');
+  window.harvestFarm = async () => {
+    const res = await postPortalEmptyAction('/api/portal/me/farm/harvest', 'Đã thu hoạch vườn cây!');
+    if (res && res.needCaptcha && typeof window.handleFarmCaptchaRequired === 'function') {
+      window.handleFarmCaptchaRequired(res, false);
+    }
+    return res;
+  };
+  window.recallSingleDragon = (uid) => postPortalEmptyAction('/api/portal/me/dragons/' + encodeURIComponent(uid) + '/recall', 'Đã phân rã rồng!');
+  window.plantFarm = async function(cropType, slotIndex, garden) {
+    if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
+    if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    const bodyObj = {
+      crop_type: String(cropType || 'berry_15m'),
+      slot_index: (slotIndex == null || slotIndex === '') ? null : Number(slotIndex),
+      garden: garden === 'vip' ? 'vip' : 'normal',
+    };
+    const send = async () => fetch('/api/portal/me/farm/plant', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': window.__PORTAL_CSRF__ },
+      body: JSON.stringify(bodyObj),
+    });
+    try {
+      let res = await send();
+      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        if (data && data.code === 'NEED_CAPTCHA') {
+          const out = { ok: false, needCaptcha: true, captcha: data.captcha || null, error: data.error || data.message || 'Cần xác minh CAPTCHA!' };
+          if (typeof window.handleFarmCaptchaRequired === 'function') window.handleFarmCaptchaRequired(out, false);
+          return out;
+        }
+        return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
+      }
+      await liveSyncPortal(false);
+      return { ok: true, message: data.message || 'Đã gieo hạt thành công!', data };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  };
+
+  window.handleFarmCaptchaRequired = (res, fromAuto) => {
+    const wasAuto = !!fromAuto || !!farmAutoState.enabled;
+    if (farmAutoState.enabled) {
+      farmAutoState.enabled = false;
+      farmAutoState.cfg.enabled = false;
+      saveFarmAutoCfg();
+      if (farmAutoState.timerId) { clearTimeout(farmAutoState.timerId); farmAutoState.timerId = null; }
+    }
+    window.__PORTAL_CAPTCHA__ = Object.assign({
+      resumeAuto: wasAuto,
+      error: res?.error || 'Cần xác minh người thật để tiếp tục!',
+    }, res?.captcha || {});
+    farmAutoState.lastMsg = '🛡️ Cần xác minh CAPTCHA — đã tạm dừng Auto!';
+    pushAutoLog('🛡️ [Vườn Cây] Cần xác minh CAPTCHA — đã tạm dừng Auto!');
+    if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
+    if (typeof window.openCaptchaModal === 'function') window.openCaptchaModal();
+  };
+
+  window.verifyHarvestCaptcha = async function(answer, resumeAuto) {
+    const ans = String(answer || '').trim();
+    if (!ans) return { ok: false, error: 'Vui lòng nhập mã xác minh trong ảnh.' };
+    if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
+    if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Thiếu CSRF token.' };
+    const send = async () => fetch('/api/portal/me/harvest_guard/verify', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': window.__PORTAL_CSRF__ },
+      body: JSON.stringify({ answer: ans }),
+    });
+    try {
+      let res = await send();
+      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        if (data && data.captcha) {
+          window.__PORTAL_CAPTCHA__ = Object.assign({
+            resumeAuto: !!resumeAuto,
+            error: data.error || data.message || 'Mã chưa đúng, vui lòng thử lại!',
+          }, data.captcha);
+        }
+        return { ok: false, error: data.error || data.message || ('HTTP ' + res.status), newCaptcha: !!data.captcha };
+      }
+      window.__PORTAL_CAPTCHA__ = null;
+      farmAutoState.lastMsg = '✅ Xác minh CAPTCHA thành công!';
+      pushAutoLog('✅ [Vườn Cây] Xác minh CAPTCHA thành công!');
+      const hRes = await window.harvestFarm();
+      if (hRes && hRes.ok) {
+        farmAutoState.lastMsg = '🌾 ' + hRes.message;
+        pushAutoLog('🌾 [Vườn Cây] ' + hRes.message);
+      } else if (!hRes?.needCaptcha) {
+        await liveSyncPortal(false);
+      }
+      if (resumeAuto && !window.__PORTAL_CAPTCHA__) {
+        window.updateFarmAutoCfg({ enabled: true });
+      } else {
+        notifyAutoUi();
+        if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
+      }
+      return { ok: true, message: data.message || 'Xác minh thành công!' };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  };
 
   // ================= AUTO HANG LAI & LO AP (PER-SLOT) =================
   const AUTO_CFG_KEY = 'dr_auto_breed_cfg_v3';
   const defaultBreedSlot = () => ({ autoClaim: false, autoBreed: false, queue: [{ p1Id: 1, p2Id: 2, useStone: false }] });
   const defaultHatchSlot = () => ({ autoHatch: false });
   const defaultRecallCfg = () => ({ enabled: false, maxRarity: 'R', keepShiny: true, keepOnIsland: true });
+  const defaultFarmCfg = () => ({ enabled: false, cropType: 'berry_15m', garden: 'normal' });
   const loadAutoCfg = () => {
     try {
       const saved = JSON.parse(localStorage.getItem(AUTO_CFG_KEY) || '{}');
@@ -512,9 +680,10 @@ function buildUserscript() {
         breedSlots: (saved.breedSlots && typeof saved.breedSlots === 'object') ? saved.breedSlots : {},
         hatchSlots: (saved.hatchSlots && typeof saved.hatchSlots === 'object') ? saved.hatchSlots : {},
         recall: Object.assign(defaultRecallCfg(), (saved.recall && typeof saved.recall === 'object') ? saved.recall : {}),
+        farm: Object.assign(defaultFarmCfg(), (saved.farm && typeof saved.farm === 'object') ? saved.farm : {}),
       };
     } catch (e) {
-      return { enabled: false, minGold: 0, breedSlots: {}, hatchSlots: {}, recall: defaultRecallCfg() };
+      return { enabled: false, minGold: 0, breedSlots: {}, hatchSlots: {}, recall: defaultRecallCfg(), farm: defaultFarmCfg() };
     }
   };
   const autoState = {
@@ -537,16 +706,50 @@ function buildUserscript() {
   const saveAutoCfg = () => {
     try { localStorage.setItem(AUTO_CFG_KEY, JSON.stringify(autoState.cfg)); } catch (e) {}
   };
+  const getActiveAutoModes = () => {
+    const bSlots = autoState.cfg.breedSlots || {};
+    const hSlots = autoState.cfg.hatchSlots || {};
+    const bCnt = autoState.enabled ? Object.keys(bSlots).filter(k => bSlots[k] && (bSlots[k].autoClaim || bSlots[k].autoBreed)).length : 0;
+    const hCnt = autoState.enabled ? Object.keys(hSlots).filter(k => hSlots[k] && hSlots[k].autoHatch).length : 0;
+    const rc = autoState.cfg.recall || {};
+    const recallOn = !!(autoState.enabled && rc.enabled);
+    const farmOn = !!farmAutoState.enabled;
+    const labels = [];
+    if (bCnt > 0) labels.push('Lai(' + bCnt + ')');
+    if (hCnt > 0) labels.push('Ấp(' + hCnt + ')');
+    if (recallOn) labels.push('Phân rã');
+    if (farmOn) labels.push('Vườn');
+    return {
+      any: labels.length > 0,
+      breedCount: bCnt,
+      hatchCount: hCnt,
+      recallOn,
+      recallMax: rc.maxRarity || 'R',
+      farmOn,
+      farmCrop: farmAutoState.cfg?.cropType || 'berry_15m',
+      needCaptcha: !!window.__PORTAL_CAPTCHA__,
+      labels,
+    };
+  };
   const notifyAutoUi = () => {
-    try { window.parent.postMessage({ type: 'DR_AUTO_STATUS', enabled: autoState.enabled }, '*'); } catch (e) {}
+    const modes = getActiveAutoModes();
+    try { window.parent.postMessage({ type: 'DR_AUTO_STATUS', enabled: modes.any, modes }, '*'); } catch (e) {}
     if (typeof window.onAutoBreedUpdate === 'function') window.onAutoBreedUpdate();
+    if (typeof window.renderPortalPlayerBar === 'function') window.renderPortalPlayerBar();
+    if (typeof window.renderStorageTab === 'function') window.renderStorageTab();
+    if (typeof window.renderAutoLogModal === 'function') window.renderAutoLogModal();
   };
   const pushAutoLog = (msg) => {
     const t = new Date().toLocaleTimeString('vi-VN', { hour12: false });
     autoState.logs.unshift('[' + t + '] ' + msg);
-    if (autoState.logs.length > 25) autoState.logs.length = 25;
+    if (autoState.logs.length > 60) autoState.logs.length = 60;
     notifyAutoUi();
   };
+  window.clearAutoLogs = () => {
+    autoState.logs = [];
+    notifyAutoUi();
+  };
+  window.getActiveAutoModes = getActiveAutoModes;
   const sleepMs = (ms) => new Promise(r => setTimeout(r, ms));
 
   function scheduleNextAutoTick(delayMs) {
@@ -733,7 +936,7 @@ function buildUserscript() {
         if (rc.keepOnIsland && isDragonOnIsland(d)) continue;
         if (d.status && String(d.status).toUpperCase() !== 'IDLE') continue;
         if (trainingUid && d.dragon_uid === trainingUid) continue;
-        if (d.in_team || d.is_breeding || d.busy || d.on_expedition || d.can_recall === false) continue;
+        if (d.in_team || d.is_breeding || d.busy || d.on_expedition || d.in_expedition || d.is_expedition || d.expedition_id || d.can_recall === false) continue;
         out.push(d);
       }
     });
@@ -779,18 +982,164 @@ function buildUserscript() {
         pushAutoLog('🔮 Phân rã #' + d.species_id + ' ' + (d.name_vi || '') + ': ' + res.message);
         await sleepMs(1300);
       } else {
-        pushAutoLog('⚠️ Dừng phân rã #' + d.species_id + ': ' + res.error);
-        break;
+        pushAutoLog('⏭️ [Phân rã] Bỏ qua #' + d.species_id + ': ' + res.error);
+        if (String(res.error || '').toLowerCase().includes('vàng') || String(res.error || '').includes('HTTP 429')) break;
       }
     }
     if (done > 0) await liveSyncPortal(false);
     return done;
   }
 
+  const FARM_CFG_KEY = 'dr_auto_farm_cfg_v1';
+  const loadFarmAutoCfg = () => {
+    try {
+      const s = JSON.parse(localStorage.getItem(FARM_CFG_KEY) || '{}');
+      return Object.assign(defaultFarmCfg(), (s && typeof s === 'object') ? s : {});
+    } catch (e) {
+      return defaultFarmCfg();
+    }
+  };
+  const farmAutoState = {
+    enabled: false,
+    busy: false,
+    timerId: null,
+    cfg: loadFarmAutoCfg(),
+    lastMsg: '',
+  };
+  const saveFarmAutoCfg = () => {
+    try { localStorage.setItem(FARM_CFG_KEY, JSON.stringify(farmAutoState.cfg)); } catch (e) {}
+  };
+
+  function scheduleNextFarmTick(delayMs) {
+    if (farmAutoState.timerId) { clearTimeout(farmAutoState.timerId); farmAutoState.timerId = null; }
+    if (!farmAutoState.enabled) return;
+    let ms = delayMs;
+    if (ms == null) {
+      const wd = window.__PORTAL_WORLD__ || {};
+      const wEl = wd.syncedAt ? Math.floor((Date.now() - wd.syncedAt) / 1000) : 0;
+      const rems = (wd.farms || []).map(f => {
+        if (f.state === 'READY') return 0;
+        if (f.state === 'GROWING') return Math.max(0, (f.remaining_sec || 0) - wEl);
+        return -1;
+      }).filter(r => r >= 0);
+      const posRems = rems.filter(r => r > 0);
+      if (rems.includes(0)) ms = 4000;
+      else if (posRems.length) ms = Math.min(60000, Math.max(4000, (Math.min(...posRems) + 2) * 1000));
+      else ms = 20000;
+    }
+    farmAutoState.timerId = setTimeout(() => runFarmAutoCycle(false), ms);
+  }
+
+  async function runFarmAutoPass() {
+    let wd = window.__PORTAL_WORLD__;
+    if (!wd || !Array.isArray(wd.farms)) return;
+    const wElapsed = wd.syncedAt ? Math.floor((Date.now() - wd.syncedAt) / 1000) : 0;
+    const hasReady = wd.farms.some(f => f.state === 'READY' || (f.state === 'GROWING' && Math.max(0, (f.remaining_sec || 0) - wElapsed) <= 0));
+    if (hasReady) {
+      const hRes = await window.harvestFarm();
+      if (hRes.ok) {
+        farmAutoState.lastMsg = '🌾 ' + hRes.message;
+        pushAutoLog('🌾 [Vườn Cây] ' + hRes.message);
+        await sleepMs(1200);
+        wd = window.__PORTAL_WORLD__ || wd;
+      } else if (hRes.needCaptcha) {
+        return;
+      } else {
+        farmAutoState.lastMsg = '⚠️ ' + hRes.error;
+        pushAutoLog('⚠️ [Vườn Cây] ' + hRes.error);
+      }
+    }
+    const fc = farmAutoState.cfg;
+    const targetGarden = (fc.garden === 'vip' && wd.vip_farm && wd.vip_farm.unlocked) ? 'vip' : 'normal';
+    const empties = (wd.farms || []).filter(f => f.state === 'EMPTY' && (f.garden || 'normal') === targetGarden);
+    if (!empties.length) return;
+    const crop = (wd.crops || []).find(c => c.key === fc.cropType) || (wd.crops || [])[0];
+    if (!crop) return;
+    const totalCost = Number(crop.cost_gold || 0) * empties.length;
+    const gold = Number(window.__PORTAL_PLAYER__?.gold || 0);
+    const minGold = Number(autoState.cfg.minGold || 0);
+    if (gold < totalCost || (gold - totalCost) < minGold) {
+      farmAutoState.lastMsg = '⏸️ Không đủ Vàng giữ ngưỡng (' + gold.toLocaleString() + '/' + (totalCost + minGold).toLocaleString() + ').';
+      pushAutoLog('⏸️ [Vườn Cây] ' + farmAutoState.lastMsg);
+      return;
+    }
+    const pRes = await window.plantFarm(crop.key, null, targetGarden);
+    if (pRes.ok) {
+      farmAutoState.lastMsg = '🌱 ' + pRes.message;
+      pushAutoLog('🌱 [Vườn Cây] ' + pRes.message);
+      await sleepMs(1200);
+    } else {
+      farmAutoState.lastMsg = '⚠️ ' + pRes.error;
+      pushAutoLog('⚠️ [Vườn Cây] ' + pRes.error);
+    }
+  }
+
+  async function runFarmAutoCycle(forceSync) {
+    if (!farmAutoState.enabled || farmAutoState.busy) return;
+    farmAutoState.busy = true;
+    let backoffMs = null;
+    try {
+      const age = Date.now() - (window.__PORTAL_WORLD__?.syncedAt || 0);
+      if (forceSync || !window.__PORTAL_WORLD__?.farms || age >= 12000) {
+        await liveSyncPortal(false);
+      }
+      await runFarmAutoPass();
+    } catch (err) {
+      farmAutoState.lastMsg = '⚠️ Lỗi Auto Vườn: ' + (err?.message || err);
+      pushAutoLog('⚠️ [Vườn Cây] Lỗi: ' + (err?.message || err));
+      backoffMs = 30000;
+    } finally {
+      farmAutoState.busy = false;
+      if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
+      scheduleNextFarmTick(backoffMs);
+    }
+  }
+
+  window.getFarmAutoState = () => ({
+    enabled: farmAutoState.enabled,
+    busy: farmAutoState.busy,
+    cfg: Object.assign({}, farmAutoState.cfg),
+    lastMsg: farmAutoState.lastMsg,
+  });
+
+  window.updateFarmAutoCfg = (patch) => {
+    farmAutoState.cfg = Object.assign(defaultFarmCfg(), farmAutoState.cfg || {}, patch || {});
+    saveFarmAutoCfg();
+    if (patch && typeof patch.enabled === 'boolean') {
+      farmAutoState.enabled = patch.enabled;
+      if (patch.enabled) {
+        farmAutoState.lastMsg = '▶️ Đã BẬT Auto Vườn Cây (độc lập với Hang Lai/Ấp).';
+        pushAutoLog('▶️ [Vườn Cây] Đã BẬT Auto Vườn Cây.');
+        runFarmAutoCycle(true);
+      } else {
+        if (farmAutoState.timerId) { clearTimeout(farmAutoState.timerId); farmAutoState.timerId = null; }
+        farmAutoState.lastMsg = '⏹️ Đã DỪNG Auto Vườn Cây.';
+        pushAutoLog('⏹️ [Vườn Cây] Đã DỪNG Auto Vườn Cây.');
+      }
+    } else {
+      notifyAutoUi();
+    }
+    if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
+  };
+
+  const hasAnyBreedLoopEnabled = () => {
+    const bSlots = autoState.cfg.breedSlots || {};
+    const hSlots = autoState.cfg.hatchSlots || {};
+    return Object.keys(bSlots).some(k => bSlots[k] && (bSlots[k].autoClaim || bSlots[k].autoBreed))
+      || Object.keys(hSlots).some(k => hSlots[k] && hSlots[k].autoHatch)
+      || !!(autoState.cfg.recall && autoState.cfg.recall.enabled);
+  };
+  const syncAutoMasterFromChecks = () => {
+    const anyOn = hasAnyBreedLoopEnabled();
+    if (anyOn && !autoState.enabled) window.toggleAutoBreed(true);
+    else if (!anyOn && autoState.enabled) window.toggleAutoBreed(false);
+    else notifyAutoUi();
+  };
+
   window.updateRecallCfg = (patch) => {
     autoState.cfg.recall = Object.assign(defaultRecallCfg(), autoState.cfg.recall || {}, patch || {});
     saveAutoCfg();
-    notifyAutoUi();
+    syncAutoMasterFromChecks();
   };
   window.runRecallOnce = () => runRecallPass(true);
 
@@ -812,13 +1161,13 @@ function buildUserscript() {
     const k = String(slotIdx);
     autoState.cfg.breedSlots[k] = Object.assign(getBreedSlotCfg(k), patch || {});
     saveAutoCfg();
-    notifyAutoUi();
+    syncAutoMasterFromChecks();
   };
   window.updateHatchSlotCfg = (slotIdx, patch) => {
     const k = String(slotIdx);
     autoState.cfg.hatchSlots[k] = Object.assign(getHatchSlotCfg(k), patch || {});
     saveAutoCfg();
-    notifyAutoUi();
+    syncAutoMasterFromChecks();
   };
   window.toggleAutoBreed = (force) => {
     const next = typeof force === 'boolean' ? force : !autoState.enabled;
@@ -850,6 +1199,10 @@ function buildUserscript() {
     if (autoState.cfg.enabled && !autoState.enabled) {
       window.toggleAutoBreed(true);
     }
+    if (farmAutoState.cfg.enabled && !farmAutoState.enabled) {
+      farmAutoState.enabled = true;
+      runFarmAutoCycle(false);
+    }
   }, 120);
 })();
 </script>`;
@@ -877,8 +1230,8 @@ function buildUserscript() {
   const fab = document.createElement('button');
   fab.id = 'dr-helper-fab';
   fab.type = 'button';
-  fab.textContent = '🐉 Sơ Đồ & 3v3';
-  fab.title = 'Mở Sơ Đồ Lai Tạo & Khắc Chế 3v3 (Alt+D)';
+  fab.textContent = '🐉 Trợ Lý Rồng';
+  fab.title = 'Mở Trợ Lý Dragon Realm (Alt+D)';
   Object.assign(fab.style, {
     position: 'fixed',
     right: '18px',
@@ -947,12 +1300,25 @@ function buildUserscript() {
   window.addEventListener('message', (e) => {
     if (e.data === 'DR_HELPER_CLOSE') closeOverlay();
     else if (e.data && e.data.type === 'DR_AUTO_STATUS') {
-      if (e.data.enabled) {
-        fab.textContent = '🐉 Sơ Đồ & 3v3 • 🤖 Auto ON';
+      const m = e.data.modes;
+      if (m && m.needCaptcha) {
+        fab.textContent = '🛡️ Trợ Lý Rồng • Cần CAPTCHA';
+        fab.title = 'Vườn Cây cần xác minh người thật (Alt+D)';
+        fab.style.borderColor = 'rgba(248, 113, 113, 0.9)';
+        fab.style.color = '#fca5a5';
+      } else if (e.data.enabled && m && Array.isArray(m.labels) && m.labels.length) {
+        fab.textContent = '🐉 Trợ Lý Rồng • 🤖 ' + m.labels.join(' • ');
+        fab.title = 'Auto đang chạy: ' + m.labels.join(', ') + ' (Alt+D)';
+        fab.style.borderColor = 'rgba(52, 211, 153, 0.85)';
+        fab.style.color = '#6ee7b7';
+      } else if (e.data.enabled) {
+        fab.textContent = '🐉 Trợ Lý Rồng • 🤖 Auto ON';
+        fab.title = 'Mở Trợ Lý Dragon Realm (Alt+D)';
         fab.style.borderColor = 'rgba(52, 211, 153, 0.85)';
         fab.style.color = '#6ee7b7';
       } else {
-        fab.textContent = '🐉 Sơ Đồ & 3v3';
+        fab.textContent = '🐉 Trợ Lý Rồng';
+        fab.title = 'Mở Trợ Lý Dragon Realm (Alt+D)';
         fab.style.borderColor = 'rgba(246, 213, 142, 0.55)';
         fab.style.color = '#f6d58e';
       }
