@@ -269,6 +269,7 @@ function buildUserscript() {
       if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
       if (typeof window.renderStorageTab === 'function') window.renderStorageTab();
       if (typeof window.renderBreedTab === 'function') window.renderBreedTab();
+      if (typeof window.renderSkillsTab === 'function') window.renderSkillsTab();
 
       renderGraph();
       renderTree();
@@ -588,6 +589,45 @@ function buildUserscript() {
     return res;
   };
   window.recallSingleDragon = (uid) => postPortalEmptyAction('/api/portal/me/dragons/' + encodeURIComponent(uid) + '/recall', 'Đã phân rã rồng!');
+  window.swapDragonSkill = async function(dragonUid, slotIndex, newSkillId, skipSync) {
+    if (!dragonUid || slotIndex == null || !newSkillId) return { ok: false, error: 'Thiếu thông tin đổi skill.' };
+    if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
+    if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    const send = async () => fetch('/api/portal/me/dragons/' + encodeURIComponent(dragonUid) + '/skill/swap', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': window.__PORTAL_CSRF__ },
+      body: JSON.stringify({ slot_index: Number(slotIndex), new_skill_id: String(newSkillId) }),
+    });
+    try {
+      let res = await send();
+      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
+      }
+      if (!skipSync) await liveSyncPortal(false);
+      return { ok: true, message: data.message || 'Đã đổi skill thành công!', data };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  };
+  window.applyRecommendedSkills = async function(dragonUid, swaps) {
+    if (!dragonUid || !Array.isArray(swaps) || !swaps.length) return { ok: false, error: 'Không có skill cần đổi.' };
+    let done = 0;
+    for (let i = 0; i < swaps.length; i++) {
+      const sw = swaps[i];
+      const res = await window.swapDragonSkill(dragonUid, sw.slot_index, sw.new_skill_id, true);
+      if (!res.ok) {
+        if (done > 0) await liveSyncPortal(false);
+        return { ok: false, error: res.error + ' (đã đổi ' + done + '/' + swaps.length + ')' };
+      }
+      done++;
+      if (i < swaps.length - 1) await sleepMs(450);
+    }
+    await liveSyncPortal(false);
+    return { ok: true, message: 'Đã đổi xong ' + done + ' skill!' };
+  };
   window.plantFarm = async function(cropType, slotIndex, garden) {
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
