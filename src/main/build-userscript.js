@@ -194,12 +194,28 @@ function buildUserscript() {
           const camp = await rCamp.json();
           if (camp && camp.ok) {
             mergeSquadDragons(camp.squad_dragons);
+            if (camp.squads) {
+              window.__PORTAL_SQUADS_CACHE__ = window.__PORTAL_SQUADS_CACHE__ || {};
+              window.__PORTAL_SQUADS_CACHE__.campaign = camp.squads;
+            }
             if (typeof window.onCampaignDataLoaded === 'function') {
               window.onCampaignDataLoaded(camp);
             }
           }
         }
       } catch (e) {}
+      if (!(window.__PORTAL_SQUADS_CACHE__ && window.__PORTAL_SQUADS_CACHE__.campaign)) {
+        try {
+          const rCs = await fetch('/api/portal/me/campaign/squads', { credentials: 'include' });
+          if (rCs.ok) {
+            const cs = await rCs.json();
+            if (cs && cs.squads) {
+              window.__PORTAL_SQUADS_CACHE__ = window.__PORTAL_SQUADS_CACHE__ || {};
+              window.__PORTAL_SQUADS_CACHE__.campaign = cs.squads;
+            }
+          }
+        } catch (e) {}
+      }
 
       // 4. Live Combat / Arena state (/api/portal/me/combat) — freshest CP & Arena squads
       try {
@@ -265,11 +281,13 @@ function buildUserscript() {
       const sigEdges = DATA.edges.filter(e => e.type === 'signature').length;
       document.getElementById('hdr-meta').textContent =
         DATA.count + ' rồng • ' + sigEdges + ' Signature • ' + userTag;
+      if (typeof window.clearDragonScoreCache === 'function') window.clearDragonScoreCache();
       if (typeof window.renderPortalPlayerBar === 'function') window.renderPortalPlayerBar();
       if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
       if (typeof window.renderStorageTab === 'function') window.renderStorageTab();
       if (typeof window.renderBreedTab === 'function') window.renderBreedTab();
       if (typeof window.renderSkillsTab === 'function') window.renderSkillsTab();
+      if (typeof window.renderSquadsTab === 'function') window.renderSquadsTab();
 
       renderGraph();
       renderTree();
@@ -446,6 +464,32 @@ function buildUserscript() {
     };
   };
   window.saveArenaSquadsToPortal = (teams, opts) => window.savePortalSquads(teams, Object.assign({}, opts, { mode: 'arena' }));
+  window.saveExactSquadsToPortal = async function(mode, squadsObj) {
+    const m = mode === 'campaign' ? 'campaign' : 'arena';
+    if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
+    if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    const endpoint = '/api/portal/me/' + m + '/squads';
+    const send = async () => fetch(endpoint, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': window.__PORTAL_CSRF__ },
+      body: JSON.stringify({ action: 'save', squads: squadsObj }),
+    });
+    try {
+      let res = await send();
+      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
+      }
+      window.__PORTAL_SQUADS_CACHE__ = window.__PORTAL_SQUADS_CACHE__ || {};
+      window.__PORTAL_SQUADS_CACHE__[m] = squadsObj;
+      await liveSyncPortal(false);
+      return { ok: true, message: data.message || ('Đã lưu đội hình ' + (m === 'arena' ? 'Arena' : 'Campaign') + ' lên Portal!'), data };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  };
   window.breedViaPortal = async function(parent1Id, parent2Id, opts) {
     const idA = parseInt(parent1Id, 10);
     const idB = parseInt(parent2Id, 10);
@@ -589,6 +633,30 @@ function buildUserscript() {
     return res;
   };
   window.recallSingleDragon = (uid) => postPortalEmptyAction('/api/portal/me/dragons/' + encodeURIComponent(uid) + '/recall', 'Đã phân rã rồng!');
+  window.feedDragon = async function(dragonUid, levels) {
+    if (!dragonUid) return { ok: false, error: 'Thiếu dragon_uid.' };
+    if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
+    if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    const lvCount = Math.max(1, parseInt(levels, 10) || 1);
+    const send = async () => fetch('/api/portal/me/dragons/' + encodeURIComponent(dragonUid) + '/feed', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': window.__PORTAL_CSRF__ },
+      body: JSON.stringify({ levels: lvCount }),
+    });
+    try {
+      let res = await send();
+      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
+      }
+      await liveSyncPortal(false);
+      return { ok: true, message: data.message || ('Đã cho ăn +' + lvCount + ' Lv!'), data };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  };
   window.swapDragonSkill = async function(dragonUid, slotIndex, newSkillId, skipSync) {
     if (!dragonUid || slotIndex == null || !newSkillId) return { ok: false, error: 'Thiếu thông tin đổi skill.' };
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
