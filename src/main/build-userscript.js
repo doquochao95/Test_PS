@@ -1601,21 +1601,57 @@ function buildUserscript() {
     }
   }
 
-  // Passive listener on Portal's own fetch() to cache Arena opponent teams & skills after each fight / card_battle
-  const _cardBattleUidBySession = {};
+  // Passive listener on Portal's own fetch() to cache Arena opponent teams & skills after each fight / card_battle (start, act, ...)
+  const CB_SESS_KEY = 'dr_cb_sess_map_v1';
+  const _getCbSessUid = (sessId) => {
+    if (!sessId) return '';
+    try {
+      const m = JSON.parse(sessionStorage.getItem(CB_SESS_KEY) || '{}') || {};
+      return m[sessId] || '';
+    } catch (e) { return ''; }
+  };
+  const _setCbSessUid = (sessId, uid) => {
+    if (!sessId || !uid) return;
+    try {
+      const m = JSON.parse(sessionStorage.getItem(CB_SESS_KEY) || '{}') || {};
+      m[sessId] = uid;
+      const ks = Object.keys(m);
+      if (ks.length > 20) delete m[ks[0]];
+      sessionStorage.setItem(CB_SESS_KEY, JSON.stringify(m));
+    } catch (e) {}
+  };
+  const _pushedArenaRoundSigs = {};
   const _mapArenaTeamUnits = (arr) => arr.map(u => ({
     speciesId: parseInt(String(u.species_id || '').replace(/[^0-9]/g, ''), 10) || 0,
     name_vi: u.name_vi || '',
     level: Number(u.level || 1),
     stars: Number(u.stars || 0),
+    is_shiny: !!u.is_shiny,
+    rank_label: u.rank_label || '',
     max_hp: Number(u.max_hp || 0),
     atk: Number(u.atk || 0),
     spd: Number(u.spd || 0),
-    skills: Array.isArray(u.skills) ? u.skills.map(sk => sk && (sk.id || sk.name_vi || '')).filter(Boolean) : [],
+    crit_chance: Number(u.crit_chance || 0),
+    passive_name: u.passive_name || '',
+    skills: Array.isArray(u.skills) ? u.skills.map(sk => {
+      if (typeof sk === 'string') return sk;
+      return {
+        id: sk?.id || sk?.name_vi || '',
+        element: sk?.element || '',
+        power: Number(sk?.power || sk?.base_power || 90),
+        skill_level: Number(sk?.skill_level || 1),
+        cooldown: Number(sk?.cooldown || 0),
+        unlocked: sk?.unlocked !== false,
+        effect_tags: Array.isArray(sk?.effect_tags) ? sk.effect_tags : [],
+      };
+    }).filter(x => (typeof x === 'string' ? !!x : !!x.id)) : [],
   }));
   const _saveArenaRounds = (targetUid, p2Name, eloVal, newRoundsObj) => {
     const key = targetUid || (p2Name ? ('name:' + p2Name) : '');
     if (!key || !newRoundsObj || !Object.keys(newRoundsObj).length) return;
+    const sig = key + '|' + JSON.stringify(newRoundsObj);
+    if (_pushedArenaRoundSigs[key] === sig) return;
+    _pushedArenaRoundSigs[key] = sig;
     let cache = {};
     try { cache = JSON.parse(localStorage.getItem(ARENA_CACHE_KEY) || '{}') || {}; } catch (e) { cache = {}; }
     const prev = (cache[key] && typeof cache[key] === 'object') ? cache[key] : {};
@@ -1668,8 +1704,8 @@ function buildUserscript() {
             if (isCardBattle && data.board) {
               const b = data.board;
               const sessId = b.session_id || reqSessionId || '';
-              if (targetUid && sessId) _cardBattleUidBySession[sessId] = targetUid;
-              const resolvedUid = targetUid || (sessId && _cardBattleUidBySession[sessId]) || '';
+              if (targetUid && sessId) _setCbSessUid(sessId, targetUid);
+              const resolvedUid = targetUid || _getCbSessUid(sessId) || '';
               if (b.round_no && Array.isArray(b.p2_team) && b.p2_team.length) {
                 const newRounds = {};
                 newRounds[String(b.round_no)] = _mapArenaTeamUnits(b.p2_team);

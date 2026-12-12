@@ -1564,7 +1564,8 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
           <div id="ct-enemy-heading" style="font-size:12px;font-weight:700;color:var(--red);margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px">🎯 Chọn Đội Hình Đối Phương (3 Rồng)</div>
           <div id="ct-enemy-teams" style="display:flex;flex-direction:column;gap:10px">
             <div id="ct-enemy-team-0">
-              <div id="ct-enemy-subhead-0" style="display:none;font-size:11.5px;font-weight:700;color:var(--gold-light);margin-bottom:5px">Đội Địch #1</div>
+              <div id="ct-enemy-subhead-0" style="display:none;font-size:11.5px;font-weight:700;color:var(--gold-light);margin-bottom:4px">Đội Địch #1</div>
+              <div id="ct-enemy-syn-0" style="margin-bottom:6px"></div>
               <div class="enemy-grid">
                 <div class="enemy-slot">
                   <div class="enemy-slot-head"><span>Địch #1</span><span id="en-weak-0" style="font-weight:500;color:var(--muted)"></span></div>
@@ -1584,7 +1585,8 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
               </div>
             </div>
             <div id="ct-enemy-team-1" style="display:none">
-              <div style="font-size:11.5px;font-weight:700;color:var(--gold-light);margin-bottom:5px">Đội Địch #2</div>
+              <div style="font-size:11.5px;font-weight:700;color:var(--gold-light);margin-bottom:4px">Đội Địch #2</div>
+              <div id="ct-enemy-syn-1" style="margin-bottom:6px"></div>
               <div class="enemy-grid">
                 <div class="enemy-slot">
                   <div class="enemy-slot-head"><span>Địch #1</span><span id="en-weak-3" style="font-weight:500;color:var(--muted)"></span></div>
@@ -1604,7 +1606,8 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
               </div>
             </div>
             <div id="ct-enemy-team-2" style="display:none">
-              <div style="font-size:11.5px;font-weight:700;color:var(--gold-light);margin-bottom:5px">Đội Địch #3</div>
+              <div style="font-size:11.5px;font-weight:700;color:var(--gold-light);margin-bottom:4px">Đội Địch #3</div>
+              <div id="ct-enemy-syn-2" style="margin-bottom:6px"></div>
               <div class="enemy-grid">
                 <div class="enemy-slot">
                   <div class="enemy-slot-head"><span>Địch #1</span><span id="en-weak-6" style="font-weight:500;color:var(--muted)"></span></div>
@@ -2330,9 +2333,14 @@ function enhanceDragonSelect(selectId) {
       const ownSub = (selectId.startsWith('ct-pick-') && d.owned)
         ? ' • <b style="color:#6ee7b7">Lv.' + (d.owned.maxLevel || 1) + (d.owned.bestCp ? ' • ⚡' + d.owned.bestCp.toLocaleString() : '') + '</b>'
         : '';
+      const usedInfo = selectId.startsWith('ct-pick-') ? window._counterUsedWhere?.get(d.id) : null;
+      const curPickGIdx = selectId.startsWith('ct-pick-') ? parseInt(selectId.slice(8), 10) : -1;
+      const usedBadge = usedInfo
+        ? ' <span style="color:' + (usedInfo.gIdx === curPickGIdx ? '#6ee7b7' : '#fcd34d') + ';font-size:10.5px;font-weight:700">[' + (usedInfo.gIdx === curPickGIdx ? 'Đang chọn' : usedInfo.label) + ']</span>'
+        : '';
       return '<div class="dsel-opt' + (idx === hiIdx ? ' active' : '') + '" data-id="' + d.id + '" data-idx="' + idx + '">' +
         img +
-        '<div class="dsel-opt-main"><b>' + d.code + ' ' + d.name + '</b> <span class="badge tier-' + (d.tier || 'C') + '" style="margin:0">' + (d.tier || '?') + '</span>' +
+        '<div class="dsel-opt-main"><b>' + d.code + ' ' + d.name + '</b> <span class="badge tier-' + (d.tier || 'C') + '" style="margin:0">' + (d.tier || '?') + '</span>' + usedBadge +
         '<div class="dsel-opt-sub">' + elemLabel(d.primaryElement) + ((d.secondaryElements || []).length ? ' + ' + d.secondaryElements.map(elemLabel).join(' ') : '') + ownSub + '</div></div></div>';
     }).join('');
     listEl.querySelectorAll('.dsel-opt').forEach(row => {
@@ -5397,12 +5405,12 @@ window.onArenaCombatLoaded = function(comb, updatedUserId, meta) {
     if (st) st.innerHTML = '<span style="color:var(--green)">✅ Đã đồng bộ ' + Number(meta.cloudCount || 0) + ' đối thủ!</span>';
   }
   const sel = document.getElementById('ct-arena-opp');
-  if (sel && sel.value && (!updatedUserId || sel.value === String(updatedUserId))) {
-    onArenaOpponentChange();
+  if (sel && sel.value && updatedUserId && sel.value === String(updatedUserId)) {
+    onArenaOpponentChange(true);
   }
 };
 
-window.onArenaOpponentChange = function() {
+window.onArenaOpponentChange = function(keepOverrides) {
   const sel = document.getElementById('ct-arena-opp');
   const infoEl = document.getElementById('ct-arena-opp-info');
   const uid = sel?.value || '';
@@ -5445,7 +5453,7 @@ window.onArenaOpponentChange = function() {
     infoEl.innerHTML = '<span style="color:#6ee7b7">✅ Đã nạp <b>' + rKeys.length + '/3 đội</b> (' + loadedCount + ' rồng kèm skill thực chiến) của <b>' + farmEsc(c.name || uid) + '</b>' + (ts ? ' • Cập nhật: ' + farmEsc(ts) : '') + '</span>'
       + (rKeys.length < 3 ? ' <span style="color:var(--muted)">(Trận trước kết thúc sớm nên chưa lộ Đội #' + [1,2,3].filter(n => !rKeys.includes(String(n))).join(', #') + ')</span>' : '');
   }
-  renderCounter();
+  renderCounter(!!keepOverrides);
 };
 
 function updateCampaignBarVisibility() {
@@ -5518,8 +5526,14 @@ function populateCampaignNodes(camp) {
   nodeSel.value = defaultNode;
 }
 
+let _campaignUiInited = false;
 window.onCampaignDataLoaded = function(camp) {
   if (!camp || !camp.ok) return;
+  const mapSel = document.getElementById('ct-camp-map');
+  const nodeSel = document.getElementById('ct-camp-node');
+  const prevMapId = _campaignUiInited && mapSel?.value ? parseInt(mapSel.value, 10) : 0;
+  const prevNodeNo = _campaignUiInited && nodeSel?.value ? parseInt(nodeSel.value, 10) : 0;
+
   window.__PORTAL_CAMPAIGN__ = camp;
   window.__PORTAL_CAMPAIGN_CACHE__ = window.__PORTAL_CAMPAIGN_CACHE__ || {};
   const activeId = camp.active_map?.map_id || camp.progress?.highest_map || 1;
@@ -5527,9 +5541,11 @@ window.onCampaignDataLoaded = function(camp) {
 
   const unlockedMaps = Array.isArray(camp.maps) ? camp.maps.filter(m => m.unlocked === true) : [];
   const latestUnlockedMap = unlockedMaps.sort((a, b) => b.map_id - a.map_id)[0];
-  const targetMapId = latestUnlockedMap ? latestUnlockedMap.map_id : activeId;
+  let targetMapId = latestUnlockedMap ? latestUnlockedMap.map_id : activeId;
+  if (prevMapId && Array.isArray(camp.maps) && camp.maps.some(m => m.map_id === prevMapId)) {
+    targetMapId = prevMapId;
+  }
 
-  const mapSel = document.getElementById('ct-camp-map');
   if (mapSel && Array.isArray(camp.maps)) {
     mapSel.innerHTML = '';
     camp.maps.forEach(m => {
@@ -5542,13 +5558,18 @@ window.onCampaignDataLoaded = function(camp) {
     mapSel.value = targetMapId;
   }
   updateCampaignBarVisibility();
+  const isResync = _campaignUiInited;
+  _campaignUiInited = true;
   if (targetMapId !== activeId && typeof window.fetchCampaignMap === 'function') {
-    onCampaignMapChange();
+    if (!isResync) onCampaignMapChange();
     return;
   }
   populateCampaignNodes(camp);
+  if (isResync && prevNodeNo && nodeSel && Array.isArray(camp.nodes) && camp.nodes.some(n => n.node_no === prevNodeNo)) {
+    nodeSel.value = prevNodeNo;
+  }
   if ((document.getElementById('ct-battle-mode')?.value || 'campaign') === 'campaign') {
-    onCampaignNodeChange();
+    onCampaignNodeChange(isResync);
   }
 };
 
@@ -5573,7 +5594,7 @@ async function onCampaignMapChange() {
   }
 }
 
-function onCampaignNodeChange() {
+function onCampaignNodeChange(keepOverrides) {
   const camp = window.__PORTAL_CAMPAIGN__;
   if (!camp || !camp.ok) return;
   const nodeNo = parseInt(document.getElementById('ct-camp-node')?.value || '0', 10);
@@ -5600,8 +5621,8 @@ function onCampaignNodeChange() {
   }
 
   if (node && Array.isArray(node.lanes) && node.lanes.length && (document.getElementById('ct-battle-mode')?.value || 'campaign') === 'campaign') {
-    setEnemyLaneSlots(node.lanes);
-    renderCounter();
+    if (!keepOverrides) setEnemyLaneSlots(node.lanes);
+    renderCounter(!!keepOverrides);
   }
 }
 
@@ -5638,6 +5659,12 @@ function overrideCounterSlot(globalSlotIdx, dragonId) {
   if (dupIdx >= 0 && oldDragon && oldDragon.id !== dragonId) {
     manualCounterOverrides[dupIdx] = oldDragon.id;
     manualCounterUidOverrides[dupIdx] = manualCounterUidOverrides[globalSlotIdx] || '';
+  }
+  for (let i = 0; i < manualCounterOverrides.length; i++) {
+    if (i !== globalSlotIdx && i !== dupIdx && manualCounterOverrides[i] === dragonId) {
+      manualCounterOverrides[i] = null;
+      manualCounterUidOverrides[i] = '';
+    }
   }
   manualCounterOverrides[globalSlotIdx] = dragonId;
   manualCounterUidOverrides[globalSlotIdx] = '';
@@ -5776,10 +5803,14 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
     const ownMini = ad.owned
       ? ' <span style="color:#6ee7b7;font-size:10px">Lv.' + (ad.owned.maxLevel || 1) + (ad.owned.bestCp ? '•' + ad.owned.bestCp.toLocaleString() : '') + '</span>'
       : '';
+    const usedInfo = window._counterUsedWhere?.get(ad.id);
+    const usedTag = (usedInfo && usedInfo.gIdx !== globalSlotIdx)
+      ? ' <span style="color:#fcd34d;font-size:9.5px;background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.35);border-radius:4px;padding:0 4px">' + usedInfo.label + '</span>'
+      : '';
     return '<div class="alt-row" onclick="overrideCounterSlot(' + globalSlotIdx + ',' + ad.id + ')" title="Bấm để thay vào Slot ' + (si + 1) + '">' +
-      '<div style="display:flex;align-items:center;gap:5px;min-width:0">' +
+      '<div style="display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap">' +
         (ad.avatarPath ? '<img src="' + ad.avatarPath + '" alt="">' : '') +
-        '<b>' + ad.code + ' ' + ad.name + '</b> <span class="badge tier-' + (ad.tier || 'C') + '" style="margin:0">' + (ad.tier || '?') + '</span>' + ownMini +
+        '<b>' + ad.code + ' ' + ad.name + '</b> <span class="badge tier-' + (ad.tier || 'C') + '" style="margin:0">' + (ad.tier || '?') + '</span>' + ownMini + usedTag +
       '</div>' +
       '<span style="white-space:nowrap">' + badge + ' ' + elemLabel(ad.primaryElement) + '</span>' +
     '</div>';
@@ -5948,6 +5979,14 @@ function renderCounter(keepOverrides) {
         enemyLastSpeciesIds[idx] = en.id;
       }
       const effEn = getEffectiveEnemyForSlot(en, idx);
+      let cachedUnit = null;
+      if (battleMode === 'arena') {
+        const oppUid = document.getElementById('ct-arena-opp')?.value || '';
+        const oppCache = oppUid ? getArenaOpponentCache()[oppUid] : null;
+        const cu = oppCache?.rounds?.[String(ti + 1)]?.[si];
+        if (cu && Number(cu.speciesId || 0) === en.id) cachedUnit = cu;
+      }
+      if (cachedUnit) effEn._cachedUnit = cachedUnit;
       trio.push(effEn);
       const weaks = getWeaknesses(en.primaryElement);
       const wkEl = document.getElementById('en-weak-' + idx);
@@ -5955,6 +5994,12 @@ function renderCounter(keepOverrides) {
       const allowedEnSkills = getAllowedSkillsForDragon(en);
       const curEnSkills = (effEn.skills || []).slice(0, 4);
       const isEnSkCustom = Array.isArray(enemySkillOverrides[idx]);
+      const cachedSkillById = new Map();
+      if (cachedUnit && Array.isArray(cachedUnit.skills)) {
+        cachedUnit.skills.forEach(sk => {
+          if (sk && typeof sk === 'object' && sk.id) cachedSkillById.set(sk.id, sk);
+        });
+      }
       const enSkillsHtml = '<div style="margin-top:6px;padding-top:5px;border-top:1px solid var(--border-subtle);width:100%">' +
         '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">' +
           '<span style="font-size:10.5px;color:var(--muted);font-weight:700">⚡ Skill địch (có thể đổi):</span>' +
@@ -5966,8 +6011,10 @@ function renderCounter(keepOverrides) {
             const curSkId = curSk ? (curSk.id || curSk.name || '') : '';
             const opts = allowedEnSkills.map(s => {
               const sid = s.id || s.name || '';
+              const cSk = cachedSkillById.get(sid);
+              const lvTag = cSk ? (' Lv.' + (cSk.skill_level || 1) + '•P' + (cSk.power || s.power || 0) + (cSk.unlocked === false ? '🔒' : '')) : '';
               return '<option value="' + farmEsc(sid) + '"' + (sid === curSkId ? ' selected' : '') + '>' +
-                farmEsc((s.emoji || '⚡') + ' ' + (s.name || sid) + (s.isSignature ? ' (Sig)' : '')) +
+                farmEsc((s.emoji || '⚡') + ' ' + (s.name || sid) + (s.isSignature ? ' (Sig)' : '') + lvTag) +
               '</option>';
             }).join('');
             return '<select title="Skill #' + (skIdx + 1) + ' của địch" onchange="overrideEnemySkill(' + idx + ',' + skIdx + ',this.value)" style="width:100%;min-width:0;background:var(--panel);color:var(--text);border:1px solid ' + (isEnSkCustom ? 'rgba(245,158,11,.45)' : 'var(--border)') + ';border-radius:5px;padding:3px 5px;font-size:10.5px">' +
@@ -5977,22 +6024,46 @@ function renderCounter(keepOverrides) {
           }).join('') +
         '</div>' +
       '</div>';
+      const cachedMetaParts = [];
+      if (cachedUnit) {
+        if (cachedUnit.is_shiny) cachedMetaParts.push('✨ Shiny');
+        if (cachedUnit.stars) cachedMetaParts.push(cachedUnit.stars + '★');
+        if (cachedUnit.rank_label) cachedMetaParts.push(cachedUnit.rank_label);
+        if (cachedUnit.crit_chance) cachedMetaParts.push('🎯 ' + cachedUnit.crit_chance + '%');
+      }
+      const cachedMetaLine = cachedMetaParts.length
+        ? '<div style="font-size:10.5px;color:#7dd3fc;margin-top:2px">' + farmEsc(cachedMetaParts.join(' • ')) + '</div>'
+        : '';
+      const cachedNick = (cachedUnit && cachedUnit.name_vi && cachedUnit.name_vi !== en.name)
+        ? ' <span style="color:#fcd34d;font-size:10.5px">(' + farmEsc(cachedUnit.name_vi) + ')</span>'
+        : '';
+      const cachedPassive = (cachedUnit && cachedUnit.passive_name)
+        ? '<div style="font-size:10px;color:var(--muted);margin-top:1px">🔮 Nội tại: <b style="color:var(--text)">' + farmEsc(cachedUnit.passive_name) + '</b></div>'
+        : '';
       const infoEl = document.getElementById('en-info-' + idx);
       if (infoEl) infoEl.innerHTML =
         '<div style="display:flex;align-items:center;gap:8px;width:100%">' +
           (en.avatarPath ? '<img src="' + en.avatarPath + '" alt="" onclick="selectDragon(' + en.id + ')" style="cursor:pointer">' : '') +
           '<div style="min-width:0">' +
-            '<div style="font-weight:700;font-size:12px">' + en.code + ' ' + en.name + ' <span class="badge tier-' + (en.tier || 'C') + '">' + (en.tier || '?') + '</span></div>' +
+            '<div style="font-weight:700;font-size:12px">' + en.code + ' ' + en.name + cachedNick + ' <span class="badge tier-' + (en.tier || 'C') + '">' + (en.tier || '?') + '</span></div>' +
             '<div style="margin-top:3px">' +
               elemBadge(en.primaryElement, true) +
               (en.secondaryElements || []).map(k => elemBadge(k, false)).join('') +
             '</div>' +
-            '<div style="font-size:11px;color:var(--muted)">❤️ ' + (en.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (en.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (en.stats?.spd || 0) + '</div>' +
+            '<div style="font-size:11px;color:' + (cachedUnit && cachedUnit.max_hp ? 'var(--gold-light);font-weight:600' : 'var(--muted)') + '">' +
+              (cachedUnit && cachedUnit.max_hp
+                ? 'Lv.' + (cachedUnit.level || 1) + ' • ❤️ ' + Number(cachedUnit.max_hp).toLocaleString() + ' • ⚔️ ' + Number(cachedUnit.atk || 0).toLocaleString() + ' • ⚡ ' + Number(cachedUnit.spd || 0)
+                : '❤️ ' + (en.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (en.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (en.stats?.spd || 0)) +
+            '</div>' +
+            cachedMetaLine +
+            cachedPassive +
           '</div>' +
         '</div>' +
         enSkillsHtml;
     }
     enemyTeams.push(trio);
+    const enSynEl = document.getElementById('ct-enemy-syn-' + ti);
+    if (enSynEl) enSynEl.innerHTML = renderSynergyBadgesHtml(calcTeamSynergies(trio));
   }
 
   const minTier = document.getElementById('ct-mintier')?.value || '';
@@ -6010,6 +6081,11 @@ function renderCounter(keepOverrides) {
 
   const ctx = getBattleContextMeta(battleMode);
   const usedIds = new Set();
+  for (let gi = 0; gi < neededCount; gi++) {
+    if (manualCounterOverrides[gi] && BY_ID[manualCounterOverrides[gi]]) {
+      usedIds.add(manualCounterOverrides[gi]);
+    }
+  }
   const teamResults = enemyTeams.map((enemies, ti) => {
     const { bestCombo, rankedPerSlot } = solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly, ctx);
     const chosen = bestCombo.map((c, si) => {
@@ -6060,6 +6136,17 @@ function renderCounter(keepOverrides) {
   }
 
   window._lastCounterTeams = teamResults.map(r => r.chosen.map(c => c.dragon));
+  window._counterUsedWhere = new Map();
+  teamResults.forEach((r, ti) => {
+    r.chosen.forEach((c, si) => {
+      if (c?.dragon?.id) {
+        window._counterUsedWhere.set(c.dragon.id, {
+          gIdx: ti * 3 + si,
+          label: numTeams > 1 ? ('Đội ' + (ti + 1) + ' #' + (si + 1)) : ('Slot #' + (si + 1)),
+        });
+      }
+    });
+  });
   const totalSlots = numTeams * 3;
   const perfectCount = teamResults.reduce((s, r) => s + r.chosen.filter(c => c.m1.bestOff === 2 && c.m1.worstDef < 2).length, 0);
   const off2xCount = teamResults.reduce((s, r) => s + r.chosen.filter(c => c.m1.bestOff === 2).length, 0);
@@ -6080,9 +6167,253 @@ function renderCounter(keepOverrides) {
     : '';
   const singleSynHtml = numTeams === 1 ? renderSynergyBadgesHtml(teamResults[0]?.syns) : '';
 
+  const buildSimSide = (dragonsList, isPlayer, teamIdx, playerAvgStats) => {
+    const uidPool = isPlayer ? getOwnedUidPool().list : [];
+    const cat = getSkillCatalog();
+    const syns = calcTeamSynergies(dragonsList);
+    const synIds = new Set((syns.list || []).map(s => s.id));
+    let atkMult = 1, hpMult = 1, spdMult = 1, critBonus = 0, startShieldPct = 0, endHealPct = 0;
+    let skillDmgMult = 1, superEffMult = 1, dmgTakenMult = 1, startBurn = false;
+    if (synIds.has('inferno_3')) { atkMult += 0.28; startBurn = true; }
+    else if (synIds.has('inferno_2')) atkMult += 0.18;
+    if (synIds.has('verdant_earth')) { hpMult += 0.15; endHealPct += 0.05; }
+    if (synIds.has('frost_tide')) { startShieldPct += 0.18; dmgTakenMult *= 0.88; }
+    if (synIds.has('storm_radiance')) { spdMult += 0.18; critBonus += 12; }
+    if (synIds.has('celestial_order')) { spdMult += 0.10; skillDmgMult *= 1.15; }
+    if (synIds.has('prismatic_harmony')) { hpMult += 0.12; atkMult += 0.12; spdMult += 0.12; superEffMult *= 1.15; }
+
+    return dragonsList.map((d, si) => {
+      let maxHp = Number(d.stats?.hp5 || d.stats?.hp0 || 6000);
+      let atk = Number(d.stats?.atk5 || d.stats?.atk0 || 1200);
+      let spd = Number(d.stats?.spd || 90);
+      let crit = 5;
+      let rawSkills = (d.skills || []).slice(0, 4);
+      let alreadyHasSynergyStats = false;
+
+      if (isPlayer) {
+        const gIdx = teamIdx * 3 + si;
+        const prefUid = manualCounterUidOverrides[gIdx];
+        const cands = uidPool.filter(x => x.speciesId === d.id).sort((a, b) => (b.cp - a.cp) || (b.level - a.level));
+        const unit = (prefUid && cands.find(x => x.dragon_uid === prefUid)) || cands[0] || null;
+        if (unit && unit.hp > 0) {
+          maxHp = unit.hp;
+          atk = unit.atk || atk;
+          spd = unit.spd || spd;
+          const skOwned = getDragonOwnedSkillsInfo(d, unit.dragon_uid);
+          if (skOwned && skOwned.ids.length) {
+            const unlocked = skOwned.level >= 25 ? 4 : (skOwned.level >= 10 ? 3 : 2);
+            rawSkills = skOwned.ids.slice(0, unlocked).map((sid, idx) => {
+              const meta = cat.byId.get(sid) || (d.skills || []).find(s => s.id === sid) || { id: sid, power: 95, cooldown: 0 };
+              const slv = skOwned.levels[idx] || 1;
+              return Object.assign({}, meta, { power: Math.round((Number(meta.power) || 95) * (1 + (slv - 1) * 0.1)) });
+            });
+          }
+        }
+      } else if (d._cachedUnit && d._cachedUnit.max_hp > 0) {
+        const cu = d._cachedUnit;
+        maxHp = Number(cu.max_hp || maxHp);
+        atk = Number(cu.atk || atk);
+        spd = Number(cu.spd || spd);
+        crit = Number(cu.crit_chance || 12);
+        // Cached combat stats from arena/fight & card_battle already include synergies & guild buffs
+        alreadyHasSynergyStats = true;
+        if (!d._customSkills && Array.isArray(cu.skills) && cu.skills.length) {
+          rawSkills = cu.skills.filter(sk => typeof sk === 'string' || sk.unlocked !== false).map(sk => {
+            if (typeof sk === 'string') return cat.byId.get(sk) || { id: sk, power: 100, cooldown: 1 };
+            const meta = cat.byId.get(sk.id) || {};
+            return Object.assign({}, meta, sk);
+          });
+        }
+      } else if (playerAvgStats && playerAvgStats.hpScale < 0.95) {
+        // Scale Lv.40 5* reference stats down to match player's current progression tier when enemy has no combat cache
+        maxHp = Math.round(maxHp * playerAvgStats.hpScale);
+        atk = Math.round(atk * playerAvgStats.atkScale);
+        spd = Math.round(spd * playerAvgStats.spdScale);
+      }
+
+      const simSkills = rawSkills.map(s => ({
+        elem: getSkillElementKey(s) || d.primaryElement,
+        power: Number(s.power || s.base_power || 100),
+        cd: Math.max(0, Number(s.cooldown || 0)),
+        cdLeft: 0,
+        desc: String(s.description || s.description_vi || '') + ' ' + (Array.isArray(s.effect_tags) ? s.effect_tags.join(' ') : ''),
+      }));
+      if (!simSkills.length) simSkills.push({ elem: d.primaryElement, power: 95, cd: 0, cdLeft: 0, desc: '' });
+
+      const effHp = alreadyHasSynergyStats ? Math.round(maxHp) : Math.round(maxHp * hpMult);
+      const effAtk = alreadyHasSynergyStats ? Math.round(atk) : Math.round(atk * atkMult);
+      const effSpd = alreadyHasSynergyStats ? Math.round(spd) : Math.round(spd * spdMult);
+      const effCrit = alreadyHasSynergyStats ? Math.min(60, crit) : Math.min(60, crit + critBonus);
+      const pasText = String(d.passive?.description || '') + ' ' + String(d.passive?.name || '');
+
+      const isEntry = /lượt\\s*(?:đầu|mở màn)|khi ra sân/i.test(pasText);
+      const entrySpdM = isEntry ? pasText.match(/\\+(\\d+)\\s*SPD/i) : null;
+      const entryAtkM = isEntry ? pasText.match(/\\+(\\d+)%\\s*ATK/i) : null;
+      const lowHpM = /dưới\\s*50%\\s*HP/i.test(pasText) ? pasText.match(/\\+(\\d+)%/i) : null;
+      const pasHealM = /cuối mỗi lượt.*hồi\\s*(\\d+)%/i.test(pasText) ? pasText.match(/hồi\\s*(\\d+)%/i) : null;
+      const hitSlowM = /đánh trúng bản thân.*giảm\\s*(\\d+)%\\s*SPD/i.test(pasText) ? pasText.match(/giảm\\s*(\\d+)%\\s*SPD/i) : null;
+
+      return {
+        hp: effHp,
+        maxHp: effHp,
+        atk: effAtk,
+        spd: effSpd,
+        crit: effCrit,
+        primElem: d.primaryElement,
+        shield: (ctx && ctx.noShieldHeal) ? 0 : Math.round(effHp * startShieldPct),
+        endHealPct: (ctx && ctx.noShieldHeal) ? 0 : (endHealPct + (pasHealM ? Number(pasHealM[1]) / 100 : 0)),
+        skillDmgMult,
+        superEffMult,
+        dmgTakenMult,
+        startBurn,
+        lifesteal: /hút\s*18%|huyết tộc/i.test(pasText) ? 0.18 : 0,
+        entrySpd: entrySpdM ? Number(entrySpdM[1]) : 0,
+        entryAtkPct: entryAtkM ? Number(entryAtkM[1]) / 100 : 0,
+        lowHpDmgPct: lowHpM ? Number(lowHpM[1]) / 100 : 0,
+        rebirthHealPct: /tái sinh tro tàn|dưới\\s*30%.*hồi\\s*ngay\\s*25%/i.test(pasText) ? 0.25 : 0,
+        hitSlowPct: hitSlowM ? Number(hitSlowM[1]) / 100 : 0,
+        cdOn2x: /khắc chế.*giảm\\s*1\\s*lượt hồi chiêu/i.test(pasText),
+        usedRebirth: false,
+        firstTurnDone: false,
+        vulnTurns: 0,
+        atkBuffTurns: 0,
+        atkBuffPct: 0.15,
+        spdBuffTurns: 0,
+        atkDebuffTurns: 0,
+        spdDebuffTurns: 0,
+        stunned: false,
+        dot: 0,
+        skills: simSkills,
+      };
+    });
+  };
+
+  const simulateTrioMatch = (myDragons, enDragons, teamIdx, trials) => {
+    const baseMy = buildSimSide(myDragons, true, teamIdx, null);
+    const avgRatio = (arr, refArr, getter) => {
+      const ratios = arr.map((u, i) => {
+        const ref = getter(refArr[i]);
+        return ref > 0 ? Math.min(1, u / ref) : 1;
+      });
+      return ratios.length ? (ratios.reduce((a, b) => a + b, 0) / ratios.length) : 1;
+    };
+    const playerAvgStats = {
+      hpScale: avgRatio(baseMy.map(u => u.maxHp), myDragons, d => Number(d.stats?.hp5 || d.stats?.hp0 || 1)),
+      atkScale: avgRatio(baseMy.map(u => u.atk), myDragons, d => Number(d.stats?.atk5 || d.stats?.atk0 || 1)),
+      spdScale: avgRatio(baseMy.map(u => u.spd), myDragons, d => Number(d.stats?.spd || 1)),
+    };
+    const baseEn = buildSimSide(enDragons, false, teamIdx, playerAvgStats);
+    const dmgRuleMult = (ctx && ctx.noShieldHeal) ? 1.2 : 1.0;
+    const noSH = !!(ctx && ctx.noShieldHeal);
+    let wins = 0;
+
+    for (let t = 0; t < trials; t++) {
+      const s1 = baseMy.map(u => Object.assign({}, u, { skills: u.skills.map(sk => Object.assign({}, sk)) }));
+      const s2 = baseEn.map(u => Object.assign({}, u, { skills: u.skills.map(sk => Object.assign({}, sk)) }));
+      if (s1[0]?.startBurn && s2[0]) s2[0].dot = Math.round(s2[0].maxHp * 0.08);
+      if (s2[0]?.startBurn && s1[0]) s1[0].dot = Math.round(s1[0].maxHp * 0.08);
+      let i1 = 0, i2 = 0;
+      for (let turn = 0; turn < 35 && i1 < 3 && i2 < 3; turn++) {
+        const u1 = s1[i1], u2 = s2[i2];
+        const effSpd = (u) => u.spd * (u.spdBuffTurns > 0 ? 1.15 : 1) * (u.spdDebuffTurns > 0 ? 0.8 : 1) + (!u.firstTurnDone ? u.entrySpd : 0);
+        const sp1 = effSpd(u1), sp2 = effSpd(u2);
+        const firstIs1 = sp1 !== sp2 ? (sp1 > sp2) : (Math.random() < 0.5);
+        const order = firstIs1 ? [[u1, u2, s2, i2], [u2, u1, s1, i1]] : [[u2, u1, s1, i1], [u1, u2, s2, i2]];
+        for (const [atkU, defU, defArr, defIdx] of order) {
+          if (atkU.hp <= 0 || defU.hp <= 0) continue;
+          if (atkU.stunned) { atkU.stunned = false; atkU.firstTurnDone = true; continue; }
+          let bestSk = atkU.skills[0], bestEst = -1;
+          for (const sk of atkU.skills) {
+            if (sk.cdLeft > 0) continue;
+            const em = getMultiplier(sk.elem, defU.primElem);
+            const est = sk.power * em;
+            if (est > bestEst) { bestEst = est; bestSk = sk; }
+          }
+          atkU.skills.forEach(sk => { if (sk.cdLeft > 0) sk.cdLeft--; });
+          if (bestSk.cd > 0) bestSk.cdLeft = bestSk.cd;
+
+          const em = getMultiplier(bestSk.elem, defU.primElem);
+          const isCrit = Math.random() * 100 < atkU.crit;
+          let atkCur = atkU.atk;
+          if (!atkU.firstTurnDone && atkU.entryAtkPct > 0) atkCur *= (1 + atkU.entryAtkPct);
+          if (atkU.atkBuffTurns > 0) atkCur *= (1 + atkU.atkBuffPct);
+          if (atkU.atkDebuffTurns > 0) atkCur *= 0.85;
+          if (atkU.lowHpDmgPct > 0 && atkU.hp < atkU.maxHp * 0.5) atkCur *= (1 + atkU.lowHpDmgPct);
+
+          const emDmgMult = em * (em === 2 ? atkU.superEffMult : 1);
+          const vulnMult = defU.vulnTurns > 0 ? 1.15 : 1;
+          const pierceShield = /xuyên\\s*(?:qua\\s*)?khiên/i.test(bestSk.desc);
+          let dmg = Math.round(atkCur * (bestSk.power / 100) * 1.15 * emDmgMult * (isCrit ? 1.5 : 1) * atkU.skillDmgMult * defU.dmgTakenMult * vulnMult * dmgRuleMult * (0.94 + Math.random() * 0.12));
+          if (!noSH && !pierceShield && defU.shield > 0) {
+            const abs = Math.min(defU.shield, dmg);
+            defU.shield -= abs;
+            dmg -= abs;
+          }
+          defU.hp = Math.max(0, defU.hp - dmg);
+          if (!noSH && defU.rebirthHealPct > 0 && !defU.usedRebirth && defU.hp > 0 && defU.hp < defU.maxHp * 0.3) {
+            defU.usedRebirth = true;
+            defU.vulnTurns = 0; defU.atkDebuffTurns = 0; defU.spdDebuffTurns = 0; defU.dot = 0;
+            defU.hp = Math.min(defU.maxHp, defU.hp + Math.round(defU.maxHp * defU.rebirthHealPct));
+          }
+          if (/lan\\s*15%|lan dự bị/i.test(bestSk.desc) && dmg > 0 && defIdx + 1 < 3 && defArr[defIdx + 1]?.hp > 0) {
+            defArr[defIdx + 1].hp = Math.max(1, defArr[defIdx + 1].hp - Math.round(dmg * 0.15));
+          }
+          if (!noSH) {
+            const ls = atkU.lifesteal + (/hút\\s*70%/i.test(bestSk.desc) ? 0.7 : (/hút\\s*25%/i.test(bestSk.desc) ? 0.25 : 0));
+            if (ls > 0 && dmg > 0) atkU.hp = Math.min(atkU.maxHp, atkU.hp + Math.round(dmg * ls));
+            if (/hồi.*hp|nhựa sống/i.test(bestSk.desc)) atkU.hp = Math.min(atkU.maxHp, atkU.hp + Math.round(atkU.maxHp * 0.14));
+            if (/khiên/i.test(bestSk.desc)) atkU.shield += Math.round(atkU.maxHp * 0.12);
+          }
+          if (/thanh tẩy|xóa toàn bộ debuff/i.test(bestSk.desc)) {
+            atkU.vulnTurns = 0; atkU.atkDebuffTurns = 0; atkU.spdDebuffTurns = 0; atkU.dot = 0;
+          }
+          if (/dễ tổn thương|chịu thêm \\+15%/i.test(bestSk.desc)) defU.vulnTurns = 2;
+          if (/tăng.*atk|\\+15%\\s*atk|\\+20%\\s*atk/i.test(bestSk.desc)) {
+            atkU.atkBuffTurns = 2;
+            atkU.atkBuffPct = /\\+20%\\s*atk/i.test(bestSk.desc) ? 0.2 : 0.15;
+          }
+          if (/tăng.*spd|\\+15%\\s*spd/i.test(bestSk.desc)) atkU.spdBuffTurns = 2;
+          if (/giảm.*15%.*atk|giảm atk/i.test(bestSk.desc)) defU.atkDebuffTurns = 2;
+          if (/giảm.*20%.*spd|giảm spd/i.test(bestSk.desc)) defU.spdDebuffTurns = 2;
+          if (defU.hitSlowPct > 0) atkU.spdDebuffTurns = Math.max(atkU.spdDebuffTurns, 2);
+          if (atkU.cdOn2x && em === 2) atkU.skills.forEach(sk => { if (sk.cdLeft > 0) sk.cdLeft--; });
+          if (/choáng|đóng băng/i.test(bestSk.desc) && Math.random() < 0.25) defU.stunned = true;
+          if (/thiêu đốt|trúng độc/i.test(bestSk.desc)) defU.dot = Math.max(defU.dot, Math.round(defU.maxHp * 0.08));
+          atkU.firstTurnDone = true;
+        }
+        for (const u of [u1, u2]) {
+          if (u.hp > 0 && u.dot > 0) { u.hp = Math.max(0, u.hp - u.dot); u.dot = Math.round(u.dot * 0.5); }
+          if (u.hp > 0 && u.endHealPct > 0) u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * u.endHealPct));
+          if (u.vulnTurns > 0) u.vulnTurns--;
+          if (u.atkBuffTurns > 0) u.atkBuffTurns--;
+          if (u.spdBuffTurns > 0) u.spdBuffTurns--;
+          if (u.atkDebuffTurns > 0) u.atkDebuffTurns--;
+          if (u.spdDebuffTurns > 0) u.spdDebuffTurns--;
+        }
+        while (i1 < 3 && s1[i1].hp <= 0) i1++;
+        while (i2 < 3 && s2[i2].hp <= 0) i2++;
+      }
+      if (i1 < 3 && i2 >= 3) wins++;
+    }
+    return wins / trials;
+  };
+
+  const teamWinProbs = teamResults.map((r, ti) => simulateTrioMatch(r.chosen.map(c => c.dragon), r.enemies, ti, 160));
+  const totalWinProb = teamWinProbs.length === 3
+    ? (teamWinProbs[0] * teamWinProbs[1] * (1 - teamWinProbs[2])
+      + teamWinProbs[0] * (1 - teamWinProbs[1]) * teamWinProbs[2]
+      + (1 - teamWinProbs[0]) * teamWinProbs[1] * teamWinProbs[2]
+      + teamWinProbs[0] * teamWinProbs[1] * teamWinProbs[2])
+    : (teamWinProbs.length === 2 ? (teamWinProbs[0] * teamWinProbs[1]) : teamWinProbs[0]);
+  const totalWinPct = Math.round((totalWinProb || 0) * 100);
+  const winColor = (pct) => pct >= 65 ? 'var(--green)' : (pct >= 45 ? 'var(--gold-light)' : 'var(--red)');
+  const hasRealEnemyStats = enemyTeams.some(t => t.some(e => e._cachedUnit && e._cachedUnit.max_hp > 0));
+
   document.getElementById('ct-summary').innerHTML =
     'Khắc hoàn hảo: <b style="color:var(--green)">' + perfectCount + '/' + totalSlots + '</b> • Có chiêu 2x: <b style="color:var(--gold)">' + off2xCount + '/' + totalSlots + '</b>' +
     (totalRealCp > 0 ? ' • Tổng CP thật: <b style="color:var(--gold-light)">⚡ ' + totalRealCp.toLocaleString() + '</b>' : '') +
+    ' • 🏆 ' + (numTeams === 3 ? 'Thắng Bo3' : 'Tỉ lệ thắng') + ': <b style="color:' + winColor(totalWinPct) + '">' + totalWinPct + '%</b>' +
+    ' <span style="font-size:10.5px;color:var(--muted)">(' + (hasRealEnemyStats ? 'chỉ số thực chiến' : 'ước lượng') + ')</span>' +
     ctSaveHtml + arenaRuleHtml + singleSynHtml;
 
   const mgEl = document.getElementById('matchup-grid');
@@ -6098,12 +6429,13 @@ function renderCounter(keepOverrides) {
       const pCnt = r.chosen.filter(c => c.m1.bestOff === 2 && c.m1.worstDef < 2).length;
       const oCnt = r.chosen.filter(c => c.m1.bestOff === 2).length;
       const tCp = r.chosen.reduce((s, c) => s + (c.dragon.owned?.bestCp || 0), 0);
+      const tWinPct = Math.round((teamWinProbs[ti] || 0) * 100);
       const cardsHtml = r.chosen.map((c, si) => renderCounterCard(c, r.enemies, si, ti * 3 + si, r.rankedPerSlot)).join('');
       return '<div class="ai-team-block">' +
         '<div class="ai-team-head" style="flex-direction:column;align-items:flex-start">' +
           '<div style="display:flex;width:100%;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">' +
             '<span class="ai-team-title">⚔️ Đội Khắc Chế #' + (ti + 1) + ' (vs Đội Địch #' + (ti + 1) + ')</span>' +
-            '<span style="font-size:11.5px;color:var(--muted)">Khắc hoàn hảo: <b style="color:var(--green)">' + pCnt + '/3</b> • Có chiêu 2x: <b style="color:var(--gold)">' + oCnt + '/3</b>' + (tCp > 0 ? ' • CP thật: <b style="color:var(--gold-light)">⚡ ' + tCp.toLocaleString() + '</b>' : '') + '</span>' +
+            '<span style="font-size:11.5px;color:var(--muted)">Khắc hoàn hảo: <b style="color:var(--green)">' + pCnt + '/3</b> • Có chiêu 2x: <b style="color:var(--gold)">' + oCnt + '/3</b>' + (tCp > 0 ? ' • CP thật: <b style="color:var(--gold-light)">⚡ ' + tCp.toLocaleString() + '</b>' : '') + ' • 🏆 Win: <b style="color:' + winColor(tWinPct) + '">' + tWinPct + '%</b></span>' +
           '</div>' +
           renderSynergyBadgesHtml(r.syns) +
         '</div>' +
