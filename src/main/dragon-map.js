@@ -1517,8 +1517,8 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
       <div class="toolbar">
         <span style="color:var(--muted)">Loại đội hình:</span>
         <select id="ct-battle-mode" onchange="onCounterBattleModeChange()">
-          <option value="campaign" selected>🗺️ Campaign (1 Đội × 3)</option>
-          <option value="arena">🏟️ Arena (3 Đội × 3)</option>
+          <option value="campaign" selected>🗺️ Campaign</option>
+          <option value="arena">🏟️ Arena</option>
         </select>
         <span style="color:var(--muted)">Bậc tối thiểu:</span>
         <select id="ct-mintier" onchange="renderCounter()">
@@ -1549,6 +1549,8 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
             <span style="font-size:12px;font-weight:700;color:var(--gold-light)">🗺️ Chương &amp; Ải Campaign:</span>
             <select id="ct-camp-map" onchange="onCampaignMapChange()" style="min-width:220px"></select>
             <select id="ct-camp-node" onchange="onCampaignNodeChange()" style="min-width:220px"></select>
+            <button type="button" onclick="syncArenaCloudNow()" style="background:rgba(16,185,129,.16);color:#6ee7b7;border:1px solid rgba(52,211,153,.45);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11.5px;font-weight:700">🔄 Đồng bộ Cloud</button>
+            <span id="ct-camp-cloud-status" style="font-size:11px;color:var(--muted)"></span>
             <span id="ct-camp-loading" style="font-size:11.5px;color:var(--muted)"></span>
           </div>
           <div id="ct-camp-info" style="font-size:11.5px;color:var(--muted);line-height:1.45"></div>
@@ -4458,23 +4460,57 @@ function getOwnedUidPool() {
   return { list, map };
 }
 
+function normalizeSquadsObj(raw) {
+  const out = { '1': {}, '2': {}, '3': {} };
+  if (!raw) return out;
+  if (Array.isArray(raw)) {
+    raw.forEach((sq, idx) => {
+      if (!sq) return;
+      const k = String(sq.squad_index || (idx + 1));
+      if (!out[k]) return;
+      if (Array.isArray(sq.slots)) {
+        sq.slots.forEach((sl, sIdx) => {
+          const uid = typeof sl === 'string' ? sl : sl?.dragon_uid;
+          const sk = String(sl?.slot_index || (sIdx + 1));
+          if (uid) out[k][sk] = uid;
+        });
+      } else if (typeof sq === 'object') {
+        ['1', '2', '3'].forEach(sk => { if (sq[sk]) out[k][sk] = sq[sk]; });
+      }
+    });
+    return out;
+  }
+  if (typeof raw === 'object') {
+    ['1', '2', '3'].forEach(k => {
+      const sq = raw[k];
+      if (!sq) return;
+      if (Array.isArray(sq)) {
+        sq.forEach((sl, sIdx) => {
+          const uid = typeof sl === 'string' ? sl : sl?.dragon_uid;
+          const sk = String(sl?.slot_index || (sIdx + 1));
+          if (uid) out[k][sk] = uid;
+        });
+      } else if (typeof sq === 'object') {
+        ['1', '2', '3'].forEach(sk => { if (sq[sk]) out[k][sk] = sq[sk]; });
+      }
+    });
+  }
+  return out;
+}
+
 function getServerSquadsForMode(mode) {
   const cache = window.__PORTAL_SQUADS_CACHE__?.[mode];
   if (cache && typeof cache === 'object') {
-    const out = { '1': {}, '2': {}, '3': {} };
-    ['1', '2', '3'].forEach(k => { if (cache[k]) out[k] = Object.assign({}, cache[k]); });
-    return out;
+    const out = normalizeSquadsObj(cache);
+    if (Object.values(out).some(t => Object.values(t).some(Boolean))) return out;
   }
-  if (mode === 'arena' && Array.isArray(window.__PORTAL_COMBAT__?.squads)) {
-    const out = { '1': {}, '2': {}, '3': {} };
-    window.__PORTAL_COMBAT__.squads.forEach(sq => {
-      const k = String(sq.squad_index || '');
-      if (!out[k]) return;
-      (sq.slots || []).forEach(sl => {
-        if (sl?.dragon_uid) out[k][String(sl.slot_index)] = sl.dragon_uid;
-      });
-    });
-    return out;
+  const arenaRaw = window.__PORTAL_COMBAT__?.arena?.squads || window.__PORTAL_COMBAT__?.squads;
+  if (mode === 'arena' && arenaRaw) {
+    return normalizeSquadsObj(arenaRaw);
+  }
+  const campRaw = window.__PORTAL_CAMPAIGN__?.squads_out || window.__PORTAL_CAMPAIGN__?.squads;
+  if (mode === 'campaign' && campRaw) {
+    return normalizeSquadsObj(campRaw);
   }
   const out = { '1': {}, '2': {}, '3': {} };
   if (mode === 'campaign' && window.__PORTAL_TEAM_SLOTS__) {
@@ -4484,7 +4520,9 @@ function getServerSquadsForMode(mode) {
 }
 
 function ensureSquadEditorState(mode) {
-  if (!window._squadEditor[mode]) {
+  const cur = window._squadEditor[mode];
+  const hasAny = cur && ['1', '2', '3'].some(k => cur[k] && Object.values(cur[k]).some(Boolean));
+  if (!cur || !hasAny) {
     window._squadEditor[mode] = getServerSquadsForMode(mode);
   }
   return window._squadEditor[mode];
@@ -4904,8 +4942,8 @@ window.renderSquadsTab = function() {
     +     arenaRuleHtml
     +   '</div>'
     +   '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'
-    +     '<button type="button" onclick="uiSwitchSquadMode(&quot;arena&quot;)" class="tab-btn' + (m === 'arena' ? ' active' : '') + '" style="padding:5px 12px">🏟️ Arena (3×3)</button>'
-    +     '<button type="button" onclick="uiSwitchSquadMode(&quot;campaign&quot;)" class="tab-btn' + (m === 'campaign' ? ' active' : '') + '" style="padding:5px 12px">🗺️ Campaign (1×3)</button>'
+    +     '<button type="button" onclick="uiSwitchSquadMode(&quot;arena&quot;)" class="tab-btn' + (m === 'arena' ? ' active' : '') + '" style="padding:5px 12px">🏟️ Arena</button>'
+    +     '<button type="button" onclick="uiSwitchSquadMode(&quot;campaign&quot;)" class="tab-btn' + (m === 'campaign' ? ' active' : '') + '" style="padding:5px 12px">🗺️ Campaign</button>'
     +   '</div>'
     + '</div>'
     + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
@@ -5322,6 +5360,21 @@ function getArenaOpponentCache() {
   }
 }
 
+function findArenaCacheEntry(uid, name, cache) {
+  const k = String(uid || '').trim();
+  if (k && cache[k]) return { key: k, entry: cache[k] };
+  const normN = String(name || '').trim().toLowerCase();
+  if (!normN) return null;
+  for (const ck of Object.keys(cache)) {
+    if (ck.startsWith('camp:')) continue;
+    const c = cache[ck];
+    if (c && String(c.name || '').trim().toLowerCase() === normN) {
+      return { key: ck, entry: c };
+    }
+  }
+  return null;
+}
+
 function populateArenaOpponents(comb) {
   const sel = document.getElementById('ct-arena-opp');
   if (!sel) return;
@@ -5329,13 +5382,14 @@ function populateArenaOpponents(comb) {
   const cache = getArenaOpponentCache();
   const opps = Array.isArray(comb?.arena?.opponents) ? comb.arena.opponents : [];
   const seen = new Set();
+  const matchedCacheKeys = new Set();
   sel.innerHTML = '<option value="">-- Chọn đối thủ Arena --</option>';
 
-  const addOpt = (uid, name, elo, extra) => {
-    const k = String(uid || '');
+  const addOpt = (optKey, name, elo, extra, cacheEntry) => {
+    const k = String(optKey || '');
     if (!k || seen.has(k)) return;
     seen.add(k);
-    const c = cache[k];
+    const c = cacheEntry || cache[k];
     const rCnt = c?.rounds ? Object.keys(c.rounds).filter(r => Array.isArray(c.rounds[r]) && c.rounds[r].length).length : 0;
     const tag = rCnt > 0 ? (' ✅ Đã lưu ' + rCnt + '/3 đội') : ' ○ Chưa đánh';
     const eloTxt = elo ? (' • ELO ' + Number(elo).toLocaleString()) : '';
@@ -5346,16 +5400,19 @@ function populateArenaOpponents(comb) {
   };
 
   opps.forEach(op => {
-    const uid = op.user_id ?? op.id ?? op.target_user_id ?? op.uid;
+    const uid = op.user_id ?? op.opponent_id ?? op.defender_id ?? op.player_id ?? op.id ?? op.target_user_id ?? op.uid;
     const name = op.display_name || op.username || op.name || op.p2_name || '';
     const elo = op.elo ?? op.arena_elo ?? 0;
     const cp = op.total_cp || op.cp || 0;
-    addOpt(uid, name, elo, cp ? (' • CP ' + Number(cp).toLocaleString()) : '');
+    const found = findArenaCacheEntry(uid, name, cache);
+    if (found) matchedCacheKeys.add(found.key);
+    addOpt(found ? found.key : uid, name, elo, cp ? (' • CP ' + Number(cp).toLocaleString()) : '', found ? found.entry : null);
   });
 
   Object.keys(cache).forEach(k => {
+    if (k.startsWith('camp:') || matchedCacheKeys.has(k)) return;
     const c = cache[k];
-    if (c && !seen.has(k)) addOpt(k, c.name || k, c.elo || 0, ' (Lịch sử)');
+    if (c && !seen.has(k)) addOpt(k, c.name || k, c.elo || 0, ' (Lịch sử)', c);
   });
 
   if (curVal && seen.has(curVal)) sel.value = curVal;
@@ -5393,29 +5450,46 @@ window.saveArenaCloudConfig = function() {
 };
 
 window.syncArenaCloudNow = function() {
-  const st = document.getElementById('ct-arena-cloud-status');
-  if (st) st.innerHTML = '<span style="color:#7dd3fc">⏳ Đang tải cache chung từ Supabase...</span>';
+  ['ct-arena-cloud-status', 'ct-camp-cloud-status'].forEach(id => {
+    const st = document.getElementById(id);
+    if (st) st.innerHTML = '<span style="color:#7dd3fc">⏳ Đang tải cache chung...</span>';
+  });
   try { window.parent.postMessage({ type: 'DR_SYNC_ARENA_CLOUD', force: true }, '*'); } catch (e) {}
 };
 
 window.onArenaCloudStatus = function(payload) {
-  const st = document.getElementById('ct-arena-cloud-status');
-  if (!st) return;
-  if (payload && payload.ok === false) {
-    st.innerHTML = '<span style="color:var(--red)">❌ Lỗi Supabase: ' + farmEsc(payload.error || 'Không kết nối được') + '</span>';
-  }
+  ['ct-arena-cloud-status', 'ct-camp-cloud-status'].forEach(id => {
+    const st = document.getElementById(id);
+    if (!st) return;
+    if (payload && payload.ok === false) {
+      st.innerHTML = '<span style="color:var(--red)">❌ Lỗi: ' + farmEsc(payload.error || 'Không kết nối được') + '</span>';
+    }
+  });
 };
 
 window.onArenaCombatLoaded = function(comb, updatedUserId, meta) {
   populateArenaOpponents(comb || window.__PORTAL_COMBAT__);
   updateCampaignBarVisibility();
   if (meta && meta.cloudSynced) {
-    const st = document.getElementById('ct-arena-cloud-status');
-    if (st) st.innerHTML = '<span style="color:var(--green)">✅ Đã đồng bộ ' + Number(meta.cloudCount || 0) + ' đối thủ!</span>';
+    ['ct-arena-cloud-status', 'ct-camp-cloud-status'].forEach(id => {
+      const st = document.getElementById(id);
+      if (st) st.innerHTML = '<span style="color:var(--green)">✅ Đã đồng bộ ' + Number(meta.cloudCount || 0) + ' mục!</span>';
+    });
   }
   const sel = document.getElementById('ct-arena-opp');
   if (sel && sel.value && updatedUserId && sel.value === String(updatedUserId)) {
     onArenaOpponentChange(true);
+  }
+  if (window.__PORTAL_CAMPAIGN__?.ok && (meta?.cloudSynced || !updatedUserId || String(updatedUserId).startsWith('camp:'))) {
+    const camp = window.__PORTAL_CAMPAIGN__;
+    const nodeSel = document.getElementById('ct-camp-node');
+    const prevNode = nodeSel?.value;
+    populateCampaignNodes(camp);
+    if (prevNode && nodeSel) nodeSel.value = prevNode;
+    if ((document.getElementById('ct-battle-mode')?.value || 'campaign') === 'campaign') {
+      const hasManual = manualCounterOverrides.some(Boolean);
+      onCampaignNodeChange(hasManual);
+    }
   }
 };
 
@@ -5524,12 +5598,16 @@ function populateCampaignNodes(camp) {
     || nodes[0].node_no;
   if (!nodes.some(n => n.node_no === defaultNode)) defaultNode = nodes[0].node_no;
 
+  const cache = getArenaOpponentCache();
+  const mapId = Number(document.getElementById('ct-camp-map')?.value || camp.active_map?.map_id || 1);
   nodes.forEach(n => {
     const o = document.createElement('option');
     o.value = n.node_no;
     const tag = n.is_current ? ' ★ Đang đánh' : (n.cleared ? ' ✓' : (n.unlocked ? '' : ' 🔒'));
     const bossTag = n.is_boss ? ' 👑 Boss' : (n.is_milestone ? ' 🎁 Mốc' : '');
-    o.textContent = 'Ải ' + n.node_no + bossTag + tag + ' • CP ' + (n.total_enemy_cp || 0).toLocaleString();
+    const hasCache = !!(cache['camp:' + mapId + ':' + n.node_no]?.rounds);
+    const cacheTag = hasCache ? ' ✅' : '';
+    o.textContent = 'Ải ' + n.node_no + bossTag + tag + cacheTag + ' • CP ' + (n.total_enemy_cp || 0).toLocaleString();
     nodeSel.appendChild(o);
   });
   nodeSel.value = defaultNode;
@@ -5556,12 +5634,14 @@ window.onCampaignDataLoaded = function(camp) {
   }
 
   if (mapSel && Array.isArray(camp.maps)) {
+    const cacheKeys = Object.keys(getArenaOpponentCache());
     mapSel.innerHTML = '';
     camp.maps.forEach(m => {
       const o = document.createElement('option');
       o.value = m.map_id;
       const lockStr = m.unlocked ? (' (' + (m.cleared_count || 0) + '/' + (m.nodes_per_map || 40) + ')') : ' 🔒';
-      o.textContent = (m.emoji ? m.emoji + ' ' : '') + m.name_vi + lockStr;
+      const cCnt = cacheKeys.filter(k => k.startsWith('camp:' + m.map_id + ':')).length;
+      o.textContent = (m.emoji ? m.emoji + ' ' : '') + m.name_vi + lockStr + (cCnt ? ' • 📊 ' + cCnt : '');
       mapSel.appendChild(o);
     });
     mapSel.value = targetMapId;
@@ -5611,6 +5691,8 @@ function onCampaignNodeChange(keepOverrides) {
   const infoEl = document.getElementById('ct-camp-info');
 
   const am = camp.active_map || {};
+  const mapId = Number(document.getElementById('ct-camp-map')?.value || am.map_id || 1);
+  const campCached = getArenaOpponentCache()['camp:' + mapId + ':' + nodeNo] || null;
   const countersHtml = (am.recommended_counters || []).map(c => '<b>' + (c.emoji || '') + ' ' + c.name_vi + '</b>').join(' • ');
   let nodeMeta = '';
   if (node) {
@@ -5620,8 +5702,9 @@ function onCampaignNodeChange(keepOverrides) {
     if (rw.food) rwParts.push('🍖 ' + rw.food.toLocaleString());
     if (rw.orb_amount) rwParts.push('🔮 ' + rw.orb_amount + ' mảnh ' + (rw.orb_species_name || ''));
     if (rw.dragon_species_name) rwParts.push('🐉 ' + rw.dragon_species_name);
+    const cacheTag = campCached?.rounds ? ' • <span style="color:var(--green);font-weight:700">✅ Đã có dữ liệu thực chiến</span>' : '';
     nodeMeta = '<div><b>Ải ' + node.node_no + ':</b> CP Địch <b style="color:var(--gold-light)">' + (node.total_enemy_cp || 0).toLocaleString() + '</b>' +
-      (rwParts.length ? ' • Thưởng: ' + rwParts.join(' • ') : '') + '</div>';
+      (rwParts.length ? ' • Thưởng: ' + rwParts.join(' • ') : '') + cacheTag + '</div>';
   }
   if (infoEl) {
     infoEl.innerHTML =
@@ -5629,7 +5712,30 @@ function onCampaignNodeChange(keepOverrides) {
       nodeMeta;
   }
 
-  if (node && Array.isArray(node.lanes) && node.lanes.length && (document.getElementById('ct-battle-mode')?.value || 'campaign') === 'campaign') {
+  const campRounds = campCached?.rounds || null;
+  const cachedLaneKeys = campRounds ? ['1', '2', '3'].filter(k => Array.isArray(campRounds[k]) && campRounds[k].length) : [];
+  const hasCachedRounds = cachedLaneKeys.length > 0;
+  if (hasCachedRounds && (document.getElementById('ct-battle-mode')?.value || 'campaign') === 'campaign') {
+    if (!keepOverrides) {
+      const effLanes = cachedLaneKeys.map(k => ({
+        dragons: campRounds[k].map(u => ({ species_id: String(u.speciesId || u.species_id || '') })),
+      }));
+      setEnemyLaneSlots(effLanes);
+      cachedLaneKeys.forEach((k, li) => {
+        campRounds[k].slice(0, 3).forEach((cu, si) => {
+          const idx = li * 3 + si;
+          const sid = parseInt(String(cu.speciesId || cu.species_id || '').replace(/[^0-9]/g, ''), 10);
+          if (sid && Array.isArray(cu.skills) && cu.skills.length) {
+            const skIds = cu.skills.slice(0, 4).map(s => typeof s === 'string' ? s : (s?.id || '')).filter(Boolean);
+            while (skIds.length < 4) skIds.push('');
+            enemyLastSpeciesIds[idx] = sid;
+            enemySkillOverrides[idx] = skIds;
+          }
+        });
+      });
+    }
+    renderCounter(!!keepOverrides);
+  } else if (node && Array.isArray(node.lanes) && node.lanes.length && (document.getElementById('ct-battle-mode')?.value || 'campaign') === 'campaign') {
     if (!keepOverrides) setEnemyLaneSlots(node.lanes);
     renderCounter(!!keepOverrides);
   }
@@ -5969,11 +6075,14 @@ function renderCounter(keepOverrides) {
   const battleMode = document.getElementById('ct-battle-mode')?.value || 'campaign';
   let numTeams = battleMode === 'arena' ? 3 : 1;
   if (battleMode === 'campaign' && window.__PORTAL_CAMPAIGN__?.ok) {
+    const mId = Number(document.getElementById('ct-camp-map')?.value || window.__PORTAL_CAMPAIGN__?.active_map?.map_id || 1);
     const nodeNo = parseInt(document.getElementById('ct-camp-node')?.value || '0', 10);
     const campNode = (window.__PORTAL_CAMPAIGN__.nodes || []).find(n => n.node_no === nodeNo);
-    if (campNode && Array.isArray(campNode.lanes) && campNode.lanes.length > 1) {
-      numTeams = Math.min(3, campNode.lanes.length);
-    }
+    const campCache = (mId && nodeNo) ? getArenaOpponentCache()['camp:' + mId + ':' + nodeNo] : null;
+    const cachedLanesCnt = campCache?.rounds ? ['1', '2', '3'].filter(k => Array.isArray(campCache.rounds[k]) && campCache.rounds[k].length).length : 0;
+    const nodeLanesCnt = (campNode && Array.isArray(campNode.lanes)) ? campNode.lanes.length : 1;
+    const maxLanes = Math.max(nodeLanesCnt, cachedLanesCnt);
+    if (maxLanes > 1) numTeams = Math.min(3, maxLanes);
   }
 
   const enemyTeams = [];
@@ -5994,6 +6103,12 @@ function renderCounter(keepOverrides) {
         const oppUid = document.getElementById('ct-arena-opp')?.value || '';
         const oppCache = oppUid ? getArenaOpponentCache()[oppUid] : null;
         const cu = oppCache?.rounds?.[String(ti + 1)]?.[si];
+        if (cu && Number(cu.speciesId || 0) === en.id) cachedUnit = cu;
+      } else if (battleMode === 'campaign') {
+        const mId = document.getElementById('ct-camp-map')?.value || window.__PORTAL_CAMPAIGN__?.active_map?.map_id || 1;
+        const nNo = document.getElementById('ct-camp-node')?.value || 0;
+        const campCache = (mId && nNo) ? getArenaOpponentCache()['camp:' + mId + ':' + nNo] : null;
+        const cu = campCache?.rounds?.[String(ti + 1)]?.[si];
         if (cu && Number(cu.speciesId || 0) === en.id) cachedUnit = cu;
       }
       if (cachedUnit) effEn._cachedUnit = cachedUnit;

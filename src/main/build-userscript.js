@@ -194,9 +194,22 @@ function buildUserscript() {
           const camp = await rCamp.json();
           if (camp && camp.ok) {
             mergeSquadDragons(camp.squad_dragons);
-            if (camp.squads) {
+            const campSquads = camp.squads_out || camp.squads;
+            if (campSquads) {
               window.__PORTAL_SQUADS_CACHE__ = window.__PORTAL_SQUADS_CACHE__ || {};
-              window.__PORTAL_SQUADS_CACHE__.campaign = camp.squads;
+              if (Array.isArray(campSquads)) {
+                const sqC = {};
+                campSquads.forEach((sq, idx) => {
+                  const k = String(sq.squad_index || (idx + 1));
+                  sqC[k] = {};
+                  (sq.slots || []).forEach((sl, sIdx) => {
+                    if (sl && sl.dragon_uid) sqC[k][String(sl.slot_index || (sIdx + 1))] = sl.dragon_uid;
+                  });
+                });
+                window.__PORTAL_SQUADS_CACHE__.campaign = sqC;
+              } else {
+                window.__PORTAL_SQUADS_CACHE__.campaign = campSquads;
+              }
             }
             if (typeof window.onCampaignDataLoaded === 'function') {
               window.onCampaignDataLoaded(camp);
@@ -204,18 +217,6 @@ function buildUserscript() {
           }
         }
       } catch (e) {}
-      if (!(window.__PORTAL_SQUADS_CACHE__ && window.__PORTAL_SQUADS_CACHE__.campaign)) {
-        try {
-          const rCs = await fetch('/api/portal/me/campaign/squads', { credentials: 'include' });
-          if (rCs.ok) {
-            const cs = await rCs.json();
-            if (cs && cs.squads) {
-              window.__PORTAL_SQUADS_CACHE__ = window.__PORTAL_SQUADS_CACHE__ || {};
-              window.__PORTAL_SQUADS_CACHE__.campaign = cs.squads;
-            }
-          }
-        } catch (e) {}
-      }
 
       // 4. Live Combat / Arena state (/api/portal/me/combat) — freshest CP & Arena squads
       try {
@@ -228,18 +229,21 @@ function buildUserscript() {
             if (typeof window.onArenaCombatLoaded === 'function') {
               window.onArenaCombatLoaded(comb);
             }
-            if (Array.isArray(comb.squads)) {
+            const arenaSquads = comb.arena?.squads || comb.squads;
+            if (Array.isArray(arenaSquads)) {
               const sqCache = {};
-              comb.squads.forEach(sq => {
-                const idx = String(sq.squad_index || '');
-                if (!idx) return;
-                sqCache[idx] = {};
-                (sq.slots || []).forEach(sl => {
-                  if (sl && sl.dragon_uid) sqCache[idx][String(sl.slot_index)] = sl.dragon_uid;
+              arenaSquads.forEach((sq, idx) => {
+                const k = String(sq.squad_index || (idx + 1));
+                sqCache[k] = {};
+                (sq.slots || []).forEach((sl, sIdx) => {
+                  if (sl && sl.dragon_uid) sqCache[k][String(sl.slot_index || (sIdx + 1))] = sl.dragon_uid;
                 });
               });
               window.__PORTAL_SQUADS_CACHE__ = window.__PORTAL_SQUADS_CACHE__ || {};
               window.__PORTAL_SQUADS_CACHE__.arena = sqCache;
+            } else if (arenaSquads && typeof arenaSquads === 'object') {
+              window.__PORTAL_SQUADS_CACHE__ = window.__PORTAL_SQUADS_CACHE__ || {};
+              window.__PORTAL_SQUADS_CACHE__.arena = arenaSquads;
             }
           }
         }
@@ -1679,20 +1683,37 @@ function buildUserscript() {
         const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
         const isFight = url.includes('/api/portal/me/arena/fight');
         const isCardBattle = url.includes('/api/portal/me/arena/card_battle/');
-        if (isFight || isCardBattle) {
+        const isCampaignFight = url.includes('/api/portal/me/campaign/fight');
+        if (isFight || isCardBattle || isCampaignFight) {
           let targetUid = '';
           let reqSessionId = '';
+          let reqMapId = 0, reqNodeNo = 0;
           if (init && typeof init.body === 'string') {
             try {
               const reqJson = JSON.parse(init.body);
               if (reqJson && reqJson.target_user_id != null) targetUid = String(reqJson.target_user_id);
               if (reqJson && reqJson.session_id) reqSessionId = String(reqJson.session_id);
+              if (reqJson && reqJson.map_id != null) reqMapId = Number(reqJson.map_id) || 0;
+              if (reqJson && reqJson.node_no != null) reqNodeNo = Number(reqJson.node_no) || 0;
             } catch (e) {}
           }
           const clone = res.clone();
           clone.json().then(data => {
             if (!data || !data.ok) return;
             const eloVal = data.settled?.p2_elo_after || data.settled?.p2_elo_before || 0;
+            if (isCampaignFight && data.replay && Array.isArray(data.replay.rounds)) {
+              const mId = Number(data.replay.map_id || reqMapId || 0);
+              const nNo = Number(data.replay.node_no || reqNodeNo || 0);
+              if (mId > 0 && nNo > 0) {
+                const newRounds = {};
+                data.replay.rounds.forEach(r => {
+                  const p2 = r.replay && Array.isArray(r.replay.p2_team) ? r.replay.p2_team : null;
+                  if (p2 && p2.length) newRounds[String(r.round_no || 1)] = _mapArenaTeamUnits(p2);
+                });
+                _saveArenaRounds('camp:' + mId + ':' + nNo, data.replay.p2_name || ('Ải ' + mId + '-' + nNo), 0, newRounds);
+              }
+              return;
+            }
             if (data.replay && Array.isArray(data.replay.rounds)) {
               const newRounds = {};
               data.replay.rounds.forEach(r => {
