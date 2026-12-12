@@ -1891,13 +1891,13 @@ function getAllowedSkillsForDragon(d) {
   return Array.from(map.values());
 }
 
-function getDragonOwnedSkillsInfo(d) {
+function getDragonOwnedSkillsInfo(d, preferredUid) {
   const df = window.__PORTAL_DRAGONS_FULL__;
   if (!df || !Array.isArray(df.dragons) || !d) return null;
   const matches = df.dragons.filter(x => parseInt(String(x.species_id || '').replace(/[^\\d]/g, ''), 10) === d.id);
   if (!matches.length) return null;
   matches.sort((a, b) => (Number(b.power || 0) - Number(a.power || 0)) || (Number(b.level || 1) - Number(a.level || 1)));
-  const best = matches[0];
+  const best = (preferredUid && matches.find(x => x.dragon_uid === preferredUid)) || matches[0];
   if (!Array.isArray(best.skills) || !best.skills.length) return null;
   return {
     dragonUid: best.dragon_uid || '',
@@ -1907,10 +1907,10 @@ function getDragonOwnedSkillsInfo(d) {
   };
 }
 
-function recommendCounterSkills(d, enemies, slotIdx) {
+function recommendCounterSkills(d, enemies, slotIdx, preferredUid) {
   const cat = getSkillCatalog();
   const allowed = getAllowedSkillsForDragon(d);
-  const ownedInfo = getDragonOwnedSkillsInfo(d);
+  const ownedInfo = getDragonOwnedSkillsInfo(d, preferredUid);
   const lv = ownedInfo ? ownedInfo.level : 40;
   const unlockedSlots = ownedInfo ? (lv >= 25 ? 4 : (lv >= 10 ? 3 : 2)) : 4;
   const equippedIds = ownedInfo ? ownedInfo.ids.slice(0, unlockedSlots) : (d.skills || []).map(s => s.id || s.name);
@@ -2127,6 +2127,7 @@ DATA.dragons.forEach(d => {
   if (d.owned) ownedSet.add(d.id);
 });
 let manualCounterOverrides = new Array(9).fill(null);
+let manualCounterUidOverrides = new Array(9).fill('');
 
 let _uiRestoring = false;
 const UI_STATE_KEY = 'dr_ui_state_v1';
@@ -2285,7 +2286,16 @@ function enhanceDragonSelect(selectId) {
 
   function renderList() {
     const q = normVN(inp.value.trim());
-    filtered = DATA.dragons.filter(d => {
+    const baseList = selectId.startsWith('ct-pick-')
+      ? DATA.dragons.slice().sort((a, b) =>
+          (Number(!!b.owned) - Number(!!a.owned))
+          || ((b.owned?.bestCp || 0) - (a.owned?.bestCp || 0))
+          || ((b.owned?.maxLevel || 0) - (a.owned?.maxLevel || 0))
+          || (tierIdx(b.tier) - tierIdx(a.tier))
+          || (a.id - b.id)
+        )
+      : DATA.dragons;
+    filtered = baseList.filter(d => {
       if (!q) return true;
       const hay = normVN(d.code + ' ' + d.id + ' ' + d.name + ' ' + (d.englishName || '') + ' ' + (d.tier || '') + ' ' + (d.elementKeys || []).join(' '));
       return hay.includes(q);
@@ -2297,10 +2307,13 @@ function enhanceDragonSelect(selectId) {
     }
     listEl.innerHTML = filtered.map((d, idx) => {
       const img = d.avatarPath ? '<img src="' + d.avatarPath + '" alt="">' : '';
+      const ownSub = (selectId.startsWith('ct-pick-') && d.owned)
+        ? ' • <b style="color:#6ee7b7">Lv.' + (d.owned.maxLevel || 1) + (d.owned.bestCp ? ' • ⚡' + d.owned.bestCp.toLocaleString() : '') + '</b>'
+        : '';
       return '<div class="dsel-opt' + (idx === hiIdx ? ' active' : '') + '" data-id="' + d.id + '" data-idx="' + idx + '">' +
         img +
         '<div class="dsel-opt-main"><b>' + d.code + ' ' + d.name + '</b> <span class="badge tier-' + (d.tier || 'C') + '" style="margin:0">' + (d.tier || '?') + '</span>' +
-        '<div class="dsel-opt-sub">' + elemLabel(d.primaryElement) + ((d.secondaryElements || []).length ? ' + ' + d.secondaryElements.map(elemLabel).join(' ') : '') + '</div></div></div>';
+        '<div class="dsel-opt-sub">' + elemLabel(d.primaryElement) + ((d.secondaryElements || []).length ? ' + ' + d.secondaryElements.map(elemLabel).join(' ') : '') + ownSub + '</div></div></div>';
     }).join('');
     listEl.querySelectorAll('.dsel-opt').forEach(row => {
       row.addEventListener('mousedown', e => {
@@ -5025,7 +5038,11 @@ function scoreCandidateForSlot(my, enemies, slotIdx, mode, ownedOnly, ctx) {
   } else if (m1.bestOff === 1) elScore += 20;
   else elScore -= 40;
 
-  if (m1.worstDef === 2) elScore -= 85;
+  const mySpd = my.owned?.bestSpd || my.stats?.spd || 0;
+  const enSpd = target?.stats?.spd || 0;
+  const fasterOrStrong = (mySpd > 0 && enSpd > 0 && mySpd >= enSpd) || (Number(my.owned?.bestCp || 0) >= 6500);
+
+  if (m1.worstDef === 2) elScore -= (fasterOrStrong ? 36 : 75);
   else if (m1.worstDef === 0.5) elScore += 30;
   else elScore += 10;
 
@@ -5045,8 +5062,6 @@ function scoreCandidateForSlot(my, enemies, slotIdx, mode, ownedOnly, ctx) {
     const hitTerrain = (my.elementKeys || []).some(e => ctx.campCounters.has(e));
     elScore += hitTerrain ? 22 : -10;
   }
-  const mySpd = my.owned?.bestSpd || my.stats?.spd || 0;
-  const enSpd = target?.stats?.spd || 0;
   if (mySpd > 0 && enSpd > 0) elScore += (mySpd >= enSpd ? 10 : -5);
 
   // Normalized stats power + skill/passive bonus
@@ -5066,7 +5081,7 @@ function scoreCandidateForSlot(my, enemies, slotIdx, mode, ownedOnly, ctx) {
   const terrainMult = (ctx && ctx.campCounters && ctx.campCounters.size)
     ? ((my.elementKeys || []).some(e => ctx.campCounters.has(e)) ? 1.15 : 0.72)
     : 1;
-  const defMult = m1.worstDef === 2 ? 0.65 : (m1.worstDef === 0.5 ? 1.25 : 1);
+  const defMult = m1.worstDef === 2 ? (fasterOrStrong ? 0.85 : 0.7) : (m1.worstDef === 0.5 ? 1.25 : 1);
   const baseCp = hasOwnedPower ? (my.owned.bestCp || ((my.owned.maxLevel || 1) * 180)) : 0;
   const effectiveCpScore = hasOwnedPower
     ? ((baseCp * offMult * terrainMult * defMult) / 110 + ((my.owned.maxLevel || 1) * 1.1))
@@ -5256,9 +5271,36 @@ function onCounterBattleModeChange() {
 }
 
 function overrideCounterSlot(globalSlotIdx, dragonId) {
+  if (!dragonId) {
+    manualCounterOverrides[globalSlotIdx] = null;
+    manualCounterUidOverrides[globalSlotIdx] = '';
+    renderCounter(true);
+    return;
+  }
+  const prevFlat = (window._lastCounterTeams || []).flat();
+  const oldDragon = prevFlat[globalSlotIdx];
+  const dupIdx = prevFlat.findIndex((x, i) => i !== globalSlotIdx && x && x.id === dragonId);
+  if (dupIdx >= 0 && oldDragon && oldDragon.id !== dragonId) {
+    manualCounterOverrides[dupIdx] = oldDragon.id;
+    manualCounterUidOverrides[dupIdx] = manualCounterUidOverrides[globalSlotIdx] || '';
+  }
   manualCounterOverrides[globalSlotIdx] = dragonId;
+  manualCounterUidOverrides[globalSlotIdx] = '';
   renderCounter(true);
 }
+
+window.overrideCounterUid = function(globalSlotIdx, uid) {
+  const cleanUid = uid || '';
+  if (cleanUid) {
+    for (let i = 0; i < manualCounterUidOverrides.length; i++) {
+      if (i !== globalSlotIdx && manualCounterUidOverrides[i] === cleanUid) {
+        manualCounterUidOverrides[i] = '';
+      }
+    }
+  }
+  manualCounterUidOverrides[globalSlotIdx] = cleanUid;
+  renderCounter(true);
+};
 
 window.uiSwapSkillBtn = async function(btn) {
   if (typeof window.swapDragonSkill !== 'function') return;
@@ -5358,17 +5400,31 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
     '</div>';
   }).join('');
 
+  const uidCandidates = getOwnedUidPool().list
+    .filter(x => x.speciesId === d.id)
+    .sort((a, b) => (b.cp - a.cp) || (b.level - a.level) || (b.stars - a.stars));
+  const selectedUid = (manualCounterUidOverrides[globalSlotIdx] && uidCandidates.some(x => x.dragon_uid === manualCounterUidOverrides[globalSlotIdx]))
+    ? manualCounterUidOverrides[globalSlotIdx]
+    : '';
+  const activeUnit = selectedUid ? uidCandidates.find(x => x.dragon_uid === selectedUid) : null;
+  const dispLv = activeUnit ? activeUnit.level : (d.owned?.maxLevel || 1);
+  const dispStars = activeUnit ? activeUnit.stars : (d.owned?.maxStars || 0);
+  const dispCp = activeUnit ? activeUnit.cp : (d.owned?.bestCp || 0);
+  const dispHp = activeUnit ? activeUnit.hp : (d.owned?.bestHp || 0);
+  const dispAtk = activeUnit ? activeUnit.atk : (d.owned?.bestAtk || 0);
+  const dispSpd = activeUnit ? activeUnit.spd : (d.owned?.bestSpd || 0);
+
   const ownedInfoHtml = d.owned
     ? '<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center">' +
-        '<span class="owned-pill" style="margin:0;padding:2px 8px;font-size:11px">✓ Sở hữu • Lv.' + (d.owned.maxLevel || 1) + (d.owned.maxStars ? ' ' + d.owned.maxStars + '★' : '') + (d.owned.bestCp ? ' • ⚡ CP ' + d.owned.bestCp.toLocaleString() : '') + '</span>' +
+        '<span class="owned-pill" style="margin:0;padding:2px 8px;font-size:11px">✓ Sở hữu • Lv.' + dispLv + (dispStars ? ' ' + dispStars + '★' : '') + (dispCp ? ' • ⚡ CP ' + dispCp.toLocaleString() : '') + (activeUnit ? ' • #' + activeUnit.dragon_uid.slice(0, 6) : '') + '</span>' +
       '</div>'
     : '';
-  const statsBlockHtml = (d.owned && d.owned.bestCp)
-    ? '<div style="font-size:11px;color:var(--gold-light);font-weight:600">Hiện tại: ❤️ ' + (d.owned.bestHp || 0).toLocaleString() + ' • ⚔️ ' + (d.owned.bestAtk || 0).toLocaleString() + ' • ⚡ ' + (d.owned.bestSpd || 0) + '</div>' +
+  const statsBlockHtml = (d.owned && dispCp)
+    ? '<div style="font-size:11px;color:var(--gold-light);font-weight:600">Hiện tại: ❤️ ' + (dispHp || 0).toLocaleString() + ' • ⚔️ ' + (dispAtk || 0).toLocaleString() + ' • ⚡ ' + dispSpd + '</div>' +
       '<div style="font-size:10.5px;color:var(--muted)">Max Lv.40: ❤️ ' + (d.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (d.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (d.stats?.spd || 0) + '</div>'
     : '<div style="font-size:11px;color:var(--muted)">❤️ ' + (d.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (d.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (d.stats?.spd || 0) + '</div>';
 
-  const skInfo = recommendCounterSkills(d, enemies, si);
+  const skInfo = recommendCounterSkills(d, enemies, si, selectedUid);
   const multBadge = (mult) => mult === 2
     ? '<span style="color:#6ee7b7;font-weight:700">2x</span>'
     : (mult === 0.5 ? '<span style="color:#fca5a5">0.5x</span>' : '<span style="color:var(--muted)">1x</span>');
@@ -5423,6 +5479,28 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
     ? '<div style="font-size:10.5px;color:#fca5a5">⚠️ Chiêu địch đánh 2x: ' + m.def2xSkills.map(s => farmEsc((s.emoji || '⚡') + ' ' + s.name)).join(', ') + '</div>'
     : '';
 
+  const isManual = !!manualCounterOverrides[globalSlotIdx];
+  const pickOptsHtml = DATA.dragons.slice().sort((a, b) =>
+    (Number(!!b.owned) - Number(!!a.owned))
+    || ((b.owned?.bestCp || 0) - (a.owned?.bestCp || 0))
+    || ((b.owned?.maxLevel || 0) - (a.owned?.maxLevel || 0))
+    || (a.id - b.id)
+  ).map(x => '<option value="' + x.id + '"' + (x.id === d.id ? ' selected' : '') + '>' + farmEsc(x.code + ' ' + x.name) + '</option>').join('');
+
+  const uidPickHtml = uidCandidates.length >= 2
+    ? '<div style="margin-top:5px">' +
+        '<div style="font-size:10.5px;color:#7dd3fc;font-weight:700;margin-bottom:3px">🆔 Chọn cá thể (' + uidCandidates.length + ' con cùng loài):</div>' +
+        '<select onchange="overrideCounterUid(' + globalSlotIdx + ',this.value)" style="width:100%;background:var(--inset);color:var(--text);border:1px solid rgba(56,189,248,.45);border-radius:6px;padding:4px 7px;font-size:11px">' +
+          '<option value="">✨ Tự động (mạnh nhất)</option>' +
+          uidCandidates.map(u =>
+            '<option value="' + farmEsc(u.dragon_uid) + '"' + (u.dragon_uid === selectedUid ? ' selected' : '') + '>' +
+              (u.banned ? '🚫 ' : '') + 'Lv.' + u.level + ' • ' + u.stars + '★ • ⚡' + (u.cp || 0).toLocaleString() + ' (#' + u.dragon_uid.slice(0, 6) + ')' +
+            '</option>'
+          ).join('') +
+        '</select>' +
+      '</div>'
+    : '';
+
   return '<div class="matchup-card">' +
     '<div style="font-size:11px;color:var(--muted);display:flex;justify-content:space-between">' +
       '<span>Slot #' + (si + 1) + ' khắc <b style="color:#fff">' + en.name + '</b></span>' +
@@ -5445,12 +5523,23 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
     curSkillsHtml +
     recSkillsHtml +
     '<div class="alt-list"><div style="font-size:10px;color:var(--muted);margin-bottom:2px">Phương án thay thế (bấm để đổi):</div>' + altHtml + '</div>' +
+    '<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border-subtle)">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">' +
+        '<span style="font-size:10.5px;color:var(--muted);font-weight:700">🎯 Chọn tay rồng khác (ưu tiên Lv/CP cao):</span>' +
+        (isManual ? '<button type="button" onclick="overrideCounterSlot(' + globalSlotIdx + ',null)" style="background:var(--elevated);color:var(--gold-light);border:1px solid var(--border);border-radius:4px;padding:1px 6px;cursor:pointer;font-size:10px">↩️ Tự động</button>' : '') +
+      '</div>' +
+      '<select id="ct-pick-' + globalSlotIdx + '" onchange="overrideCounterSlot(' + globalSlotIdx + ',parseInt(this.value,10))">' + pickOptsHtml + '</select>' +
+      uidPickHtml +
+    '</div>' +
   '</div>';
 }
 
 function renderCounter(keepOverrides) {
   saveUiState();
-  if (!keepOverrides) manualCounterOverrides = new Array(9).fill(null);
+  if (!keepOverrides) {
+    manualCounterOverrides = new Array(9).fill(null);
+    manualCounterUidOverrides = new Array(9).fill('');
+  }
   const battleMode = document.getElementById('ct-battle-mode')?.value || 'campaign';
   let numTeams = battleMode === 'arena' ? 3 : 1;
   if (battleMode === 'campaign' && window.__PORTAL_CAMPAIGN__?.ok) {
@@ -5559,16 +5648,11 @@ function renderCounter(keepOverrides) {
   const totalRealCp = teamResults.reduce((s, r) => s + r.chosen.reduce((ts, c) => ts + (c.dragon.owned?.bestCp || 0), 0), 0);
 
   const canSave = (typeof window.savePortalSquads === 'function' || typeof window.saveArenaSquadsToPortal === 'function');
-  const hasOwnedUids = getOwnedUidPool().list.length > 0;
-  const loadToMgrBtn = hasOwnedUids
-    ? '<button type="button" onclick="loadCounterTeamsToSquadsManager()" style="background:rgba(56,189,248,.16);color:#7dd3fc;border:1px solid rgba(56,189,248,.45);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11.5px;font-weight:700">📋 Nạp sang Quản Lý Đội</button>'
-    : '';
-  const ctSaveHtml = (canSave || loadToMgrBtn)
+  const ctSaveHtml = canSave
     ? ' <span style="margin-left:8px;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">' +
-        loadToMgrBtn +
-        (canSave ? '<button type="button" class="save-arena-btn" style="padding:4px 11px;font-size:11.5px" onclick="handleSaveCounterTeam(this)">' +
+        '<button type="button" class="save-arena-btn" style="padding:4px 11px;font-size:11.5px" onclick="handleSaveCounterTeam(this)">' +
           (battleMode === 'arena' ? '💾 Lưu 3 Đội lên Arena Portal' : '💾 Lưu Đội lên Campaign Portal') +
-        '</button>' : '') +
+        '</button>' +
         '<span id="ct-save-status" style="font-size:11.5px"></span>' +
       '</span>'
     : '';
@@ -5608,6 +5692,10 @@ function renderCounter(keepOverrides) {
         '<div class="matchup-grid">' + cardsHtml + '</div>' +
       '</div>';
     }).join('');
+  }
+  for (let pi = 0; pi < totalSlots; pi++) {
+    delete _dselRegistry['ct-pick-' + pi];
+    if (document.getElementById('ct-pick-' + pi)) enhanceDragonSelect('ct-pick-' + pi);
   }
 }
 
@@ -6201,10 +6289,61 @@ function handleSaveAiTeams(btn) {
   saveTeamsViaPortal(teams, mode, '1', btn, document.getElementById('ai-save-status'));
 }
 
-function handleSaveCounterTeam(btn) {
+async function handleSaveCounterTeam(btn) {
   const teams = window._lastCounterTeams || [];
   const mode = document.getElementById('ct-battle-mode')?.value || 'campaign';
-  saveTeamsViaPortal(teams, mode, '1', btn, document.getElementById('ct-save-status'));
+  const statusEl = document.getElementById('ct-save-status');
+  const { list } = getOwnedUidPool();
+  if (typeof window.saveExactSquadsToPortal === 'function' && list.length > 0) {
+    const numTeams = mode === 'arena' ? 3 : 1;
+    const squadsObj = { '1': {}, '2': {}, '3': {} };
+    const used = new Set();
+    const sortedPool = list.slice().sort((a, b) => (b.cp - a.cp) || (b.level - a.level) || (b.stars - a.stars));
+    // First pass: honor explicit dragon_uid overrides
+    teams.slice(0, numTeams).forEach((trio, ti) => {
+      (trio || []).slice(0, 3).forEach((d, si) => {
+        const gIdx = ti * 3 + si;
+        const prefUid = manualCounterUidOverrides[gIdx];
+        if (prefUid && d) {
+          const exact = sortedPool.find(x => x.dragon_uid === prefUid && x.speciesId === d.id && !used.has(x.dragon_uid));
+          if (exact) {
+            used.add(exact.dragon_uid);
+            squadsObj[String(ti + 1)][String(si + 1)] = exact.dragon_uid;
+          }
+        }
+      });
+    });
+    // Second pass: fill remaining slots with strongest unused matching species
+    teams.slice(0, numTeams).forEach((trio, ti) => {
+      (trio || []).slice(0, 3).forEach((d, si) => {
+        const tKey = String(ti + 1), sKey = String(si + 1);
+        if (!squadsObj[tKey][sKey] && d) {
+          const found = sortedPool.find(x => x.speciesId === d.id && !used.has(x.dragon_uid));
+          if (found) {
+            used.add(found.dragon_uid);
+            squadsObj[tKey][sKey] = found.dragon_uid;
+          }
+        }
+      });
+    });
+    const origText = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang lưu...'; }
+    if (statusEl) statusEl.innerHTML = '';
+    try {
+      const res = await window.saveExactSquadsToPortal(mode, squadsObj);
+      if (res && res.ok) {
+        if (statusEl) statusEl.innerHTML = '<span style="color:var(--green)">✅ ' + (res.message || 'Đã lưu đội hình lên Portal!') + '</span>';
+      } else {
+        if (statusEl) statusEl.innerHTML = '<span style="color:var(--red)">⚠️ ' + (res?.error || 'Lưu thất bại') + '</span>';
+      }
+    } catch (err) {
+      if (statusEl) statusEl.innerHTML = '<span style="color:var(--red)">⚠️ ' + (err?.message || 'Lỗi kết nối') + '</span>';
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = origText; }
+    }
+    return;
+  }
+  saveTeamsViaPortal(teams, mode, '1', btn, statusEl);
 }
 
 init();
