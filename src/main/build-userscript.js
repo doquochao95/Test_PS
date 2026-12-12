@@ -2493,14 +2493,32 @@ function buildUserscript() {
   }
 
   let bgmSeeking = false;
+  let bgmSeekPendingSec = null;
   let bgmLastNonZeroVol = bgmCfg.volume > 0 ? bgmCfg.volume : 0.45;
 
   function isBgmActuallyPlaying() {
     return isCustomBgmActive() && bgmCfg.enabled && !bgmAudio.paused;
   }
 
+  function commitBgmSeek(targetSec) {
+    const dur = isFinite(bgmAudio.duration) && bgmAudio.duration > 0 ? bgmAudio.duration : 0;
+    bgmSeeking = false;
+    bgmSeekPendingSec = null;
+    if (dur <= 0 || !isFinite(targetSec)) return;
+    const clamped = Math.min(Math.max(0, targetSec), Math.max(0, dur - 0.05));
+    try { bgmAudio.currentTime = clamped; } catch (err) {}
+    const seekEl = bgmPanel.querySelector('[data-bgm-seek]');
+    const curEl = bgmPanel.querySelector('[data-bgm-cur]');
+    const pct = dur > 0 ? Math.min(100, Math.max(0, (clamped / dur) * 100)) : 0;
+    if (seekEl) {
+      seekEl.value = String(Math.floor(clamped * 10));
+      seekEl.style.setProperty('--pct', pct.toFixed(2) + '%');
+    }
+    if (curEl) curEl.textContent = formatBgmTime(clamped);
+  }
+
   function updateBgmProgressUi() {
-    if (!bgmPanelOpen || bgmSeeking) return;
+    if (!bgmPanelOpen || bgmSeeking || bgmAudio.seeking) return;
     const seekEl = bgmPanel.querySelector('[data-bgm-seek]');
     const curEl = bgmPanel.querySelector('[data-bgm-cur]');
     const durEl = bgmPanel.querySelector('[data-bgm-dur]');
@@ -2520,6 +2538,7 @@ function buildUserscript() {
   bgmAudio.addEventListener('timeupdate', updateBgmProgressUi);
   bgmAudio.addEventListener('loadedmetadata', updateBgmProgressUi);
   bgmAudio.addEventListener('durationchange', updateBgmProgressUi);
+  bgmAudio.addEventListener('seeked', updateBgmProgressUi);
   bgmAudio.addEventListener('play', () => { updateBgmDockBtn(); renderBgmPanel(); });
   bgmAudio.addEventListener('pause', () => { updateBgmDockBtn(); renderBgmPanel(); });
 
@@ -2722,26 +2741,39 @@ function buildUserscript() {
   bgmPanel.addEventListener('pointerdown', (e) => {
     if (e.target && e.target.closest && e.target.closest('[data-bgm-seek]')) {
       bgmSeeking = true;
+      bgmSeekPendingSec = null;
     }
   });
 
-  window.addEventListener('pointerup', () => {
-    if (bgmSeeking) {
-      bgmSeeking = false;
-      updateBgmProgressUi();
+  const finishPointerSeek = () => {
+    if (!bgmSeeking) return;
+    if (bgmSeekPendingSec !== null) {
+      commitBgmSeek(bgmSeekPendingSec);
+    } else {
+      setTimeout(() => {
+        if (!bgmSeeking) return;
+        bgmSeeking = false;
+        updateBgmProgressUi();
+      }, 0);
     }
-  });
+  };
+  window.addEventListener('pointerup', finishPointerSeek);
+  window.addEventListener('pointercancel', finishPointerSeek);
 
   bgmPanel.addEventListener('input', (e) => {
     const seekEl = e.target.closest('[data-bgm-seek]');
     if (seekEl) {
-      bgmSeeking = true;
       const dur = isFinite(bgmAudio.duration) && bgmAudio.duration > 0 ? bgmAudio.duration : 0;
       const targetSec = Math.min(dur, Math.max(0, (Number(seekEl.value) || 0) / 10));
       const pct = dur > 0 ? (targetSec / dur) * 100 : 0;
       seekEl.style.setProperty('--pct', pct.toFixed(2) + '%');
       const curEl = bgmPanel.querySelector('[data-bgm-cur]');
       if (curEl) curEl.textContent = formatBgmTime(targetSec);
+      if (bgmSeeking) {
+        bgmSeekPendingSec = targetSec;
+      } else {
+        commitBgmSeek(targetSec);
+      }
       return;
     }
     const volEl = e.target.closest('[data-bgm-vol]');
@@ -2765,13 +2797,10 @@ function buildUserscript() {
   bgmPanel.addEventListener('change', (e) => {
     const seekEl = e.target.closest('[data-bgm-seek]');
     if (seekEl) {
-      const dur = isFinite(bgmAudio.duration) && bgmAudio.duration > 0 ? bgmAudio.duration : 0;
-      if (dur > 0) {
-        const targetSec = Math.min(dur, Math.max(0, (Number(seekEl.value) || 0) / 10));
-        try { bgmAudio.currentTime = targetSec; } catch (err) {}
-      }
-      bgmSeeking = false;
-      updateBgmProgressUi();
+      const targetSec = bgmSeekPendingSec !== null
+        ? bgmSeekPendingSec
+        : Math.max(0, (Number(seekEl.value) || 0) / 10);
+      commitBgmSeek(targetSec);
       return;
     }
     const volEl = e.target.closest('[data-bgm-vol]');
