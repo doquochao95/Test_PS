@@ -73,3 +73,18 @@ end;
 $$;
 
 grant execute on function public.upsert_arena_opponent(text, text, integer, jsonb) to anon, authenticated;
+
+-- ============================================================================
+-- TÙY CHỌN: Bucket nhạc nền BGM (Supabase Storage) cho Trợ Lý Dragon Realm
+-- Sau khi chạy, vào Storage -> bucket "bgm" để upload file .mp3 / .ogg / .wav
+-- ============================================================================
+insert into storage.buckets (id, name, public)
+values ('bgm', 'bgm', true)
+on conflict (id) do update set public = true;
+
+drop policy if exists "public_list_bgm" on storage.objects;
+create policy "public_list_bgm"
+  on storage.objects
+  for select
+  to anon, authenticated
+  using (bucket_id = 'bgm');

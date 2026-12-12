@@ -1879,6 +1879,907 @@ function buildUserscript() {
 
   const INNER_HTML = ${JSON.stringify(innerHtml)};
 
+  // ==================== CUSTOM BGM PLAYER (SUPABASE STORAGE) ====================
+  const BGM_CFG_KEY = 'dr_custom_bgm_cfg_v1';
+  const BGM_BUCKET = 'bgm';
+  const AUDIO_EXT_RE = /\\.(mp3|ogg|wav|m4a|aac|flac|webm|opus)(\\?.*)?$/i;
+
+  function loadBgmCfg() {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(BGM_CFG_KEY) || '{}') || {}; } catch (e) { saved = {}; }
+    return {
+      mode: saved.mode === 'original' ? 'original' : 'supabase',
+      enabled: saved.enabled !== false,
+      volume: (typeof saved.volume === 'number' && !isNaN(saved.volume)) ? Math.min(1, Math.max(0, saved.volume)) : 0.45,
+      loopMode: (saved.loopMode === 'one' || saved.loopMode === 'shuffle') ? saved.loopMode : 'all',
+      currentUrl: String(saved.currentUrl || ''),
+    };
+  }
+
+  let bgmCfg = loadBgmCfg();
+  function saveBgmCfg() {
+    try { localStorage.setItem(BGM_CFG_KEY, JSON.stringify(bgmCfg)); } catch (e) {}
+  }
+
+  const bgmAudio = new Audio();
+  bgmAudio.preload = 'auto';
+  bgmAudio.volume = bgmCfg.volume;
+
+  let bgmTracks = [];          // [{ name, url, source: 'supabase'|'manual' }]
+  let bgmTrackIdx = 0;
+  let bgmStatusText = '';
+  let bgmLoading = false;
+  let bgmUnlockArmed = false;
+  let bgmErrorStreak = 0;
+  let bgmPanelOpen = false;
+  let _daHooked = false;
+  let _daOrig = {};
+  let _portalBgmSilencedOnce = false;
+  let _portalInitialActive = null;
+  let _syncingPortalBtn = false;
+
+  function capturePortalInitialBtnState() {
+    if (_portalInitialActive !== null) return;
+    const btn = document.querySelector('[data-bgm-toggle]');
+    if (btn) _portalInitialActive = btn.classList.contains('active');
+  }
+
+  function isCustomBgmActive() {
+    return bgmCfg.mode === 'supabase' && bgmTracks.length > 0;
+  }
+
+  function cleanTrackName(rawName) {
+    let s = String(rawName || '').split('/').pop().split('?')[0];
+    try { s = decodeURIComponent(s); } catch (e) {}
+    return s.replace(/\\.[^.]+$/, '').replace(/[_-]+/g, ' ').replace(/\\s+/g, ' ').trim() || 'Untitled BGM';
+  }
+
+  function parseBucketSpec(spec) {
+    const parts = String(spec || 'bgm').trim().replace(/^\\/+|\\/+$/g, '').split('/').filter(Boolean);
+    return {
+      bucket: parts[0] || 'bgm',
+      prefix: parts.slice(1).join('/'),
+    };
+  }
+
+  function buildSupabasePublicUrl(baseUrl, bucket, objectPath) {
+    const encodedPath = String(objectPath || '')
+      .split('/')
+      .filter(Boolean)
+      .map(seg => encodeURIComponent(seg))
+      .join('/');
+    return baseUrl + '/storage/v1/object/public/' + encodeURIComponent(bucket) + '/' + encodedPath;
+  }
+
+  function detectPortalOriginalBgmOn() {
+    const da = window.DragonAudio;
+    if (da) {
+      try {
+        if (typeof _daOrig.isBgmEnabled === 'function') return !!_daOrig.isBgmEnabled.call(da);
+        if (typeof _daOrig.isBgmOn === 'function') return !!_daOrig.isBgmOn.call(da);
+        if (typeof _daOrig.getBgmEnabled === 'function') return !!_daOrig.getBgmEnabled.call(da);
+        if (typeof da.bgmEnabled === 'boolean') return da.bgmEnabled;
+        if (typeof da.bgmOn === 'boolean') return da.bgmOn;
+        if (typeof da.isPlayingBgm === 'boolean') return da.isPlayingBgm;
+        if (typeof da.bgmPlaying === 'boolean') return da.bgmPlaying;
+      } catch (e) {}
+    }
+    if (!_portalBgmSilencedOnce) {
+      capturePortalInitialBtnState();
+      if (_portalInitialActive === true) return true;
+      const btn = document.querySelector('[data-bgm-toggle]');
+      if (btn && btn.classList.contains('active')) return true;
+    }
+    return false;
+  }
+
+  function silenceOriginalBgm() {
+    const da = window.DragonAudio;
+    if (!da) return;
+    let stoppedDirectly = false;
+    try {
+      if (typeof _daOrig.stopBgm === 'function') { _daOrig.stopBgm.call(da); stoppedDirectly = true; }
+      if (typeof _daOrig.pauseBgm === 'function') { _daOrig.pauseBgm.call(da); stoppedDirectly = true; }
+      if (typeof _daOrig.disableBgm === 'function') { _daOrig.disableBgm.call(da); stoppedDirectly = true; }
+      if (typeof _daOrig.setBgmEnabled === 'function') { _daOrig.setBgmEnabled.call(da, false); stoppedDirectly = true; }
+      else if (typeof _daOrig.setBgm === 'function') { _daOrig.setBgm.call(da, false); stoppedDirectly = true; }
+      ['bgmAudio', 'audio', '_audio', '_bgm', 'bgmEl', 'music'].forEach(k => {
+        const el = da[k];
+        if (el && typeof el.pause === 'function') {
+          try { el.pause(); stoppedDirectly = true; } catch (e) {}
+        }
+      });
+      if (!stoppedDirectly && typeof _daOrig.toggleBgm === 'function' && detectPortalOriginalBgmOn()) {
+        _daOrig.toggleBgm.call(da);
+      }
+      _portalBgmSilencedOnce = true;
+    } catch (e) {}
+  }
+
+  function resumeOriginalBgmIfNeeded() {
+    const da = window.DragonAudio;
+    if (!da) return;
+    try {
+      if (typeof _daOrig.setBgmEnabled === 'function') _daOrig.setBgmEnabled.call(da, true);
+      else if (typeof _daOrig.setBgm === 'function') _daOrig.setBgm.call(da, true);
+      else if (typeof _daOrig.startBgm === 'function') _daOrig.startBgm.call(da);
+      else if (typeof _daOrig.playBgm === 'function') _daOrig.playBgm.call(da);
+      else if (typeof _daOrig.toggleBgm === 'function' && !detectPortalOriginalBgmOn()) _daOrig.toggleBgm.call(da);
+      _portalBgmSilencedOnce = false;
+    } catch (e) {}
+  }
+
+  function syncPortalBgmButtons() {
+    if (!isCustomBgmActive()) return;
+    capturePortalInitialBtnState();
+    _syncingPortalBtn = true;
+    try {
+      const cur = bgmTracks[bgmTrackIdx];
+      const titleSuffix = cur ? (' — ' + cur.name) : '';
+      const btns = document.querySelectorAll('[data-bgm-toggle]');
+      btns.forEach(btn => {
+        btn.classList.toggle('active', !!bgmCfg.enabled);
+        btn.title = bgmCfg.enabled
+          ? ('Nhạc nền Supabase: BẬT' + titleSuffix + ' (Chuột trái: tắt | Chuột phải: chọn nhạc)')
+          : ('Nhạc nền Supabase: TẮT (Chuột trái: bật | Chuột phải: chọn nhạc)');
+        const spans = btn.querySelectorAll('span');
+        if (spans.length >= 2) {
+          spans[0].textContent = '🎵';
+          spans[1].textContent = bgmCfg.enabled ? 'BGM: BẬT' : 'BGM: TẮT';
+        }
+      });
+    } catch (e) {}
+    setTimeout(() => { _syncingPortalBtn = false; }, 0);
+  }
+
+  function armAutoplayUnlock() {
+    if (bgmUnlockArmed) return;
+    bgmUnlockArmed = true;
+    const onGesture = () => {
+      bgmUnlockArmed = false;
+      window.removeEventListener('pointerdown', onGesture, true);
+      window.removeEventListener('keydown', onGesture, true);
+      if (isCustomBgmActive() && bgmCfg.enabled) {
+        silenceOriginalBgm();
+        playCurrentBgmTrack(false);
+      }
+    };
+    window.addEventListener('pointerdown', onGesture, true);
+    window.addEventListener('keydown', onGesture, true);
+  }
+
+  function playCurrentBgmTrack(forceReload) {
+    if (!isCustomBgmActive()) {
+      bgmAudio.pause();
+      renderBgmPanel();
+      return;
+    }
+    silenceOriginalBgm();
+    if (!bgmCfg.enabled) {
+      bgmAudio.pause();
+      syncPortalBgmButtons();
+      updateBgmDockBtn();
+      renderBgmPanel();
+      return;
+    }
+    const track = bgmTracks[bgmTrackIdx] || bgmTracks[0];
+    if (!track) return;
+    if (bgmTrackIdx >= bgmTracks.length) bgmTrackIdx = 0;
+    bgmCfg.currentUrl = track.url;
+    saveBgmCfg();
+    bgmAudio.volume = bgmCfg.volume;
+    if (forceReload || bgmAudio.src !== track.url) {
+      bgmAudio.src = track.url;
+    }
+    const p = bgmAudio.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        bgmErrorStreak = 0;
+        bgmStatusText = '';
+        syncPortalBgmButtons();
+        updateBgmDockBtn();
+        renderBgmPanel();
+      }).catch(err => {
+        if (err && err.name === 'NotAllowedError') {
+          bgmStatusText = 'Bấm vào trang để bắt đầu phát nhạc...';
+          armAutoplayUnlock();
+        } else {
+          bgmStatusText = 'Lỗi phát nhạc: ' + (err && err.message ? err.message : 'không tải được file');
+        }
+        syncPortalBgmButtons();
+        updateBgmDockBtn();
+        renderBgmPanel();
+      });
+    } else {
+      syncPortalBgmButtons();
+      updateBgmDockBtn();
+      renderBgmPanel();
+    }
+  }
+
+  function nextBgmTrack(manual) {
+    if (!bgmTracks.length) return;
+    if (!manual && bgmCfg.loopMode === 'one') {
+      bgmAudio.currentTime = 0;
+      playCurrentBgmTrack(false);
+      return;
+    }
+    if (bgmCfg.loopMode === 'shuffle' && bgmTracks.length > 1) {
+      let next = bgmTrackIdx;
+      while (next === bgmTrackIdx) next = Math.floor(Math.random() * bgmTracks.length);
+      bgmTrackIdx = next;
+    } else {
+      bgmTrackIdx = (bgmTrackIdx + 1) % bgmTracks.length;
+    }
+    bgmCfg.enabled = true;
+    saveBgmCfg();
+    playCurrentBgmTrack(true);
+  }
+
+  function prevBgmTrack() {
+    if (!bgmTracks.length) return;
+    bgmTrackIdx = (bgmTrackIdx - 1 + bgmTracks.length) % bgmTracks.length;
+    bgmCfg.enabled = true;
+    saveBgmCfg();
+    playCurrentBgmTrack(true);
+  }
+
+  function toggleCustomBgm() {
+    if (!isCustomBgmActive()) {
+      if (window.DragonAudio && typeof _daOrig.toggleBgm === 'function') {
+        _daOrig.toggleBgm.call(window.DragonAudio);
+      }
+      return;
+    }
+    bgmCfg.enabled = !bgmCfg.enabled;
+    saveBgmCfg();
+    silenceOriginalBgm();
+    if (bgmCfg.enabled) {
+      playCurrentBgmTrack(false);
+    } else {
+      bgmAudio.pause();
+      bgmStatusText = '';
+      syncPortalBgmButtons();
+      updateBgmDockBtn();
+      renderBgmPanel();
+    }
+  }
+
+  bgmAudio.addEventListener('ended', () => {
+    if (!isCustomBgmActive() || !bgmCfg.enabled) return;
+    nextBgmTrack(false);
+  });
+
+  bgmAudio.addEventListener('error', () => {
+    if (!isCustomBgmActive() || !bgmCfg.enabled) return;
+    const cur = bgmTracks[bgmTrackIdx];
+    bgmStatusText = 'Không phát được: ' + (cur ? cur.name : 'file');
+    bgmErrorStreak++;
+    renderBgmPanel();
+    if (bgmTracks.length > 1 && bgmErrorStreak < bgmTracks.length) {
+      setTimeout(() => {
+        if (isCustomBgmActive() && bgmCfg.enabled) nextBgmTrack(true);
+      }, 900);
+    }
+  });
+
+  function hookDragonAudio() {
+    const da = window.DragonAudio;
+    if (!da || _daHooked) return;
+    _daHooked = true;
+    const keys = new Set([
+      ...Object.keys(da),
+      ...Object.getOwnPropertyNames(Object.getPrototypeOf(da) || {}),
+    ]);
+    keys.forEach(k => {
+      if (k === 'constructor' || !/bgm/i.test(k)) return;
+      if (typeof da[k] === 'function') _daOrig[k] = da[k];
+    });
+
+    if (typeof _daOrig.toggleBgm === 'function') {
+      da.toggleBgm = function () {
+        if (isCustomBgmActive()) {
+          toggleCustomBgm();
+          return;
+        }
+        bgmAudio.pause();
+        return _daOrig.toggleBgm.apply(da, arguments);
+      };
+    }
+
+    ['startBgm', 'playBgm', 'resumeBgm', 'ensureBgm', 'enableBgm', 'initBgm'].forEach(fn => {
+      if (typeof _daOrig[fn] === 'function') {
+        da[fn] = function () {
+          if (isCustomBgmActive()) {
+            silenceOriginalBgm();
+            if (bgmCfg.enabled && bgmAudio.paused) playCurrentBgmTrack(false);
+            return;
+          }
+          return _daOrig[fn].apply(da, arguments);
+        };
+      }
+    });
+
+    ['setBgm', 'setBgmEnabled'].forEach(fn => {
+      if (typeof _daOrig[fn] === 'function') {
+        da[fn] = function (val) {
+          if (isCustomBgmActive()) {
+            bgmCfg.enabled = !!val;
+            saveBgmCfg();
+            silenceOriginalBgm();
+            if (bgmCfg.enabled) playCurrentBgmTrack(false);
+            else {
+              bgmAudio.pause();
+              syncPortalBgmButtons();
+              updateBgmDockBtn();
+              renderBgmPanel();
+            }
+            return;
+          }
+          return _daOrig[fn].apply(da, arguments);
+        };
+      }
+    });
+
+    if (isCustomBgmActive()) {
+      silenceOriginalBgm();
+      syncPortalBgmButtons();
+    }
+  }
+
+  async function fetchSupabaseBgmTracks(autoPlayAfter) {
+    const cfg = getSupabaseCfg();
+    const spec = parseBucketSpec(BGM_BUCKET);
+    const list = [];
+    bgmLoading = true;
+    bgmStatusText = '';
+    renderBgmPanel();
+
+    if (cfg.configured && _rawFetch) {
+      try {
+        const res = await _rawFetch(cfg.url + '/storage/v1/object/list/' + encodeURIComponent(spec.bucket), {
+          method: 'POST',
+          headers: {
+            'apikey': cfg.key,
+            'Authorization': 'Bearer ' + cfg.key,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            prefix: spec.prefix,
+            limit: 100,
+            offset: 0,
+            sortBy: { column: 'name', order: 'asc' },
+          }),
+        });
+        if (res.ok) {
+          const items = await res.json();
+          if (Array.isArray(items)) {
+            items.forEach(it => {
+              if (!it || !it.name || it.name === '.emptyFolderPlaceholder') return;
+              const mime = String(it.metadata && it.metadata.mimetype || '');
+              if (!AUDIO_EXT_RE.test(it.name) && !mime.startsWith('audio/')) return;
+              const objPath = spec.prefix ? (spec.prefix + '/' + it.name) : it.name;
+              list.push({
+                name: cleanTrackName(it.name),
+                url: buildSupabasePublicUrl(cfg.url, spec.bucket, objPath),
+              });
+            });
+          }
+          if (!list.length) {
+            bgmStatusText = 'Bucket "bgm" trống (hoặc chưa chạy policy SELECT).';
+          }
+        } else {
+          bgmStatusText = 'Lỗi Supabase Storage (HTTP ' + res.status + ').';
+        }
+      } catch (e) {
+        bgmStatusText = 'Lỗi kết nối Supabase: ' + (e && e.message ? e.message : 'network error');
+      }
+    } else {
+      bgmStatusText = 'Chưa cấu hình Supabase URL / Anon Key.';
+    }
+
+    bgmTracks = list;
+    bgmLoading = false;
+
+    if (bgmTracks.length) {
+      const savedIdx = bgmTracks.findIndex(t => t.url === bgmCfg.currentUrl);
+      bgmTrackIdx = savedIdx >= 0 ? savedIdx : Math.min(bgmTrackIdx, bgmTracks.length - 1);
+      if (bgmCfg.mode === 'supabase') {
+        hookDragonAudio();
+        silenceOriginalBgm();
+        syncPortalBgmButtons();
+        if (autoPlayAfter && bgmCfg.enabled) playCurrentBgmTrack(false);
+      }
+    }
+    updateBgmDockBtn();
+    renderBgmPanel();
+  }
+
+  // Right-click on Portal's native [data-bgm-toggle] opens BGM popover
+  document.addEventListener('contextmenu', (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest('[data-bgm-toggle]') : null;
+    if (!btn) return;
+    e.preventDefault();
+    toggleBgmPanel();
+  });
+
+  // Keep Portal's [data-bgm-toggle] synced if the SPA re-renders it
+  try {
+    const bgmDomObserver = new MutationObserver(() => {
+      if (_syncingPortalBtn || !isCustomBgmActive()) return;
+      const btn = document.querySelector('[data-bgm-toggle]');
+      if (!btn) return;
+      const hasActive = btn.classList.contains('active');
+      if (hasActive !== !!bgmCfg.enabled) {
+        syncPortalBgmButtons();
+      }
+    });
+    if (document.body) {
+      bgmDomObserver.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    }
+  } catch (e) {}
+
+  // Scoped Glassmorphism & Arcane Gold CSS for BGM Panel + Dock Button
+  (function injectBgmStyles() {
+    if (document.getElementById('dr-bgm-styles')) return;
+    const st = document.createElement('style');
+    st.id = 'dr-bgm-styles';
+    st.textContent = [
+      '@keyframes drBgmEq { 0%,100% { transform: scaleY(0.28); } 50% { transform: scaleY(1); } }',
+      '@keyframes drBgmSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }',
+      '@keyframes drBgmPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(229,184,92,0.34); } 50% { box-shadow: 0 0 0 6px rgba(229,184,92,0); } }',
+      '#dr-bgm-dock-btn {',
+      '  height: 36px; min-width: 38px; padding: 0 11px; border-radius: 999px;',
+      '  border: 1.5px solid rgba(246,213,142,0.45);',
+      '  background: linear-gradient(135deg, rgba(23,19,35,0.96) 0%, rgba(32,26,48,0.96) 100%);',
+      '  color: #f6d58e; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;',
+      '  font: 700 12.5px/1 "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;',
+      '  box-shadow: 0 8px 26px rgba(0,0,0,0.65), 0 0 14px rgba(229,184,92,0.18);',
+      '  transition: transform 0.16s ease, border-color 0.2s ease, box-shadow 0.2s ease;',
+      '}',
+      '#dr-bgm-dock-btn:hover { transform: translateY(-2px); border-color: rgba(246,213,142,0.85); box-shadow: 0 10px 28px rgba(0,0,0,0.72), 0 0 18px rgba(229,184,92,0.32); }',
+      '#dr-bgm-dock-btn.is-playing { border-color: rgba(246,213,142,0.85); box-shadow: 0 8px 26px rgba(0,0,0,0.65), 0 0 18px rgba(229,184,92,0.34); }',
+      '.dr-bgm-eq { display: inline-flex; align-items: flex-end; justify-content: center; gap: 2px; height: 13px; width: 13px; flex-shrink: 0; }',
+      '.dr-bgm-eq i { display: block; width: 2.5px; height: 100%; border-radius: 2px; background: linear-gradient(180deg, #fef0c7 0%, #e5b85c 100%); transform-origin: bottom; transform: scaleY(0.32); transition: transform 0.2s ease; }',
+      '.dr-bgm-eq i:nth-child(2) { transform: scaleY(0.62); }',
+      '.dr-bgm-eq i:nth-child(3) { transform: scaleY(0.42); }',
+      '.dr-bgm-eq.playing i { animation: drBgmEq 0.85s ease-in-out infinite; }',
+      '.dr-bgm-eq.playing i:nth-child(2) { animation-delay: 0.22s; animation-duration: 0.72s; }',
+      '.dr-bgm-eq.playing i:nth-child(3) { animation-delay: 0.44s; animation-duration: 0.94s; }',
+      '#dr-bgm-panel {',
+      '  position: fixed; right: 18px; bottom: 68px; z-index: 2147483642;',
+      '  width: 316px; max-width: calc(100vw - 36px); max-height: 76vh;',
+      '  display: flex; flex-direction: column; gap: 11px; padding: 14px;',
+      '  border-radius: 18px; border: 1px solid rgba(246,213,142,0.24);',
+      '  background: radial-gradient(125% 70% at 50% -18%, rgba(229,184,92,0.16) 0%, transparent 60%), radial-gradient(85% 55% at 95% 108%, rgba(124,58,237,0.15) 0%, transparent 60%), rgba(15,12,25,0.92);',
+      '  backdrop-filter: blur(18px) saturate(145%); -webkit-backdrop-filter: blur(18px) saturate(145%);',
+      '  color: #f6f2eb; font: 500 12.5px/1.4 "Be Vietnam Pro", "Segoe UI", system-ui, -apple-system, sans-serif;',
+      '  box-shadow: 0 22px 54px rgba(0,0,0,0.82), 0 0 0 1px rgba(255,255,255,0.04) inset, 0 1px 0 rgba(246,213,142,0.18) inset;',
+      '  opacity: 0; transform: translateY(10px) scale(0.97); pointer-events: none; visibility: hidden;',
+      '  transition: opacity 0.2s cubic-bezier(0.22,1,0.36,1), transform 0.22s cubic-bezier(0.22,1,0.36,1), visibility 0.2s;',
+      '  box-sizing: border-box;',
+      '}',
+      '#dr-bgm-panel * { box-sizing: border-box; }',
+      '#dr-bgm-panel.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; visibility: visible; }',
+      '#dr-bgm-panel .dr-bgm-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; }',
+      '#dr-bgm-panel .dr-bgm-title { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13.5px; letter-spacing: 0.2px; color: #f6d58e; }',
+      '#dr-bgm-panel .dr-bgm-title svg { color: #e5b85c; flex-shrink: 0; }',
+      '#dr-bgm-panel .dr-bgm-hdr-acts { display: inline-flex; align-items: center; gap: 3px; }',
+      '#dr-bgm-panel .dr-bgm-icon-btn {',
+      '  width: 28px; height: 28px; border-radius: 50%; border: 1px solid transparent; background: transparent;',
+      '  color: #b6aec4; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;',
+      '  transition: background 0.16s ease, color 0.16s ease, transform 0.12s ease, border-color 0.16s ease;',
+      '}',
+      '#dr-bgm-panel .dr-bgm-icon-btn:hover { background: rgba(255,255,255,0.07); color: #f6f2eb; }',
+      '#dr-bgm-panel .dr-bgm-icon-btn:active { transform: scale(0.92); }',
+      '#dr-bgm-panel .dr-bgm-icon-btn.is-active { color: #f6d58e; background: rgba(229,184,92,0.14); border-color: rgba(229,184,92,0.28); }',
+      '#dr-bgm-panel .dr-bgm-icon-btn.is-spinning svg { animation: drBgmSpin 0.85s linear infinite; }',
+      '#dr-bgm-panel .dr-bgm-seg {',
+      '  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 11px;',
+      '  background: rgba(8,7,14,0.68); border: 1px solid rgba(255,255,255,0.06);',
+      '}',
+      '#dr-bgm-panel .dr-bgm-seg button {',
+      '  padding: 6px 8px; border-radius: 8px; border: 1px solid transparent; background: transparent;',
+      '  color: #9e96b0; font: 600 12px/1 "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif; cursor: pointer;',
+      '  transition: all 0.18s ease;',
+      '}',
+      '#dr-bgm-panel .dr-bgm-seg button:hover { color: #ede9fe; }',
+      '#dr-bgm-panel .dr-bgm-seg button.active {',
+      '  background: linear-gradient(135deg, rgba(229,184,92,0.22) 0%, rgba(246,213,142,0.12) 100%);',
+      '  border-color: rgba(246,213,142,0.42); color: #fef0c7;',
+      '  box-shadow: 0 2px 10px rgba(0,0,0,0.35), 0 0 12px rgba(229,184,92,0.14);',
+      '}',
+      '#dr-bgm-panel .dr-bgm-hero {',
+      '  display: flex; flex-direction: column; gap: 10px; padding: 11px 12px; border-radius: 13px;',
+      '  background: linear-gradient(155deg, rgba(255,255,255,0.045) 0%, rgba(255,255,255,0.015) 100%);',
+      '  border: 1px solid rgba(246,213,142,0.14);',
+      '}',
+      '#dr-bgm-panel .dr-bgm-now { display: flex; align-items: center; gap: 10px; min-width: 0; }',
+      '#dr-bgm-panel .dr-bgm-disc {',
+      '  width: 36px; height: 36px; border-radius: 10px; flex-shrink: 0;',
+      '  display: flex; align-items: center; justify-content: center; color: #f6d58e;',
+      '  background: radial-gradient(circle at 30% 25%, rgba(246,213,142,0.26), rgba(229,184,92,0.07) 70%);',
+      '  border: 1px solid rgba(246,213,142,0.32);',
+      '}',
+      '#dr-bgm-panel .dr-bgm-disc.playing { animation: drBgmPulse 2.2s ease-in-out infinite; }',
+      '#dr-bgm-panel .dr-bgm-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }',
+      '#dr-bgm-panel .dr-bgm-track-name { font-weight: 700; font-size: 13px; color: #f6f2eb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
+      '#dr-bgm-panel .dr-bgm-track-sub { font-size: 11px; color: #9e96b0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
+      '#dr-bgm-panel .dr-bgm-prog { display: flex; flex-direction: column; gap: 5px; }',
+      '#dr-bgm-panel .dr-bgm-times { display: flex; justify-content: space-between; font-size: 10.5px; color: #9e96b0; font-variant-numeric: tabular-nums; }',
+      '#dr-bgm-panel .dr-bgm-range {',
+      '  -webkit-appearance: none; appearance: none; width: 100%; height: 4px; border-radius: 999px; outline: none; cursor: pointer; margin: 0;',
+      '  background: linear-gradient(90deg, #e5b85c 0%, #f6d58e var(--pct, 0%), rgba(255,255,255,0.11) var(--pct, 0%), rgba(255,255,255,0.11) 100%);',
+      '}',
+      '#dr-bgm-panel .dr-bgm-range::-webkit-slider-thumb {',
+      '  -webkit-appearance: none; appearance: none; width: 11px; height: 11px; border-radius: 50%;',
+      '  background: #fef0c7; border: 1.5px solid #e5b85c; box-shadow: 0 0 8px rgba(229,184,92,0.6);',
+      '  transition: transform 0.14s ease, box-shadow 0.14s ease;',
+      '}',
+      '#dr-bgm-panel .dr-bgm-range:hover::-webkit-slider-thumb { transform: scale(1.24); box-shadow: 0 0 12px rgba(246,213,142,0.85); }',
+      '#dr-bgm-panel .dr-bgm-range::-moz-range-thumb {',
+      '  width: 11px; height: 11px; border-radius: 50%; background: #fef0c7; border: 1.5px solid #e5b85c;',
+      '  box-shadow: 0 0 8px rgba(229,184,92,0.6); transition: transform 0.14s ease;',
+      '}',
+      '#dr-bgm-panel .dr-bgm-range:disabled { opacity: 0.45; cursor: not-allowed; }',
+      '#dr-bgm-panel .dr-bgm-ctrl { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 0 4px; }',
+      '#dr-bgm-panel .dr-bgm-ctrl-mid { display: inline-flex; align-items: center; gap: 10px; }',
+      '#dr-bgm-panel .dr-bgm-play-btn {',
+      '  width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(254,240,199,0.55);',
+      '  background: linear-gradient(145deg, #f6d58e 0%, #d49b38 100%);',
+      '  color: #14101d; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;',
+      '  box-shadow: 0 6px 18px rgba(229,184,92,0.34), 0 1px 0 rgba(255,255,255,0.45) inset;',
+      '  transition: transform 0.14s ease, filter 0.16s ease, box-shadow 0.16s ease;',
+      '}',
+      '#dr-bgm-panel .dr-bgm-play-btn:hover { filter: brightness(1.07); transform: scale(1.05); box-shadow: 0 8px 22px rgba(229,184,92,0.48); }',
+      '#dr-bgm-panel .dr-bgm-play-btn:active { transform: scale(0.95); }',
+      '#dr-bgm-panel .dr-bgm-vol { display: flex; align-items: center; gap: 8px; padding: 0 2px; }',
+      '#dr-bgm-panel .dr-bgm-vol-pct { min-width: 32px; text-align: right; font-size: 11px; font-weight: 600; color: #f6d58e; font-variant-numeric: tabular-nums; }',
+      '#dr-bgm-panel .dr-bgm-err { font-size: 11.5px; color: #fca5a5; background: rgba(248,113,113,0.10); border: 1px solid rgba(248,113,113,0.28); border-radius: 9px; padding: 6px 9px; }',
+      '#dr-bgm-panel .dr-bgm-sec-lbl { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.7px; color: #8c84a0; padding: 0 3px; }',
+      '#dr-bgm-panel .dr-bgm-list { display: flex; flex-direction: column; gap: 3px; max-height: 185px; overflow-y: auto; padding-right: 3px; scrollbar-width: thin; scrollbar-color: rgba(229,184,92,0.28) transparent; }',
+      '#dr-bgm-panel .dr-bgm-list::-webkit-scrollbar { width: 4px; }',
+      '#dr-bgm-panel .dr-bgm-list::-webkit-scrollbar-track { background: transparent; }',
+      '#dr-bgm-panel .dr-bgm-list::-webkit-scrollbar-thumb { background: rgba(229,184,92,0.28); border-radius: 999px; }',
+      '#dr-bgm-panel .dr-bgm-item {',
+      '  position: relative; display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 9px;',
+      '  cursor: pointer; color: #cfc9dc; background: transparent; border: 1px solid transparent;',
+      '  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;',
+      '}',
+      '#dr-bgm-panel .dr-bgm-item:hover { background: rgba(255,255,255,0.05); color: #f6f2eb; }',
+      '#dr-bgm-panel .dr-bgm-item.active {',
+      '  background: linear-gradient(90deg, rgba(229,184,92,0.16) 0%, rgba(229,184,92,0.04) 100%);',
+      '  border-color: rgba(246,213,142,0.22); color: #fef0c7;',
+      '}',
+      '#dr-bgm-panel .dr-bgm-item.active::before {',
+      '  content: ""; position: absolute; left: 0; top: 6px; bottom: 6px; width: 2.5px; border-radius: 0 3px 3px 0;',
+      '  background: linear-gradient(180deg, #fef0c7 0%, #e5b85c 100%);',
+      '}',
+      '#dr-bgm-panel .dr-bgm-idx { width: 18px; text-align: center; font-size: 11px; color: #78708a; font-variant-numeric: tabular-nums; flex-shrink: 0; }',
+      '#dr-bgm-panel .dr-bgm-item-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.2px; }',
+      '#dr-bgm-panel .dr-bgm-empty { padding: 14px 10px; border-radius: 10px; background: rgba(255,255,255,0.03); border: 1px dashed rgba(246,213,142,0.2); color: #9e96b0; font-size: 12px; text-align: center; line-height: 1.5; }',
+      '#dr-bgm-panel .dr-bgm-orig-note { padding: 12px; border-radius: 12px; background: rgba(229,184,92,0.08); border: 1px solid rgba(246,213,142,0.2); color: #f6d58e; font-size: 12px; line-height: 1.5; }',
+    ].join('\\n');
+    (document.head || document.documentElement).appendChild(st);
+  })();
+
+  const BGM_SVG = {
+    note: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+    reload: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>',
+    close: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
+    prev: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>',
+    next: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>',
+    play: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="transform:translateX(1px)"><polygon points="6 4 20 12 6 20 6 4"/></svg>',
+    pause: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>',
+    loopAll: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+    loopOne: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><path d="M11 10h1v5"/></svg>',
+    shuffle: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>',
+    volOn: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>',
+    volLow: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>',
+    volMute: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>',
+  };
+
+  function getVolIconSvg(vol) {
+    if (vol <= 0) return BGM_SVG.volMute;
+    if (vol < 0.45) return BGM_SVG.volLow;
+    return BGM_SVG.volOn;
+  }
+
+  function formatBgmTime(sec) {
+    if (!isFinite(sec) || sec < 0) return '0:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  let bgmSeeking = false;
+  let bgmLastNonZeroVol = bgmCfg.volume > 0 ? bgmCfg.volume : 0.45;
+
+  function isBgmActuallyPlaying() {
+    return isCustomBgmActive() && bgmCfg.enabled && !bgmAudio.paused;
+  }
+
+  function updateBgmProgressUi() {
+    if (!bgmPanelOpen || bgmSeeking) return;
+    const seekEl = bgmPanel.querySelector('[data-bgm-seek]');
+    const curEl = bgmPanel.querySelector('[data-bgm-cur]');
+    const durEl = bgmPanel.querySelector('[data-bgm-dur]');
+    const dur = isFinite(bgmAudio.duration) && bgmAudio.duration > 0 ? bgmAudio.duration : 0;
+    const cur = isFinite(bgmAudio.currentTime) && bgmAudio.currentTime > 0 ? bgmAudio.currentTime : 0;
+    const pct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
+    if (seekEl) {
+      seekEl.disabled = dur <= 0;
+      seekEl.max = String(Math.floor(dur * 10) || 100);
+      seekEl.value = String(Math.floor(cur * 10));
+      seekEl.style.setProperty('--pct', pct.toFixed(2) + '%');
+    }
+    if (curEl) curEl.textContent = formatBgmTime(cur);
+    if (durEl) durEl.textContent = formatBgmTime(dur);
+  }
+
+  bgmAudio.addEventListener('timeupdate', updateBgmProgressUi);
+  bgmAudio.addEventListener('loadedmetadata', updateBgmProgressUi);
+  bgmAudio.addEventListener('durationchange', updateBgmProgressUi);
+  bgmAudio.addEventListener('play', () => { updateBgmDockBtn(); renderBgmPanel(); });
+  bgmAudio.addEventListener('pause', () => { updateBgmDockBtn(); renderBgmPanel(); });
+
+  // Floating dock container (BGM mini-button + Trợ Lý Rồng button)
+  const dock = document.createElement('div');
+  dock.id = 'dr-helper-dock';
+  Object.assign(dock.style, {
+    position: 'fixed',
+    right: '18px',
+    bottom: '18px',
+    zIndex: '2147483640',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+  });
+
+  const bgmDockBtn = document.createElement('button');
+  bgmDockBtn.id = 'dr-bgm-dock-btn';
+  bgmDockBtn.type = 'button';
+
+  function updateBgmDockBtn() {
+    const playing = isBgmActuallyPlaying();
+    bgmDockBtn.classList.toggle('is-playing', playing);
+    if (playing) {
+      bgmDockBtn.innerHTML = '<span class="dr-bgm-eq playing"><i></i><i></i><i></i></span>';
+      const cur = bgmTracks[bgmTrackIdx];
+      bgmDockBtn.title = 'Đang phát: ' + (cur ? cur.name : 'Supabase BGM') + ' (Bấm để mở trình phát)';
+    } else {
+      bgmDockBtn.innerHTML = BGM_SVG.note;
+      bgmDockBtn.title = 'Trình phát nhạc BGM (Supabase)';
+    }
+  }
+
+  // Floating BGM Popover Panel
+  const bgmPanel = document.createElement('div');
+  bgmPanel.id = 'dr-bgm-panel';
+
+  function toggleBgmPanel(force) {
+    bgmPanelOpen = typeof force === 'boolean' ? force : !bgmPanelOpen;
+    bgmPanel.classList.toggle('open', bgmPanelOpen);
+    if (bgmPanelOpen) {
+      renderBgmPanel();
+      updateBgmProgressUi();
+    }
+  }
+
+  bgmDockBtn.addEventListener('click', () => toggleBgmPanel());
+
+  function escapeHtmlBgm(str) {
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  function renderBgmPanel() {
+    if (!bgmPanelOpen) return;
+    const prevList = bgmPanel.querySelector('.dr-bgm-list');
+    const prevScroll = prevList ? prevList.scrollTop : 0;
+
+    const isSupa = bgmCfg.mode === 'supabase';
+    const playing = isBgmActuallyPlaying();
+    const curTrack = bgmTracks[bgmTrackIdx] || null;
+    const volPct = Math.round(bgmCfg.volume * 100);
+    const loopIcon = bgmCfg.loopMode === 'one' ? BGM_SVG.loopOne : (bgmCfg.loopMode === 'shuffle' ? BGM_SVG.shuffle : BGM_SVG.loopAll);
+    const loopTitle = bgmCfg.loopMode === 'one' ? 'Lặp 1 bài (bấm để đổi)' : (bgmCfg.loopMode === 'shuffle' ? 'Phát ngẫu nhiên (bấm để đổi)' : 'Lặp danh sách (bấm để đổi)');
+    const loopActive = bgmCfg.loopMode !== 'all';
+
+    const dur = isFinite(bgmAudio.duration) && bgmAudio.duration > 0 ? bgmAudio.duration : 0;
+    const cur = isFinite(bgmAudio.currentTime) && bgmAudio.currentTime > 0 ? bgmAudio.currentTime : 0;
+    const progPct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
+
+    const trackListHtml = bgmTracks.length
+      ? bgmTracks.map((t, i) => {
+          const active = i === bgmTrackIdx && isSupa;
+          const idxNum = (i + 1) < 10 ? ('0' + (i + 1)) : String(i + 1);
+          const leading = active
+            ? '<span class="dr-bgm-eq' + (playing ? ' playing' : '') + '"><i></i><i></i><i></i></span>'
+            : '<span class="dr-bgm-idx">' + idxNum + '</span>';
+          return '<div class="dr-bgm-item' + (active ? ' active' : '') + '" data-track-idx="' + i + '">'
+            + leading
+            + '<span class="dr-bgm-item-name" title="' + escapeHtmlBgm(t.name) + '">' + escapeHtmlBgm(t.name) + '</span>'
+            + '</div>';
+        }).join('')
+      : '<div class="dr-bgm-empty">Chưa có bài nhạc nào trong bucket <b>bgm</b> trên Supabase Storage.</div>';
+
+    const statusHtml = bgmStatusText
+      ? '<div class="dr-bgm-err">' + escapeHtmlBgm(bgmStatusText) + '</div>'
+      : '';
+
+    const subText = curTrack
+      ? ('Bài ' + (bgmTrackIdx + 1) + ' / ' + bgmTracks.length + (playing ? ' • Đang phát' : ' • Tạm dừng'))
+      : 'Supabase Storage • bucket bgm';
+
+    bgmPanel.innerHTML = ''
+      + '<div class="dr-bgm-hdr">'
+      +   '<div class="dr-bgm-title">' + BGM_SVG.note + '<span>Nhạc Nền</span></div>'
+      +   '<div class="dr-bgm-hdr-acts">'
+      +     (isSupa ? '<button type="button" class="dr-bgm-icon-btn' + (bgmLoading ? ' is-spinning' : '') + '" data-bgm-act="reload" ' + (bgmLoading ? 'disabled' : '') + ' title="Tải lại danh sách từ Supabase">' + BGM_SVG.reload + '</button>' : '')
+      +     '<button type="button" class="dr-bgm-icon-btn" data-bgm-act="close" title="Đóng (Esc)">' + BGM_SVG.close + '</button>'
+      +   '</div>'
+      + '</div>'
+      + '<div class="dr-bgm-seg">'
+      +   '<button type="button" class="' + (isSupa ? 'active' : '') + '" data-bgm-mode="supabase">Supabase</button>'
+      +   '<button type="button" class="' + (!isSupa ? 'active' : '') + '" data-bgm-mode="original">Nhạc gốc</button>'
+      + '</div>'
+      + (isSupa
+        ? ('<div class="dr-bgm-hero">'
+          +   '<div class="dr-bgm-now">'
+          +     '<div class="dr-bgm-disc' + (playing ? ' playing' : '') + '">' + BGM_SVG.note + '</div>'
+          +     '<div class="dr-bgm-meta">'
+          +       '<div class="dr-bgm-track-name" title="' + escapeHtmlBgm(curTrack ? curTrack.name : '') + '">' + escapeHtmlBgm(curTrack ? curTrack.name : 'Chưa chọn bài') + '</div>'
+          +       '<div class="dr-bgm-track-sub">' + escapeHtmlBgm(subText) + '</div>'
+          +     '</div>'
+          +   '</div>'
+          +   '<div class="dr-bgm-prog">'
+          +     '<input type="range" class="dr-bgm-range" data-bgm-seek="1" min="0" max="' + (Math.floor(dur * 10) || 100) + '" value="' + Math.floor(cur * 10) + '" ' + (dur <= 0 ? 'disabled' : '') + ' style="--pct:' + progPct.toFixed(2) + '%">'
+          +     '<div class="dr-bgm-times"><span data-bgm-cur="1">' + formatBgmTime(cur) + '</span><span data-bgm-dur="1">' + formatBgmTime(dur) + '</span></div>'
+          +   '</div>'
+          +   '<div class="dr-bgm-ctrl">'
+          +     '<button type="button" class="dr-bgm-icon-btn' + (loopActive ? ' is-active' : '') + '" data-bgm-act="loop" title="' + loopTitle + '">' + loopIcon + '</button>'
+          +     '<div class="dr-bgm-ctrl-mid">'
+          +       '<button type="button" class="dr-bgm-icon-btn" data-bgm-act="prev" title="Bài trước">' + BGM_SVG.prev + '</button>'
+          +       '<button type="button" class="dr-bgm-play-btn" data-bgm-act="toggle" title="' + (playing ? 'Tạm dừng' : 'Phát nhạc') + '">' + (playing ? BGM_SVG.pause : BGM_SVG.play) + '</button>'
+          +       '<button type="button" class="dr-bgm-icon-btn" data-bgm-act="next" title="Bài tiếp">' + BGM_SVG.next + '</button>'
+          +     '</div>'
+          +     '<button type="button" class="dr-bgm-icon-btn' + (bgmCfg.volume <= 0 ? ' is-active' : '') + '" data-bgm-act="mute" data-bgm-mute-btn="1" title="' + (bgmCfg.volume <= 0 ? 'Bật tiếng' : 'Tắt tiếng nhanh') + '">' + getVolIconSvg(bgmCfg.volume) + '</button>'
+          +   '</div>'
+          + '</div>'
+          + '<div class="dr-bgm-vol">'
+          +   '<span style="color:#9e96b0;display:inline-flex" data-bgm-vol-ico="1">' + getVolIconSvg(bgmCfg.volume) + '</span>'
+          +   '<input type="range" class="dr-bgm-range" data-bgm-vol="1" min="0" max="100" value="' + volPct + '" style="--pct:' + volPct + '%">'
+          +   '<span class="dr-bgm-vol-pct" data-bgm-vol-lbl="1">' + volPct + '%</span>'
+          + '</div>'
+          + statusHtml
+          + '<div class="dr-bgm-sec-lbl"><span>Danh sách phát</span><span>' + bgmTracks.length + ' bài</span></div>'
+          + '<div class="dr-bgm-list">' + trackListHtml + '</div>')
+        : '<div class="dr-bgm-orig-note">Đang phát <b>nhạc nền Fantasy gốc</b> của Portal. Bấm nút <b>BGM</b> trên HUD để bật/tắt như bình thường.</div>');
+
+    const newList = bgmPanel.querySelector('.dr-bgm-list');
+    if (newList && prevScroll > 0) newList.scrollTop = prevScroll;
+  }
+
+  bgmPanel.addEventListener('click', (e) => {
+    const modeBtn = e.target.closest('[data-bgm-mode]');
+    if (modeBtn) {
+      const nextMode = modeBtn.getAttribute('data-bgm-mode');
+      if (nextMode !== bgmCfg.mode) {
+        bgmCfg.mode = nextMode;
+        saveBgmCfg();
+        if (nextMode === 'supabase') {
+          if (!bgmTracks.length) fetchSupabaseBgmTracks(true);
+          else {
+            silenceOriginalBgm();
+            playCurrentBgmTrack(false);
+          }
+        } else {
+          bgmAudio.pause();
+          resumeOriginalBgmIfNeeded();
+          updateBgmDockBtn();
+          renderBgmPanel();
+        }
+      }
+      return;
+    }
+    const trackEl = e.target.closest('[data-track-idx]');
+    if (trackEl) {
+      const idx = parseInt(trackEl.getAttribute('data-track-idx'), 10);
+      if (!isNaN(idx) && bgmTracks[idx]) {
+        bgmTrackIdx = idx;
+        bgmCfg.enabled = true;
+        saveBgmCfg();
+        playCurrentBgmTrack(true);
+      }
+      return;
+    }
+    const actBtn = e.target.closest('[data-bgm-act]');
+    if (!actBtn) return;
+    const act = actBtn.getAttribute('data-bgm-act');
+    if (act === 'close') toggleBgmPanel(false);
+    else if (act === 'toggle') toggleCustomBgm();
+    else if (act === 'next') nextBgmTrack(true);
+    else if (act === 'prev') prevBgmTrack();
+    else if (act === 'loop') {
+      bgmCfg.loopMode = bgmCfg.loopMode === 'all' ? 'one' : (bgmCfg.loopMode === 'one' ? 'shuffle' : 'all');
+      saveBgmCfg();
+      renderBgmPanel();
+    } else if (act === 'reload') {
+      fetchSupabaseBgmTracks(true);
+    } else if (act === 'mute') {
+      if (bgmCfg.volume > 0) {
+        bgmLastNonZeroVol = bgmCfg.volume;
+        bgmCfg.volume = 0;
+      } else {
+        bgmCfg.volume = bgmLastNonZeroVol > 0 ? bgmLastNonZeroVol : 0.45;
+      }
+      bgmAudio.volume = bgmCfg.volume;
+      saveBgmCfg();
+      renderBgmPanel();
+    }
+  });
+
+  bgmPanel.addEventListener('pointerdown', (e) => {
+    if (e.target && e.target.closest && e.target.closest('[data-bgm-seek]')) {
+      bgmSeeking = true;
+    }
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (bgmSeeking) {
+      bgmSeeking = false;
+      updateBgmProgressUi();
+    }
+  });
+
+  bgmPanel.addEventListener('input', (e) => {
+    const seekEl = e.target.closest('[data-bgm-seek]');
+    if (seekEl) {
+      bgmSeeking = true;
+      const dur = isFinite(bgmAudio.duration) && bgmAudio.duration > 0 ? bgmAudio.duration : 0;
+      const targetSec = Math.min(dur, Math.max(0, (Number(seekEl.value) || 0) / 10));
+      const pct = dur > 0 ? (targetSec / dur) * 100 : 0;
+      seekEl.style.setProperty('--pct', pct.toFixed(2) + '%');
+      const curEl = bgmPanel.querySelector('[data-bgm-cur]');
+      if (curEl) curEl.textContent = formatBgmTime(targetSec);
+      return;
+    }
+    const volEl = e.target.closest('[data-bgm-vol]');
+    if (!volEl) return;
+    const pct = Math.min(100, Math.max(0, Number(volEl.value) || 0));
+    bgmCfg.volume = pct / 100;
+    if (bgmCfg.volume > 0) bgmLastNonZeroVol = bgmCfg.volume;
+    bgmAudio.volume = bgmCfg.volume;
+    volEl.style.setProperty('--pct', pct + '%');
+    const lbl = bgmPanel.querySelector('[data-bgm-vol-lbl]');
+    if (lbl) lbl.textContent = pct + '%';
+    const ico = bgmPanel.querySelector('[data-bgm-vol-ico]');
+    if (ico) ico.innerHTML = getVolIconSvg(bgmCfg.volume);
+    const muteBtn = bgmPanel.querySelector('[data-bgm-mute-btn]');
+    if (muteBtn) {
+      muteBtn.innerHTML = getVolIconSvg(bgmCfg.volume);
+      muteBtn.classList.toggle('is-active', bgmCfg.volume <= 0);
+    }
+  });
+
+  bgmPanel.addEventListener('change', (e) => {
+    const seekEl = e.target.closest('[data-bgm-seek]');
+    if (seekEl) {
+      const dur = isFinite(bgmAudio.duration) && bgmAudio.duration > 0 ? bgmAudio.duration : 0;
+      if (dur > 0) {
+        const targetSec = Math.min(dur, Math.max(0, (Number(seekEl.value) || 0) / 10));
+        try { bgmAudio.currentTime = targetSec; } catch (err) {}
+      }
+      bgmSeeking = false;
+      updateBgmProgressUi();
+      return;
+    }
+    const volEl = e.target.closest('[data-bgm-vol]');
+    if (volEl) {
+      saveBgmCfg();
+    }
+  });
+
   // Floating toggle button
   const fab = document.createElement('button');
   fab.id = 'dr-helper-fab';
@@ -1886,10 +2787,6 @@ function buildUserscript() {
   fab.textContent = '🐉 Trợ Lý Rồng';
   fab.title = 'Mở Trợ Lý Dragon Realm (Alt+D)';
   Object.assign(fab.style, {
-    position: 'fixed',
-    right: '18px',
-    bottom: '18px',
-    zIndex: '2147483640',
     padding: '10px 18px',
     borderRadius: '999px',
     border: '1.5px solid rgba(246, 213, 142, 0.55)',
@@ -1902,6 +2799,9 @@ function buildUserscript() {
   });
   fab.addEventListener('mouseenter', () => { fab.style.transform = 'translateY(-2px)'; });
   fab.addEventListener('mouseleave', () => { fab.style.transform = 'translateY(0)'; });
+
+  dock.appendChild(bgmDockBtn);
+  dock.appendChild(fab);
 
   // Fullscreen overlay container
   const overlay = document.createElement('div');
@@ -2008,18 +2908,42 @@ function buildUserscript() {
       }
     }
   });
+  document.addEventListener('mousedown', (e) => {
+    if (!bgmPanelOpen) return;
+    if (bgmPanel.contains(e.target) || bgmDockBtn.contains(e.target)) return;
+    if (e.target && e.target.closest && e.target.closest('[data-bgm-toggle]')) return;
+    toggleBgmPanel(false);
+  });
+
   window.addEventListener('keydown', (e) => {
     if (e.altKey && (e.key === 'd' || e.key === 'D')) {
       e.preventDefault();
       toggleOverlay();
-    } else if (e.key === 'Escape' && overlay.style.display === 'flex') {
-      closeOverlay();
+    } else if (e.key === 'Escape') {
+      if (bgmPanelOpen) toggleBgmPanel(false);
+      else if (overlay.style.display === 'flex') closeOverlay();
     }
   });
 
   document.body.appendChild(overlay);
   document.body.appendChild(captchaToast);
-  document.body.appendChild(fab);
+  document.body.appendChild(bgmPanel);
+  document.body.appendChild(dock);
+
+  // Initialize Supabase BGM Player & hook window.DragonAudio
+  updateBgmDockBtn();
+  hookDragonAudio();
+  let _daHookTries = 0;
+  const _daHookTimer = setInterval(() => {
+    hookDragonAudio();
+    _daHookTries++;
+    if (_daHooked || _daHookTries >= 40) clearInterval(_daHookTimer);
+  }, 500);
+  if (bgmCfg.mode === 'supabase') {
+    fetchSupabaseBgmTracks(true);
+  } else {
+    fetchSupabaseBgmTracks(false);
+  }
 
   // Restore overlay / background Auto state after page reload
   try {
