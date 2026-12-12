@@ -75,6 +75,9 @@ function buildUserscript() {
             if (me.csrf_token) window.__PORTAL_CSRF__ = me.csrf_token;
             if (me.team_slots) window.__PORTAL_TEAM_SLOTS__ = me.team_slots;
             window.__PORTAL_PLAYER__ = me.player || null;
+            window.__PORTAL_ORBS__ = me.orbs || me.orb_inventory || me.dragon_orbs || me.player?.orbs || window.__PORTAL_ORBS__ || null;
+            window.__PORTAL_JOKER_ORBS__ = me.joker_orbs ?? me.player?.joker_orbs ?? window.__PORTAL_JOKER_ORBS__ ?? null;
+            if (me.happy_hour != null) window.__PORTAL_HAPPY_HOUR__ = !!me.happy_hour;
             window.__PORTAL_BREED_PLAN__ = me.breeding_plan || null;
             window.__PORTAL_BREED_META__ = {
               breed_stones: Number(me.player?.breed_stones) || 0,
@@ -275,6 +278,9 @@ function buildUserscript() {
           const dfData = await dfRes.json();
           if (dfData && (Array.isArray(dfData.dragons) || dfData.ok)) {
             window.__PORTAL_DRAGONS_FULL__ = Object.assign({ syncedAt: Date.now() }, dfData);
+            if (dfData.orbs || dfData.orb_inventory) window.__PORTAL_ORBS__ = dfData.orbs || dfData.orb_inventory;
+            if (dfData.joker_orbs != null || dfData.player?.joker_orbs != null) window.__PORTAL_JOKER_ORBS__ = dfData.joker_orbs ?? dfData.player?.joker_orbs;
+            if (dfData.happy_hour != null) window.__PORTAL_HAPPY_HOUR__ = !!dfData.happy_hour;
           } else {
             window.__PORTAL_DRAGONS_FULL_ERR__ = (dfData && (dfData.detail || dfData.message || dfData.error)) || 'Dữ liệu /api/portal/me/dragons_full không hợp lệ';
           }
@@ -294,6 +300,7 @@ function buildUserscript() {
       if (typeof window.renderIslandTab === 'function') window.renderIslandTab();
       if (typeof window.renderStorageTab === 'function') window.renderStorageTab();
       if (typeof window.renderBreedTab === 'function') window.renderBreedTab();
+      if (typeof window.renderOrbsSubTab === 'function') window.renderOrbsSubTab();
       if (typeof window.renderSkillsTab === 'function') window.renderSkillsTab();
       if (typeof window.renderSquadsTab === 'function') window.renderSquadsTab();
 
@@ -650,6 +657,35 @@ function buildUserscript() {
     return res;
   };
   window.recallSingleDragon = (uid) => postPortalEmptyAction('/api/portal/me/dragons/' + encodeURIComponent(uid) + '/recall', 'Đã phân rã rồng!');
+  window.empowerDragon = (uid) => postPortalEmptyAction('/api/portal/me/dragons/' + encodeURIComponent(uid) + '/empower', 'Đã nâng sao rồng thành công!');
+  window.summonDragonFromOrbs = async function(speciesId) {
+    const sid = String(speciesId || '').trim().padStart(3, '0');
+    if (!sid || sid === '000') return { ok: false, error: 'Thiếu species_id.' };
+    if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
+    if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    const send = async () => fetch('/api/portal/me/dragons/summon', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'accept': '*/*',
+        'content-type': 'application/json',
+        'x-csrf-token': window.__PORTAL_CSRF__,
+      },
+      body: JSON.stringify({ species_id: sid }),
+    });
+    try {
+      let res = await send();
+      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
+      }
+      await liveSyncPortal(false);
+      return { ok: true, message: data.message || ('🔮 Triệu hồi thành công #' + sid + '!'), data };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  };
   window.feedDragon = async function(dragonUid, levels) {
     if (!dragonUid) return { ok: false, error: 'Thiếu dragon_uid.' };
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
@@ -847,6 +883,7 @@ function buildUserscript() {
   const defaultBreedSlot = () => ({ autoClaim: false, autoBreed: false, queue: [{ p1Id: 1, p2Id: 2, useStone: false }] });
   const defaultHatchSlot = () => ({ autoHatch: false });
   const defaultRecallCfg = () => ({ enabled: false, maxRarity: 'R', keepShiny: true, keepOnIsland: true });
+  const defaultSummonCfg = () => ({ enabled: false, mode: 'queue', allowJoker: false, reserveHatchSlots: 0, queue: [] });
   const defaultFarmCfg = () => ({ enabled: false, cropType: 'berry_15m', garden: 'all' });
   const loadAutoCfg = () => {
     try {
@@ -857,10 +894,11 @@ function buildUserscript() {
         breedSlots: (saved.breedSlots && typeof saved.breedSlots === 'object') ? saved.breedSlots : {},
         hatchSlots: (saved.hatchSlots && typeof saved.hatchSlots === 'object') ? saved.hatchSlots : {},
         recall: Object.assign(defaultRecallCfg(), (saved.recall && typeof saved.recall === 'object') ? saved.recall : {}),
+        summon: Object.assign(defaultSummonCfg(), (saved.summon && typeof saved.summon === 'object') ? saved.summon : {}),
         farm: Object.assign(defaultFarmCfg(), (saved.farm && typeof saved.farm === 'object') ? saved.farm : {}),
       };
     } catch (e) {
-      return { enabled: false, minGold: 0, breedSlots: {}, hatchSlots: {}, recall: defaultRecallCfg(), farm: defaultFarmCfg() };
+      return { enabled: false, minGold: 0, breedSlots: {}, hatchSlots: {}, recall: defaultRecallCfg(), summon: defaultSummonCfg(), farm: defaultFarmCfg() };
     }
   };
   const autoState = {
@@ -890,11 +928,13 @@ function buildUserscript() {
     const hCnt = autoState.enabled ? Object.keys(hSlots).filter(k => hSlots[k] && hSlots[k].autoHatch).length : 0;
     const rc = autoState.cfg.recall || {};
     const recallOn = !!(autoState.enabled && rc.enabled);
+    const sumOn = !!(autoState.enabled && autoState.cfg.summon && autoState.cfg.summon.enabled);
     const farmOn = !!farmAutoState.enabled;
     const islandOn = !!islandAutoState.enabled;
     const labels = [];
     if (bCnt > 0) labels.push('Lai(' + bCnt + ')');
     if (hCnt > 0) labels.push('Ấp(' + hCnt + ')');
+    if (sumOn) labels.push('Triệu hồi');
     if (recallOn) labels.push('Phân rã');
     if (farmOn) labels.push('Vườn');
     if (islandOn) labels.push('Thu vàng');
@@ -1030,6 +1070,12 @@ function buildUserscript() {
           backoffMs = 30000;
           break;
         }
+      }
+
+      // 2.5 Auto Summon (Ghép mảnh vào Lò Ấp còn trống)
+      if (autoState.cfg.summon && autoState.cfg.summon.enabled && autoState.enabled) {
+        const sRan = await runSummonPass(false);
+        if (sRan === 'backoff') backoffMs = 30000;
       }
 
       // 3. Auto Breed (per empty breeding slot, iterating pair queue)
@@ -1404,12 +1450,97 @@ function buildUserscript() {
     if (typeof window.renderIslandTab === 'function') window.renderIslandTab();
   };
 
+  async function runSummonPass(manualTrigger) {
+    const sc = Object.assign(defaultSummonCfg(), autoState.cfg.summon || {});
+    const bm = window.__PORTAL_BREED_META__;
+    const df = window.__PORTAL_DRAGONS_FULL__;
+    const bs = bm?.breeding_state;
+    if (!bs || !df || !Array.isArray(df.summon_list)) {
+      if (manualTrigger) pushAutoLog('⚠️ [Triệu hồi] Chưa có dữ liệu summon_list hoặc Lò Ấp.');
+      return false;
+    }
+    const rarOrder = { C: 1, R: 2, VR: 3, E: 4, L: 5, M: 6, H: 7 };
+    const maxLoops = manualTrigger ? 1 : 4;
+    let didAny = false;
+    for (let i = 0; i < maxLoops; i++) {
+      if (!manualTrigger && !autoState.enabled) break;
+      const curBs = window.__PORTAL_BREED_META__?.breeding_state || bs;
+      const curDf = window.__PORTAL_DRAGONS_FULL__ || df;
+      const hUsed = (curBs.hatchery_slots || []).length;
+      const hMax = curBs.max_hatch_slots || 4;
+      const reserve = Math.max(0, Math.min(3, Number(sc.reserveHatchSlots) || 0));
+      const allowedMax = Math.max(0, hMax - reserve);
+      if (hUsed >= allowedMax) {
+        if (manualTrigger && !didAny) pushAutoLog('⏸️ [Triệu hồi] Lò ấp đã đầy ngưỡng (' + hUsed + '/' + hMax + ', chừa ' + reserve + ' ô).');
+        break;
+      }
+      const gold = Number(curDf.player?.gold ?? window.__PORTAL_PLAYER__?.gold ?? 0) || 0;
+      const minGold = Number(autoState.cfg.minGold || 0);
+      const valid = (curDf.summon_list || []).filter(item => {
+        const sid = String(item.species_id ?? item.id ?? '').padStart(3, '0');
+        if (!sid || sid === '000') return false;
+        const ownOrbs = Number(item.own_orbs ?? item.orbs ?? 0) || 0;
+        const orbCost = Number(item.orb_cost ?? item.cost_orbs ?? 100) || 100;
+        const usableJoker = Number(item.usable_joker || 0);
+        const okOrbs = sc.allowJoker
+          ? (item.can_summon != null ? !!item.can_summon : (ownOrbs >= 1 && ownOrbs + usableJoker >= orbCost))
+          : (ownOrbs >= orbCost);
+        if (!okOrbs) return false;
+        const gCost = Number(item.gold_cost ?? item.cost_gold ?? 0) || 0;
+        if (gCost > 0 && (gold < gCost || (gold - gCost) < minGold)) return false;
+        return true;
+      });
+      if (!valid.length) {
+        if (manualTrigger && !didAny) pushAutoLog('ℹ️ [Triệu hồi] Không có loài nào đủ điều kiện (mảnh / vàng).');
+        break;
+      }
+      let target = null;
+      const queue = Array.isArray(sc.queue) ? sc.queue.map(x => String(x).padStart(3, '0')) : [];
+      if (sc.mode === 'queue') {
+        for (let qi = 0; qi < queue.length; qi++) {
+          const found = valid.find(v => String(v.species_id ?? v.id ?? '').padStart(3, '0') === queue[qi]);
+          if (found) { target = found; break; }
+        }
+        if (!target) {
+          if (manualTrigger && !didAny) pushAutoLog('ℹ️ [Triệu hồi] Không có loài nào trong hàng đợi đủ mảnh/vàng.');
+          break;
+        }
+      } else {
+        const sorted = valid.slice().sort((a, b) => {
+          const rA = rarOrder[String(a.rarity || 'C').toUpperCase()] || 0;
+          const rB = rarOrder[String(b.rarity || 'C').toUpperCase()] || 0;
+          if (sc.mode === 'unowned') {
+            const oA = Number(a.owned_count || (a.owned ? 1 : 0)) > 0 ? 1 : 0;
+            const oB = Number(b.owned_count || (b.owned ? 1 : 0)) > 0 ? 1 : 0;
+            if (oA !== oB) return oA - oB;
+            return rB - rA;
+          }
+          if (sc.mode === 'low_rarity') return rA - rB;
+          return rB - rA;
+        });
+        target = sorted[0];
+      }
+      const tSid = String(target.species_id ?? target.id ?? '').padStart(3, '0');
+      const res = await window.summonDragonFromOrbs(tSid);
+      if (res && res.ok) {
+        didAny = true;
+        pushAutoLog('🔮 [Triệu hồi #' + tSid + '] ' + res.message);
+        await sleepMs(1500);
+      } else {
+        pushAutoLog('⚠️ [Triệu hồi #' + tSid + '] ' + (res?.error || 'Lỗi triệu hồi'));
+        return 'backoff';
+      }
+    }
+    return didAny;
+  }
+
   const hasAnyBreedLoopEnabled = () => {
     const bSlots = autoState.cfg.breedSlots || {};
     const hSlots = autoState.cfg.hatchSlots || {};
     return Object.keys(bSlots).some(k => bSlots[k] && (bSlots[k].autoClaim || bSlots[k].autoBreed))
       || Object.keys(hSlots).some(k => hSlots[k] && hSlots[k].autoHatch)
-      || !!(autoState.cfg.recall && autoState.cfg.recall.enabled);
+      || !!(autoState.cfg.recall && autoState.cfg.recall.enabled)
+      || !!(autoState.cfg.summon && autoState.cfg.summon.enabled);
   };
   const syncAutoMasterFromChecks = () => {
     const anyOn = hasAnyBreedLoopEnabled();
@@ -1424,6 +1555,12 @@ function buildUserscript() {
     syncAutoMasterFromChecks();
   };
   window.runRecallOnce = () => runRecallPass(true);
+  window.updateSummonCfg = (patch) => {
+    autoState.cfg.summon = Object.assign(defaultSummonCfg(), autoState.cfg.summon || {}, patch || {});
+    saveAutoCfg();
+    syncAutoMasterFromChecks();
+  };
+  window.runSummonOnce = () => runSummonPass(true);
 
   window.getAutoBreedState = () => ({
     enabled: autoState.enabled,

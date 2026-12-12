@@ -1301,6 +1301,7 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
     <button class="tab-btn" onclick="switchTab('farm')">🌱 Vườn Cây</button>
     <button class="tab-btn" onclick="switchTab('island')">🏝️ Đảo Rồng</button>
     <button class="tab-btn" onclick="switchTab('storage')">🎒 Kho Rồng</button>
+    <button class="tab-btn" onclick="switchTab('orbs')">🔮 Kho Mảnh</button>
     <button class="tab-btn" onclick="switchTab('breed')">🥚 Lai Ấp</button>
     <button class="tab-btn" onclick="switchTab('squads')">🛡️ Đội Hình</button>
   </div>
@@ -1463,6 +1464,13 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
   <div id="view-storage" class="view">
     <div style="flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
       <div id="storage-body"></div>
+    </div>
+  </div>
+
+  <!-- TAB 8B: ORBS (KHO MANH) -->
+  <div id="view-orbs" class="view">
+    <div style="flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
+      <div id="storage-orbs-body"></div>
     </div>
   </div>
 
@@ -2462,7 +2470,7 @@ function switchTab(name) {
   }
   document.querySelectorAll('header .tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-  const idx = { graph: 0, table: 1, ai: 2, farm: 3, island: 4, storage: 5, breed: 6, squads: 7 }[targetTab] || 0;
+  const idx = { graph: 0, table: 1, ai: 2, farm: 3, island: 4, storage: 5, orbs: 6, breed: 7, squads: 8 }[targetTab] || 0;
   const tabBtns = document.querySelectorAll('header .tab-btn');
   if (tabBtns[idx]) tabBtns[idx].classList.add('active');
   const viewEl = document.getElementById('view-' + targetTab);
@@ -2472,6 +2480,7 @@ function switchTab(name) {
   if (targetTab === 'farm') renderFarmTab();
   if (targetTab === 'island') renderIslandTab();
   if (targetTab === 'storage') renderStorageTab();
+  if (targetTab === 'orbs' && typeof window.renderOrbsSubTab === 'function') window.renderOrbsSubTab();
   if (targetTab === 'breed') switchBreedSubTab(sub || _curBreedSubTab);
   if (targetTab === 'squads') switchSquadsSubTab(sqSub || _curSquadsSubTab);
   saveUiState();
@@ -3317,7 +3326,9 @@ window.renderPortalPlayerBar = function() {
     if (modes.farmOn) autoPills += '<button type="button" data-tab="farm" onclick="switchTab(this.dataset.tab)" class="pbar-pill" style="cursor:pointer;border-color:rgba(52,211,153,.55);background:rgba(16,185,129,.14);color:#6ee7b7">🌱 Vườn Cây</button>';
     if (modes.islandOn) {
       const iv = Number(modes.islandIntervalSec || 180);
-      const ivTxt = iv >= 60 ? (Math.round(iv / 60 * 10) / 10) + 'p' : iv + 's';
+      const ivTxt = iv >= 3600
+        ? (Math.round(iv / 3600 * 10) / 10) + 'g'
+        : (iv >= 60 ? (Math.round(iv / 60 * 10) / 10) + 'p' : iv + 's');
       autoPills += '<button type="button" data-tab="island" onclick="switchTab(this.dataset.tab)" class="pbar-pill" style="cursor:pointer;border-color:rgba(251,191,36,.55);background:rgba(245,158,11,.14);color:#fcd34d">🪙 Thu vàng (' + ivTxt + ')</button>';
     }
     if (!modes.any) autoPills += '<span class="pbar-pill" style="color:var(--muted)">🤖 Auto: Đang tắt</span>';
@@ -3609,13 +3620,21 @@ window.renderIslandTab = function() {
   });
 
   const sortedIslands = Array.from(islandMap.entries()).sort((a, b) => a[0] - b[0]);
-  const ivOpts = [
+  const ivPresets = [
     [30, '30 giây'],
     [60, '1 phút'],
     [180, '3 phút'],
     [300, '5 phút'],
     [600, '10 phút'],
-  ].map(([sec, lbl]) => '<option value="' + sec + '"' + (curInterval === sec ? ' selected' : '') + '>' + lbl + '</option>').join('');
+    [900, '15 phút'],
+    [1800, '30 phút'],
+    [3600, '1 giờ'],
+    [7200, '2 giờ'],
+    [14400, '4 giờ'],
+  ];
+  const hasPreset = ivPresets.some(([sec]) => sec === curInterval);
+  const ivOpts = ivPresets.map(([sec, lbl]) => '<option value="' + sec + '"' + (curInterval === sec ? ' selected' : '') + '>' + lbl + '</option>').join('')
+    + (!hasPreset ? '<option value="' + curInterval + '" selected>Tùy chỉnh (' + curInterval + 's)</option>' : '');
 
   const nextStr = (islandState.enabled && islandState.nextAt > Date.now())
     ? ' • Lần tới: <b>' + Math.max(1, Math.ceil((islandState.nextAt - Date.now()) / 1000)) + 's</b>'
@@ -3639,6 +3658,10 @@ window.renderIslandTab = function() {
               + '<select onchange="window.updateIslandAutoCfg({intervalSec:parseInt(this.value,10)})" style="background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px" title="Chu kỳ tự động thu vàng">'
               + ivOpts
               + '</select>'
+              + '<label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:var(--muted)" title="Nhập số giây tùy chỉnh (tối thiểu 15s)">'
+                + '<input type="number" min="15" max="86400" step="15" value="' + curInterval + '" onchange="window.updateIslandAutoCfg({intervalSec:Math.max(15,parseInt(this.value,10)||180)})" style="width:62px;background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 6px;font-size:11.5px">'
+                + '<span>giây</span>'
+              + '</label>'
             : '')
       + '</div>'
     + '</div>'
@@ -3880,6 +3903,58 @@ window.uiFeedDragon = async function(btn) {
   }
 };
 
+window.uiEmpowerDragon = async function(btn) {
+  if (typeof window.empowerDragon !== 'function') return;
+  const uid = btn.getAttribute('data-uid');
+  if (!uid) return;
+  const orig = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ Đang nâng...';
+  try {
+    const res = await window.empowerDragon(uid);
+    const msgEl = document.getElementById('storage-action-msg');
+    if (msgEl) {
+      msgEl.innerHTML = res && res.ok
+        ? '<span style="color:var(--green)">' + farmEsc(res.message) + '</span>'
+        : '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi nâng sao') + '</span>';
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+};
+
+function getJokerAndHappyInfo(df) {
+  const rarList = ['C', 'R', 'VR', 'E', 'L', 'M', 'H'];
+  const rarColors = { C: '#90A4AE', R: '#66BB6A', VR: '#29B6F6', E: '#AB47BC', L: '#FFA726', M: '#EC407A', H: '#FFD700' };
+  const rawJoker = window.__PORTAL_JOKER_ORBS__ ?? df?.joker_orbs ?? df?.player?.joker_orbs;
+  const jokerMap = {};
+  if (rawJoker && typeof rawJoker === 'object' && !Array.isArray(rawJoker)) {
+    rarList.forEach(r => {
+      if (rawJoker[r] != null) jokerMap[r] = Number(rawJoker[r]) || 0;
+    });
+  }
+  (df?.dragons || []).forEach(d => {
+    const r = String(d?.rarity || '').toUpperCase();
+    const jp = d?.empower_info?.joker_pool;
+    if (r && jp != null && jokerMap[r] == null) jokerMap[r] = Number(jp) || 0;
+  });
+  const isHappy = !!(df?.happy_hour ?? window.__PORTAL_HAPPY_HOUR__);
+  const pills = rarList
+    .filter(r => jokerMap[r] != null && jokerMap[r] > 0)
+    .map(r => '<span style="background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.35);border-radius:5px;padding:1px 6px;font-size:11px"><b style="color:' + rarColors[r] + '">' + r + '</b>: <b>' + jokerMap[r].toLocaleString('en-US') + '</b></span>')
+    .join('');
+  const happyHtml = isHappy
+    ? '<span style="background:rgba(16,185,129,.14);border:1px solid rgba(52,211,153,.45);color:#6ee7b7;border-radius:6px;padding:2px 8px;font-size:11px;font-weight:700" title="Thứ 7 &amp; Chủ Nhật (giờ VN): được dùng tối đa tới 99 Mảnh Vạn Năng cùng bậc cho /nangsao &amp; /trieuhoi (chỉ cần ≥ 1 mảnh thật)">🎉 Happy Hour Cuối Tuần: Tối đa 99 🃏/lần (cần ≥ 1 mảnh thật)</span>'
+    : '<span style="background:rgba(255,255,255,.04);border:1px solid var(--border-subtle);color:var(--muted);border-radius:6px;padding:2px 8px;font-size:11px" title="Ngày thường (T2–T6): chỉ dùng tối đa 20% Mảnh Vạn Năng cùng bậc">🃏 Ngày thường: Tối đa 20% 🃏 cùng bậc</span>';
+  const html = '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:6px;font-size:11.5px;padding:6px 10px;background:var(--inset);border:1px solid var(--border-subtle);border-radius:8px">'
+    + '<span style="color:#c4b5fd;font-weight:700">🃏 Mảnh Vạn Năng:</span>'
+    + (pills || '<span style="color:var(--muted)">0</span>')
+    + '<span style="margin-left:auto">' + happyHtml + '</span>'
+    + '</div>';
+  return { jokerMap, isHappy, html };
+}
+
 window.renderStorageTab = function() {
   const body = document.getElementById('storage-body');
   if (!body) return;
@@ -3917,6 +3992,7 @@ window.renderStorageTab = function() {
   const loc = document.getElementById('st-loc')?.value || 'all';
   const rar = document.getElementById('st-rarity')?.value || '';
   const stFilter = document.getElementById('st-status')?.value || '';
+  const empOnly = !!document.getElementById('st-emp-only')?.checked;
 
   const trainingUid = df.active_training?.dragon_uid || '';
   const breedBusyUids = new Set();
@@ -3958,6 +4034,7 @@ window.renderStorageTab = function() {
     if (loc === 'island' && !onIsl) return false;
     if (rar && String(d.rarity || '').toUpperCase() !== rar) return false;
     if (stFilter && getActivity(d).key !== stFilter) return false;
+    if (empOnly && !d.empower_info?.can_empower) return false;
     if (q) {
       const txt = ('#' + (d.species_id || '') + ' ' + (d.name_display || '') + ' ' + (d.name_vi || '')).toLowerCase();
       if (!txt.includes(q)) return false;
@@ -3994,12 +4071,28 @@ window.renderStorageTab = function() {
       const nextOrbs = nextMile === 10 ? 60 : (nextMile === 20 ? 80 : 100);
       const gainOrbs = Math.max(20, nextOrbs - curOrbs);
       const fc = d.feed_costs || {};
-      const mCost = (Number(fc.milestone_lv) === nextMile && Number(fc.milestone_cost) > 0) ? Number(fc.milestone_cost) : 0;
+      const estStepFood = (lv) => {
+        if (lv === 1) return 35;
+        if (lv === 2) return 182;
+        if (lv === 3) return 478;
+        return Math.round(35 * Math.pow(lv, 2.38));
+      };
+      let mCost = (Number(fc.milestone_lv) === nextMile && Number(fc.milestone_cost) > 0) ? Number(fc.milestone_cost) : 0;
+      let isExactCost = mCost > 0;
+      if (mCost <= 0) {
+        if (ownLv < 4 && nextMile === 10 && Number(fc.milestone_lv) === 4 && Number(fc.milestone_cost) > 0) {
+          mCost = Number(fc.milestone_cost) + 20114;
+          isExactCost = true;
+        } else {
+          for (let lv = ownLv; lv < nextMile; lv++) mCost += estStepFood(lv);
+        }
+      }
       if (mCost > 0) {
         const perOrb = Math.round(mCost / gainOrbs);
         const isGood = perOrb <= 2000;
-        feedTipHtml = '<div style="font-size:10.5px;padding:3px 6px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:' + (isGood ? 'rgba(16,185,129,.1)' : 'rgba(255,255,255,.03)') + ';color:' + (isGood ? '#6ee7b7' : 'var(--muted)') + '" title="Lên Lv.' + nextMile + ' (+' + gainOrbs + ' orb): ' + mCost.toLocaleString() + ' 🍖 (~' + perOrb.toLocaleString() + ' 🍖/orb)">'
-          + '💡 Lv.' + nextMile + ' (+' + gainOrbs + '): <b>' + mCost.toLocaleString() + '</b> 🍖 (~' + perOrb.toLocaleString() + '/orb)'
+        const prefix = isExactCost ? '' : '~';
+        feedTipHtml = '<div style="font-size:10.5px;padding:3px 6px;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:' + (isGood ? 'rgba(16,185,129,.1)' : 'rgba(255,255,255,.03)') + ';color:' + (isGood ? '#6ee7b7' : 'var(--muted)') + '" title="Lên Lv.' + nextMile + ' (+' + gainOrbs + ' orb): ' + prefix + mCost.toLocaleString() + ' 🍖 (~' + perOrb.toLocaleString() + ' 🍖/orb)">'
+          + '💡 Lv.' + nextMile + ' (+' + gainOrbs + '): <b>' + prefix + mCost.toLocaleString() + '</b> 🍖 (~' + perOrb.toLocaleString() + '/orb)'
           + '</div>';
       }
     }
@@ -4016,6 +4109,22 @@ window.renderStorageTab = function() {
         ? '<button type="button" data-uid="' + farmEsc(d.dragon_uid) + '" data-levels="' + Number(fc.milestone_levels) + '" onclick="uiFeedDragon(this)" title="Lên thẳng Lv.' + Number(fc.milestone_lv) + ' (' + Number(fc.milestone_cost).toLocaleString() + ' 🍖)" style="flex:1.4;background:rgba(16,185,129,.15);color:#6ee7b7;border:1px solid rgba(52,211,153,.45);border-radius:5px;padding:3px 5px;cursor:pointer;font-size:10.5px;font-weight:700">⬆️ Lv.' + Number(fc.milestone_lv) + '</button>'
         : '';
       feedBtnsHtml = '<div style="display:flex;gap:4px;margin-top:4px">' + b1 + b5 + bm + '</div>';
+    }
+
+    let empowerHtml = '';
+    const ei = d.empower_info;
+    if (ei && ei.next_star && Number(ei.orb_cost || 0) > 0 && typeof window.empowerDragon === 'function') {
+      const ownO = Number(ei.own_orbs || 0);
+      const needO = Number(ei.orb_cost || 0);
+      const jokO = Number(ei.usable_joker || 0);
+      const gCost = Number(ei.gold_cost || 0);
+      const canEmp = !!ei.can_empower;
+      const empInfoTxt = '🔮 ' + ownO + '/' + needO + (jokO > 0 ? ' (+' + jokO + '🃏)' : '') + ' • 🪙 ' + gCost.toLocaleString('en-US');
+      if (canEmp) {
+        empowerHtml = '<button type="button" data-uid="' + farmEsc(d.dragon_uid) + '" onclick="uiEmpowerDragon(this)" title="' + farmEsc(empInfoTxt) + '" style="margin-top:4px;width:100%;background:rgba(251,191,36,.16);color:var(--gold-light);border:1px solid rgba(251,191,36,.5);border-radius:6px;padding:4px 8px;cursor:pointer;font-size:11px;font-weight:700">⭐ Nâng ' + Number(ei.next_star) + '★ (' + ownO + '/' + needO + ' orb • ' + gCost.toLocaleString('en-US') + '🪙)</button>';
+      } else {
+        empowerHtml = '<div style="margin-top:3px;font-size:10px;color:var(--muted);text-align:center" title="Chưa đủ điều kiện nâng ' + Number(ei.next_star) + '★">⭐ ' + Number(ei.next_star) + '★: ' + empInfoTxt + '</div>';
+      }
     }
 
     const spId = parseInt(String(d.species_id || '').replace(/[^\\d]/g, ''), 10);
@@ -4065,6 +4174,7 @@ window.renderStorageTab = function() {
       + feedTipHtml
       + '<div style="margin-top:auto;display:flex;flex-direction:column;gap:4px;padding-top:2px">'
       +   feedBtnsHtml
+      +   empowerHtml
       +   skillSwapHtml
       +   recallBtn
       + '</div>'
@@ -4123,6 +4233,8 @@ window.renderStorageTab = function() {
       + '</div>';
   }
 
+  const jokerHappy = getJokerAndHappyInfo(df);
+
   body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">'
     + '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">'
     +   '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
@@ -4130,9 +4242,11 @@ window.renderStorageTab = function() {
     +     '<span class="pbar-pill" style="font-size:11px">📦 Trong Kho: <b>' + inStorageCnt + '</b>' + (pInfo.max_storage_slots ? '/' + pInfo.max_storage_slots : '') + '</span>'
     +     '<span class="pbar-pill" style="font-size:11px">🏝️ Trên Đảo: <b>' + onIslandCnt + '</b></span>'
     +     '<span class="pbar-pill" style="font-size:11px">🐉 Tổng: <b>' + allDragons.length + '</b></span>'
+    +     '<span class="pbar-pill" style="font-size:11px">⭐ Đủ nâng sao: <b style="color:var(--green)">' + allDragons.filter(d => d.empower_info?.can_empower).length + '</b></span>'
     +     '<span class="pbar-pill" style="font-size:10.5px;color:var(--muted)">🔮 Mốc Mảnh: Lv.1–9=<b>40</b> • Lv.10–19=<b>60</b> • Lv.20–29=<b>80</b> • Lv.30+=<b>100</b></span>'
     +   '</div>'
     + '</div>'
+    + jokerHappy.html
     + trainingBannerHtml
     + '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;padding:8px 10px;background:var(--inset);border:1px solid var(--border-subtle);border-radius:8px">'
     +   '<label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:700"><input type="checkbox" ' + (rc.enabled ? 'checked' : '') + ' onchange="onRecallChk(1,this)"> 🔮 Auto Phân Rã (Lv.1 &amp; dư &gt;1)</label>'
@@ -4162,6 +4276,7 @@ window.renderStorageTab = function() {
     +     '<option value="EXPEDITION"' + (stFilter === 'EXPEDITION' ? ' selected' : '') + '>🧭 Đang thám hiểm</option>'
     +     '<option value="TRAINING"' + (stFilter === 'TRAINING' ? ' selected' : '') + '>🏋️ Đang luyện skill</option>'
     +   '</select>'
+    +   '<label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;white-space:nowrap"><input id="st-emp-only" type="checkbox"' + (empOnly ? ' checked' : '') + ' onchange="renderStorageTab()"> ⭐ Đủ nâng sao</label>'
     + '</div>'
     + '<div id="storage-action-msg" style="font-size:12px;min-height:16px"></div>'
     + '</div>'
@@ -4191,6 +4306,273 @@ window.renderBreedTab = function() {
     return;
   }
   body.innerHTML = renderBreedStateHtml(bm);
+};
+
+window.handleSummonDragon = async function(speciesId, btn) {
+  if (!speciesId || typeof window.summonDragonFromOrbs !== 'function') return;
+  const msgEl = document.getElementById('orbs-action-msg');
+  const orig = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Đang triệu hồi...'; }
+  if (msgEl) msgEl.innerHTML = '<span style="color:var(--muted)">⏳ Đang gửi lệnh ghép mảnh triệu hồi...</span>';
+  const res = await window.summonDragonFromOrbs(speciesId);
+  if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+  const msgEl2 = document.getElementById('orbs-action-msg');
+  if (msgEl2) {
+    msgEl2.innerHTML = res.ok
+      ? '<span style="color:var(--green)">' + farmEsc(res.message) + '</span>'
+      : '<span style="color:var(--red)">❌ ' + farmEsc(res.error || 'Lỗi triệu hồi') + '</span>';
+  }
+};
+
+window.handleToggleSummonQueue = function(sid) {
+  if (typeof window.getAutoBreedState !== 'function' || typeof window.updateSummonCfg !== 'function') return;
+  const st = window.getAutoBreedState();
+  const q = Array.isArray(st?.cfg?.summon?.queue) ? st.cfg.summon.queue.slice() : [];
+  const norm = String(sid).padStart(3, '0');
+  const idx = q.indexOf(norm);
+  if (idx >= 0) q.splice(idx, 1);
+  else q.push(norm);
+  window.updateSummonCfg({ queue: q });
+  if (typeof window.renderOrbsSubTab === 'function') window.renderOrbsSubTab();
+};
+
+window.handleRunSummonOnce = async function(btn) {
+  if (typeof window.runSummonOnce !== 'function') return;
+  const orig = btn ? btn.innerHTML : '';
+  if (btn) { btn.disabled = true; btn.innerHTML = '⏳ Đang chạy...'; }
+  try {
+    await window.runSummonOnce();
+  } finally {
+    if (btn) { btn.disabled = false; btn.innerHTML = orig; }
+    if (typeof window.renderOrbsSubTab === 'function') window.renderOrbsSubTab();
+  }
+};
+
+window.renderOrbsSubTab = function() {
+  const body = document.getElementById('storage-orbs-body');
+  if (!body) return;
+  const df = window.__PORTAL_DRAGONS_FULL__;
+  const isUserscript = typeof window.summonDragonFromOrbs === 'function' || !!document.getElementById('btn-live-sync');
+  if (!isUserscript) {
+    body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">'
+      + '🔮 Tab <b>Kho Mảnh</b> chỉ hoạt động khi mở trực tiếp trên <b>Web Portal</b> qua Userscript.'
+      + '</div>';
+    return;
+  }
+  if (!df || !Array.isArray(df.dragons)) {
+    body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">'
+      + '⏳ Chưa có dữ liệu Kho Rồng từ Portal. '
+      + '<button onclick="document.getElementById(&quot;btn-live-sync&quot;)?.click()" style="margin-left:8px;background:#1a5a3e;color:#fff;border:1px solid #2a8a5e;border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700">🔄 Đồng bộ ngay</button>'
+      + '</div>';
+    return;
+  }
+
+  const activeEl = document.activeElement;
+  const activeId = activeEl ? activeEl.id : '';
+  const selStart = activeId === 'orb-sum-search' ? activeEl.selectionStart : null;
+  const selEnd = activeId === 'orb-sum-search' ? activeEl.selectionEnd : null;
+
+  const sumQ = (document.getElementById('orb-sum-search')?.value || '').trim().toLowerCase();
+  const sumRar = document.getElementById('orb-sum-rar')?.value || '';
+  const sumUnowned = !!document.getElementById('orb-sum-unowned')?.checked;
+  const sumReadyOnly = !!document.getElementById('orb-sum-ready')?.checked;
+
+  const prevMsg = document.getElementById('orbs-action-msg')?.innerHTML || '';
+  const pInfo = df.player || window.__PORTAL_PLAYER__ || {};
+  const jokerHappy = getJokerAndHappyInfo(df);
+  const autoSt = typeof window.getAutoBreedState === 'function' ? window.getAutoBreedState() : null;
+  const cfgAll = autoSt?.cfg || {};
+  const sc = Object.assign({ enabled: false, mode: 'queue', allowJoker: false, reserveHatchSlots: 0, queue: [] }, cfgAll.summon || {});
+  const sQueue = Array.isArray(sc.queue) ? sc.queue.map(q => String(q).padStart(3, '0')) : [];
+  const bs = window.__PORTAL_BREED_META__?.breeding_state || {};
+  const hUsed = Array.isArray(bs.hatchery_slots) ? bs.hatchery_slots.length : 0;
+  const hMax = Number(bs.max_hatch_slots || 4);
+  const rarOrder = { H: 7, M: 6, L: 5, E: 4, VR: 3, R: 2, C: 1 };
+  const rarOpts = (cur) => ['', 'C', 'R', 'VR', 'E', 'L', 'M', 'H'].map(r =>
+    '<option value="' + r + '"' + (cur === r ? ' selected' : '') + '>' + (r ? 'Bậc ' + r : 'Tất cả Bậc') + '</option>'
+  ).join('');
+  const sumCostByRar = { C: 40, R: 60, VR: 80, E: 100, L: 120, M: 150, H: 200 };
+
+  let rawItems = [];
+  if (Array.isArray(df.summon_list)) {
+    rawItems = df.summon_list.map(item => {
+      const sid = String(item.species_id ?? item.id ?? '').padStart(3, '0');
+      const idNum = parseInt(sid.replace(/[^\\d]/g, ''), 10) || 0;
+      const sp = BY_ID[idNum];
+      const rar = String(item.rarity || sp?.rarity || 'C').toUpperCase();
+      const ownOrbs = Number(item.own_orbs ?? item.orbs ?? item.amount ?? 0) || 0;
+      const orbCost = Number(item.orb_cost ?? item.cost_orbs ?? sumCostByRar[rar] ?? 100) || 100;
+      const goldCost = item.gold_cost ?? item.cost_gold ?? null;
+      const jAvail = Number(jokerHappy.jokerMap[rar] || 0);
+      const usableJoker = item.usable_joker != null
+        ? Number(item.usable_joker) || 0
+        : (ownOrbs >= 1 ? Math.min(jAvail, jokerHappy.isHappy ? 99 : Math.floor(orbCost * 0.2), Math.max(0, orbCost - ownOrbs)) : 0);
+      const canSummon = item.can_summon != null
+        ? !!item.can_summon
+        : (ownOrbs >= 1 && (ownOrbs + usableJoker >= orbCost));
+      const ownedCnt = item.owned_count != null
+        ? Number(item.owned_count) || 0
+        : (item.owned === true ? 1 : (sp?.owned ? sp.owned.count : 0));
+      return {
+        idNum,
+        sid,
+        name: item.name_vi || item.name_display || item.name || sp?.name || ('Rồng #' + sid),
+        rarity: rar,
+        rarityColor: item.rarity_color || '',
+        sprite: item.sprite || sp?.sprite || '',
+        ownOrbs,
+        orbCost,
+        goldCost,
+        usableJoker,
+        canSummon,
+        ownedCnt,
+      };
+    });
+  } else {
+    const knownOrbsBySid = {};
+    (df.dragons || []).forEach(d => {
+      const sid = parseInt(String(d.species_id || '').replace(/[^\\d]/g, ''), 10);
+      if (d.empower_info && sid && d.empower_info.own_orbs != null) {
+        knownOrbsBySid[sid] = Number(d.empower_info.own_orbs) || 0;
+      }
+    });
+    rawItems = (DATA.dragons || []).map(d => {
+      const sid = String(d.id).padStart(3, '0');
+      const rar = d.rarity || 'C';
+      const orbCost = sumCostByRar[rar] || 100;
+      const ownOrbs = knownOrbsBySid[d.id] ?? null;
+      const jAvail = Number(jokerHappy.jokerMap[rar] || 0);
+      const usableJoker = (ownOrbs != null && ownOrbs >= 1)
+        ? Math.min(jAvail, jokerHappy.isHappy ? 99 : Math.floor(orbCost * 0.2), Math.max(0, orbCost - ownOrbs))
+        : 0;
+      const canSummon = ownOrbs != null && ownOrbs >= 1 && (ownOrbs + usableJoker >= orbCost);
+      return {
+        idNum: d.id,
+        sid,
+        name: d.name,
+        rarity: rar,
+        rarityColor: '',
+        sprite: d.sprite || '',
+        ownOrbs,
+        orbCost,
+        goldCost: null,
+        usableJoker,
+        canSummon,
+        ownedCnt: d.owned ? d.owned.count : 0,
+      };
+    });
+  }
+
+  const readySumCnt = rawItems.filter(x => x.canSummon).length;
+  const sumList = rawItems.filter(x => {
+    if (sumReadyOnly && !x.canSummon) return false;
+    if (sumUnowned && x.ownedCnt > 0) return false;
+    if (sumRar && x.rarity !== sumRar) return false;
+    if (sumQ) {
+      const hay = (x.sid + ' ' + x.idNum + ' ' + x.name).toLowerCase();
+      if (!hay.includes(sumQ)) return false;
+    }
+    return true;
+  }).sort((a, b) => {
+    if (!!b.canSummon !== !!a.canSummon) return Number(!!b.canSummon) - Number(!!a.canSummon);
+    const ra = ((a.ownOrbs ?? -1) + a.usableJoker) / Math.max(1, a.orbCost);
+    const rb = ((b.ownOrbs ?? -1) + b.usableJoker) / Math.max(1, b.orbCost);
+    if (Math.abs(rb - ra) > 0.001) return rb - ra;
+    const roA = rarOrder[a.rarity] || 0, roB = rarOrder[b.rarity] || 0;
+    if (roB !== roA) return roB - roA;
+    return a.idNum - b.idNum;
+  });
+  const sumShown = sumList.slice(0, 80);
+
+  const sumCardsHtml = sumShown.length ? sumShown.map(x => {
+    const spUrl = x.sprite ? (x.sprite.startsWith('http') ? x.sprite : 'https://daoverse.duckdns.org' + x.sprite) : '';
+    const ownedBadge = x.ownedCnt > 0
+      ? '<span style="color:var(--green);font-size:10.5px">✅ Đã có (' + x.ownedCnt + ')</span>'
+      : '<span style="color:#38bdf8;font-size:10.5px">🆕 Chưa sở hữu</span>';
+    const pct = x.ownOrbs != null ? Math.min(100, Math.round(((x.ownOrbs + x.usableJoker) / Math.max(1, x.orbCost)) * 100)) : 0;
+    const qIdx = sQueue.indexOf(x.sid);
+    const qBtn = '<button type="button" onclick="handleToggleSummonQueue(&quot;' + x.sid + '&quot;)" title="' + (qIdx >= 0 ? 'Bỏ khỏi hàng đợi Auto' : 'Thêm vào hàng đợi Auto') + '" style="padding:5px 7px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid ' + (qIdx >= 0 ? '#f59e0b' : 'var(--border)') + ';background:' + (qIdx >= 0 ? 'rgba(245,158,11,.18)' : 'var(--panel)') + ';color:' + (qIdx >= 0 ? '#fbbf24' : 'var(--muted)') + ';white-space:nowrap">' + (qIdx >= 0 ? ('📋 #' + (qIdx + 1)) : '+ Hàng đợi') + '</button>';
+    return '<div style="background:var(--inset);border:1px solid ' + (x.canSummon ? '#34d399' : 'var(--border)') + ';border-radius:9px;padding:10px;display:flex;flex-direction:column;gap:7px">'
+      + '<div style="display:flex;align-items:center;gap:8px">'
+      +   (spUrl ? '<img src="' + farmEsc(spUrl) + '" style="width:38px;height:38px;object-fit:contain;border-radius:6px;background:rgba(255,255,255,.04)">' : '')
+      +   '<div style="flex:1;min-width:0">'
+      +     '<div style="font-size:12px;font-weight:700;color:var(--gold-light);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">#' + x.sid + ' ' + farmEsc(x.name) + '</div>'
+      +     '<div style="font-size:11px;color:var(--muted);display:flex;gap:6px;align-items:center"><span>Bậc <b style="color:' + farmEsc(x.rarityColor || 'var(--text)') + '">' + farmEsc(x.rarity) + '</b></span>' + ownedBadge + '</div>'
+      +   '</div>'
+      + '</div>'
+      + '<div style="font-size:11px;color:var(--muted);display:flex;justify-content:space-between;align-items:center">'
+      +   (x.ownOrbs != null
+          ? ('<span>🔮 Mảnh: <b style="color:' + (x.canSummon ? 'var(--green)' : 'var(--text)') + '">' + x.ownOrbs.toLocaleString('en-US') + '</b>/' + x.orbCost + (x.usableJoker > 0 ? ' <span style="color:#a78bfa">(+' + x.usableJoker + '🃏)</span>' : '') + '</span>')
+          : '<span>🔮 Bấm Triệu hồi</span>')
+      +   (x.goldCost != null ? '<span style="color:var(--gold)">🪙 ' + Number(x.goldCost).toLocaleString('en-US') + '</span>' : '')
+      + '</div>'
+      + (x.ownOrbs != null ? '<div style="height:4px;background:rgba(255,255,255,.08);border-radius:999px;overflow:hidden"><div style="width:' + pct + '%;height:100%;background:' + (x.canSummon ? 'var(--green)' : '#60a5fa') + '"></div></div>' : '')
+      + '<div style="display:flex;gap:5px;align-items:center">'
+      +   '<button type="button" ' + (Array.isArray(df.summon_list) && !x.canSummon ? 'disabled ' : '') + 'onclick="handleSummonDragon(&quot;' + x.sid + '&quot;,this)" style="flex:1;padding:6px 8px;border-radius:6px;font-size:11.5px;font-weight:700;cursor:' + (Array.isArray(df.summon_list) && !x.canSummon ? 'not-allowed' : 'pointer') + ';border:1px solid ' + (x.canSummon ? '#2a8a5e' : 'var(--border)') + ';background:' + (x.canSummon ? '#1e3a8a' : 'var(--panel)') + ';color:' + (x.canSummon || !Array.isArray(df.summon_list) ? '#fff' : 'var(--muted)') + '">' + (x.canSummon || !Array.isArray(df.summon_list) ? ('🔮 Triệu hồi #' + x.sid) : 'Chưa đủ mảnh') + '</button>'
+      +   qBtn
+      + '</div>'
+      + '</div>';
+  }).join('') : '<div style="color:var(--muted);font-size:12px;padding:10px">Không tìm thấy rồng phù hợp.</div>';
+
+  const qPills = sQueue.length
+    ? sQueue.map((sid, i) => {
+        const sp = BY_ID[parseInt(sid, 10)];
+        return '<span onclick="handleToggleSummonQueue(&quot;' + sid + '&quot;)" title="Bấm để bỏ khỏi hàng đợi" style="cursor:pointer;background:rgba(245,158,11,.14);border:1px solid rgba(245,158,11,.4);color:#fbbf24;border-radius:5px;padding:1px 6px;font-size:11px">#' + (i + 1) + ' ' + sid + (sp ? ' ' + farmEsc(sp.name) : '') + ' ✕</span>';
+      }).join('')
+    : '<span style="color:var(--muted);font-size:11px">Chưa chọn loài nào (bấm "+ Hàng đợi" trên thẻ rồng bên dưới).</span>';
+
+  const sumAutoLogs = (autoSt?.logs || []).filter(l => String(l).includes('[Triệu hồi')).slice(-3).reverse();
+  const sumLogHtml = sumAutoLogs.length
+    ? '<div style="font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:2px;padding:4px 8px;background:rgba(0,0,0,.18);border-radius:6px">' + sumAutoLogs.map(l => '<div>' + farmEsc(l) + '</div>').join('') + '</div>'
+    : '';
+
+  body.innerHTML = ''
+    + '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:8px">'
+    +   '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">'
+    +     '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+    +       '<b style="font-size:15px;color:var(--gold)">🔮 Kho Mảnh &amp; Triệu Hồi (Summon)</b>'
+    +       '<span class="pbar-pill" style="font-size:11px">🥚 Lò ấp: <b>' + hUsed + '/' + hMax + '</b></span>'
+    +       '<span class="pbar-pill" style="font-size:11px">🪙 Vàng: <b>' + Number(pInfo.gold || 0).toLocaleString('en-US') + '</b></span>'
+    +       '<span class="pbar-pill" style="font-size:11px">🔮 Đủ triệu hồi: <b style="color:var(--green)">' + readySumCnt + '</b></span>'
+    +     '</div>'
+    +   '</div>'
+    +   jokerHappy.html
+    +   '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:12px;padding:8px 10px;background:var(--inset);border:1px solid var(--border-subtle);border-radius:8px">'
+    +     '<label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-weight:700"><input type="checkbox" ' + (sc.enabled ? 'checked' : '') + ' onchange="window.updateSummonCfg && window.updateSummonCfg({enabled:this.checked}); renderOrbsSubTab();"> 🤖 Auto Triệu Hồi</label>'
+    +     '<select style="padding:3px 7px;font-size:11.5px" onchange="window.updateSummonCfg && window.updateSummonCfg({mode:this.value}); renderOrbsSubTab();">'
+    +       '<option value="queue"' + (sc.mode === 'queue' ? ' selected' : '') + '>📋 Theo hàng đợi</option>'
+    +       '<option value="unowned"' + (sc.mode === 'unowned' ? ' selected' : '') + '>🆕 Tự chọn chưa sở hữu</option>'
+    +       '<option value="low_rarity"' + (sc.mode === 'low_rarity' ? ' selected' : '') + '>⬇️ Tự chọn bậc thấp trước</option>'
+    +       '<option value="high_rarity"' + (sc.mode === 'high_rarity' ? ' selected' : '') + '>⬆️ Tự chọn bậc cao trước</option>'
+    +     '</select>'
+    +     '<label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer" title="Nếu tắt, chỉ triệu hồi khi đủ 100% mảnh thật (không tiêu Mảnh Vạn Năng)"><input type="checkbox" ' + (sc.allowJoker ? 'checked' : '') + ' onchange="window.updateSummonCfg && window.updateSummonCfg({allowJoker:this.checked})"> 🃏 Dùng Vạn Năng</label>'
+    +     '<span style="display:inline-flex;align-items:center;gap:4px;color:var(--muted)">🥚 Chừa ô ấp: <select style="padding:3px 6px;font-size:11.5px" onchange="window.updateSummonCfg && window.updateSummonCfg({reserveHatchSlots:Number(this.value)||0})">'
+    +       [0, 1, 2, 3].map(n => '<option value="' + n + '"' + (Number(sc.reserveHatchSlots || 0) === n ? ' selected' : '') + '>' + n + ' ô</option>').join('')
+    +     '</select></span>'
+    +     '<span style="display:inline-flex;align-items:center;gap:4px;color:var(--muted)">🪙 Giữ Vàng ≥ <input type="number" step="10000" min="0" value="' + (cfgAll.minGold || 0) + '" onchange="window.updateAutoBreedConfig && window.updateAutoBreedConfig({minGold:Math.max(0,Number(this.value)||0)})" style="width:84px;padding:3px 6px;font-size:11.5px;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:6px"></span>'
+    +     '<button type="button" class="breed-mini-btn" style="margin:0" onclick="handleRunSummonOnce(this)">⚡ Chạy 1 lần</button>'
+    +   '</div>'
+    +   (sc.mode === 'queue' ? '<div style="display:flex;align-items:center;flex-wrap:wrap;gap:5px;font-size:11.5px"><span style="color:var(--muted)">📋 Hàng đợi:</span>' + qPills + '</div>' : '')
+    +   sumLogHtml
+    +   '<div id="orbs-action-msg" style="font-size:12px;min-height:16px">' + prevMsg + '</div>'
+    + '</div>'
+    + '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">'
+    +   '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">'
+    +     '<b style="font-size:14px;color:var(--gold-light)">🥚 Danh sách mảnh triệu hồi — ' + sumShown.length + '/' + sumList.length + ' loài</b>'
+    +     '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+    +       '<input id="orb-sum-search" type="text" value="' + farmEsc(sumQ) + '" oninput="renderOrbsSubTab()" placeholder="Tìm #mã hoặc tên loài..." style="min-width:170px;background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 9px;font-size:12px">'
+    +       '<select id="orb-sum-rar" onchange="renderOrbsSubTab()" style="background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 9px;font-size:12px">' + rarOpts(sumRar) + '</select>'
+    +       '<label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer"><input id="orb-sum-ready" type="checkbox"' + (sumReadyOnly ? ' checked' : '') + ' onchange="renderOrbsSubTab()"> ⭐ Đủ triệu hồi</label>'
+    +       '<label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer"><input id="orb-sum-unowned" type="checkbox"' + (sumUnowned ? ' checked' : '') + ' onchange="renderOrbsSubTab()"> 🆕 Chưa sở hữu</label>'
+    +     '</div>'
+    +   '</div>'
+    +   '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px">' + sumCardsHtml + '</div>'
+    + '</div>';
+
+  if (activeId === 'orb-sum-search') {
+    const el = document.getElementById(activeId);
+    if (el) { el.focus(); if (selStart != null) el.setSelectionRange(selStart, selEnd); }
+  }
 };
 
 window.renderSkillsTab = function() {
