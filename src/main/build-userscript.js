@@ -225,6 +225,9 @@ function buildUserscript() {
           if (comb && comb.ok) {
             mergeSquadDragons(comb.squad_dragons);
             window.__PORTAL_COMBAT__ = comb;
+            if (typeof window.onArenaCombatLoaded === 'function') {
+              window.onArenaCombatLoaded(comb);
+            }
             if (Array.isArray(comb.squads)) {
               const sqCache = {};
               comb.squads.forEach(sq => {
@@ -284,6 +287,7 @@ function buildUserscript() {
       if (typeof window.clearDragonScoreCache === 'function') window.clearDragonScoreCache();
       if (typeof window.renderPortalPlayerBar === 'function') window.renderPortalPlayerBar();
       if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
+      if (typeof window.renderIslandTab === 'function') window.renderIslandTab();
       if (typeof window.renderStorageTab === 'function') window.renderStorageTab();
       if (typeof window.renderBreedTab === 'function') window.renderBreedTab();
       if (typeof window.renderSkillsTab === 'function') window.renderSkillsTab();
@@ -292,7 +296,9 @@ function buildUserscript() {
       renderGraph();
       renderTree();
       renderCalc();
-      renderCounter();
+      const ctEl = document.getElementById('squads-sub-counter');
+      const isPickingCounter = ctEl && (ctEl.contains(document.activeElement) || ctEl.querySelector('.dsel-wrap.open'));
+      if (!isPickingCounter) renderCounter(true);
       renderTable();
       runAiAssistant();
       if (selectedId) selectDragon(selectedId);
@@ -632,6 +638,13 @@ function buildUserscript() {
     }
     return res;
   };
+  window.collectIslandGold = async () => {
+    const res = await postPortalEmptyAction('/api/portal/me/island/collect_gold', 'Đã thu vàng trên đảo!');
+    if (res && res.needCaptcha && typeof window.handleFarmCaptchaRequired === 'function') {
+      window.handleFarmCaptchaRequired(res, false);
+    }
+    return res;
+  };
   window.recallSingleDragon = (uid) => postPortalEmptyAction('/api/portal/me/dragons/' + encodeURIComponent(uid) + '/recall', 'Đã phân rã rồng!');
   window.feedDragon = async function(dragonUid, levels) {
     if (!dragonUid) return { ok: false, error: 'Thiếu dragon_uid.' };
@@ -746,19 +759,30 @@ function buildUserscript() {
 
   window.handleFarmCaptchaRequired = (res, fromAuto) => {
     const wasAuto = !!fromAuto || !!farmAutoState.enabled;
+    const wasIslandAuto = !!islandAutoState.enabled;
     if (farmAutoState.enabled) {
       farmAutoState.enabled = false;
       farmAutoState.cfg.enabled = false;
       saveFarmAutoCfg();
       if (farmAutoState.timerId) { clearTimeout(farmAutoState.timerId); farmAutoState.timerId = null; }
     }
+    if (islandAutoState.enabled) {
+      islandAutoState.enabled = false;
+      islandAutoState.cfg.enabled = false;
+      saveIslandAutoCfg();
+      if (islandAutoState.timerId) { clearTimeout(islandAutoState.timerId); islandAutoState.timerId = null; }
+      islandAutoState.nextAt = 0;
+      islandAutoState.lastMsg = '🛡️ Cần xác minh CAPTCHA — đã tạm dừng Auto!';
+    }
     window.__PORTAL_CAPTCHA__ = Object.assign({
       resumeAuto: wasAuto,
+      resumeIslandAuto: wasIslandAuto,
       error: res?.error || 'Cần xác minh người thật để tiếp tục!',
     }, res?.captcha || {});
     farmAutoState.lastMsg = '🛡️ Cần xác minh CAPTCHA — đã tạm dừng Auto!';
-    pushAutoLog('🛡️ [Vườn Cây] Cần xác minh CAPTCHA — đã tạm dừng Auto!');
+    pushAutoLog('🛡️ Cần xác minh CAPTCHA — đã tạm dừng Auto!');
     if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
+    if (typeof window.renderIslandTab === 'function') window.renderIslandTab();
     if (typeof window.openCaptchaModal === 'function') window.openCaptchaModal();
   };
 
@@ -786,9 +810,10 @@ function buildUserscript() {
         }
         return { ok: false, error: data.error || data.message || ('HTTP ' + res.status), newCaptcha: !!data.captcha };
       }
+      const prevCap = window.__PORTAL_CAPTCHA__ || {};
       window.__PORTAL_CAPTCHA__ = null;
       farmAutoState.lastMsg = '✅ Xác minh CAPTCHA thành công!';
-      pushAutoLog('✅ [Vườn Cây] Xác minh CAPTCHA thành công!');
+      pushAutoLog('✅ Xác minh CAPTCHA thành công!');
       const hRes = await window.harvestFarm();
       if (hRes && hRes.ok) {
         farmAutoState.lastMsg = '🌾 ' + hRes.message;
@@ -798,9 +823,14 @@ function buildUserscript() {
       }
       if (resumeAuto && !window.__PORTAL_CAPTCHA__) {
         window.updateFarmAutoCfg({ enabled: true });
-      } else {
+      }
+      if (prevCap.resumeIslandAuto && !window.__PORTAL_CAPTCHA__) {
+        window.updateIslandAutoCfg({ enabled: true });
+      }
+      if (!resumeAuto && !prevCap.resumeIslandAuto) {
         notifyAutoUi();
         if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
+        if (typeof window.renderIslandTab === 'function') window.renderIslandTab();
       }
       return { ok: true, message: data.message || 'Xác minh thành công!' };
     } catch (err) {
@@ -857,11 +887,13 @@ function buildUserscript() {
     const rc = autoState.cfg.recall || {};
     const recallOn = !!(autoState.enabled && rc.enabled);
     const farmOn = !!farmAutoState.enabled;
+    const islandOn = !!islandAutoState.enabled;
     const labels = [];
     if (bCnt > 0) labels.push('Lai(' + bCnt + ')');
     if (hCnt > 0) labels.push('Ấp(' + hCnt + ')');
     if (recallOn) labels.push('Phân rã');
     if (farmOn) labels.push('Vườn');
+    if (islandOn) labels.push('Thu vàng');
     return {
       any: labels.length > 0,
       breedCount: bCnt,
@@ -870,6 +902,8 @@ function buildUserscript() {
       recallMax: rc.maxRarity || 'R',
       farmOn,
       farmCrop: farmAutoState.cfg?.cropType || 'berry_15m',
+      islandOn,
+      islandIntervalSec: Number(islandAutoState.cfg?.intervalSec || 180),
       needCaptcha: !!window.__PORTAL_CAPTCHA__,
       labels,
     };
@@ -1274,6 +1308,98 @@ function buildUserscript() {
     if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
   };
 
+  // ================= AUTO THU VANG DAO RONG =================
+  const ISLAND_CFG_KEY = 'dr_auto_island_cfg_v1';
+  const defaultIslandCfg = () => ({ enabled: false, intervalSec: 180 });
+  const loadIslandAutoCfg = () => {
+    try {
+      const s = JSON.parse(localStorage.getItem(ISLAND_CFG_KEY) || '{}');
+      return Object.assign(defaultIslandCfg(), (s && typeof s === 'object') ? s : {});
+    } catch (e) {
+      return defaultIslandCfg();
+    }
+  };
+  const islandAutoState = {
+    enabled: false,
+    busy: false,
+    timerId: null,
+    nextAt: 0,
+    cfg: loadIslandAutoCfg(),
+    lastMsg: '',
+  };
+  const saveIslandAutoCfg = () => {
+    try { localStorage.setItem(ISLAND_CFG_KEY, JSON.stringify(islandAutoState.cfg)); } catch (e) {}
+  };
+
+  function scheduleNextIslandTick(delayMs) {
+    if (islandAutoState.timerId) { clearTimeout(islandAutoState.timerId); islandAutoState.timerId = null; }
+    if (!islandAutoState.enabled) { islandAutoState.nextAt = 0; return; }
+    const ivSec = Math.max(15, Number(islandAutoState.cfg?.intervalSec || 180));
+    const ms = delayMs != null ? delayMs : (ivSec * 1000);
+    islandAutoState.nextAt = Date.now() + ms;
+    islandAutoState.timerId = setTimeout(() => runIslandAutoCycle(), ms);
+  }
+
+  async function runIslandAutoCycle() {
+    if (!islandAutoState.enabled || islandAutoState.busy) return;
+    islandAutoState.busy = true;
+    let backoffMs = null;
+    try {
+      const res = await window.collectIslandGold();
+      if (res && res.ok) {
+        const goldTxt = res.data?.collected_gold != null ? (' (+' + Number(res.data.collected_gold).toLocaleString() + ' Vàng)') : '';
+        islandAutoState.lastMsg = '🪙 ' + (res.message || 'Đã thu vàng trên đảo!') + goldTxt;
+        pushAutoLog('🪙 [Đảo Rồng] ' + (res.message || 'Đã thu vàng trên đảo!') + goldTxt);
+      } else if (res && res.needCaptcha) {
+        return;
+      } else {
+        islandAutoState.lastMsg = '⚠️ ' + (res?.error || 'Lỗi thu vàng');
+        pushAutoLog('⚠️ [Đảo Rồng] ' + (res?.error || 'Lỗi thu vàng'));
+        backoffMs = 30000;
+      }
+    } catch (err) {
+      islandAutoState.lastMsg = '⚠️ Lỗi Auto Đảo: ' + (err?.message || err);
+      pushAutoLog('⚠️ [Đảo Rồng] Lỗi: ' + (err?.message || err));
+      backoffMs = 30000;
+    } finally {
+      islandAutoState.busy = false;
+      scheduleNextIslandTick(backoffMs);
+      if (typeof window.renderIslandTab === 'function') window.renderIslandTab();
+      notifyAutoUi();
+    }
+  }
+
+  window.getIslandAutoState = () => ({
+    enabled: islandAutoState.enabled,
+    busy: islandAutoState.busy,
+    nextAt: islandAutoState.nextAt,
+    cfg: Object.assign({}, islandAutoState.cfg),
+    lastMsg: islandAutoState.lastMsg,
+  });
+
+  window.updateIslandAutoCfg = (patch) => {
+    islandAutoState.cfg = Object.assign(defaultIslandCfg(), islandAutoState.cfg || {}, patch || {});
+    saveIslandAutoCfg();
+    if (patch && typeof patch.enabled === 'boolean') {
+      islandAutoState.enabled = patch.enabled;
+      if (patch.enabled) {
+        islandAutoState.lastMsg = '▶️ Đã BẬT Auto Thu Vàng Đảo Rồng.';
+        pushAutoLog('▶️ [Đảo Rồng] Đã BẬT Auto Thu Vàng.');
+        runIslandAutoCycle();
+      } else {
+        if (islandAutoState.timerId) { clearTimeout(islandAutoState.timerId); islandAutoState.timerId = null; }
+        islandAutoState.nextAt = 0;
+        islandAutoState.lastMsg = '⏹️ Đã DỪNG Auto Thu Vàng.';
+        pushAutoLog('⏹️ [Đảo Rồng] Đã DỪNG Auto Thu Vàng.');
+        notifyAutoUi();
+      }
+    } else {
+      if (islandAutoState.enabled) scheduleNextIslandTick();
+      notifyAutoUi();
+    }
+    if (typeof window.renderIslandTab === 'function') window.renderIslandTab();
+  };
+
   const hasAnyBreedLoopEnabled = () => {
     const bSlots = autoState.cfg.breedSlots || {};
     const hSlots = autoState.cfg.hatchSlots || {};
@@ -1343,6 +1469,12 @@ function buildUserscript() {
   });
   window.addEventListener('message', e => {
     if (e.data === 'DR_HELPER_REFRESH') liveSyncPortal(false);
+    if (e.data && e.data.type === 'DR_ARENA_CACHE_UPDATED' && typeof window.onArenaCombatLoaded === 'function') {
+      window.onArenaCombatLoaded(window.__PORTAL_COMBAT__, e.data.userId || '', e.data);
+    }
+    if (e.data && e.data.type === 'DR_ARENA_CLOUD_STATUS' && typeof window.onArenaCloudStatus === 'function') {
+      window.onArenaCloudStatus(e.data);
+    }
   });
 
   // Auto-sync on initial open and resume Auto if it was enabled before reload
@@ -1354,6 +1486,10 @@ function buildUserscript() {
     if (farmAutoState.cfg.enabled && !farmAutoState.enabled) {
       farmAutoState.enabled = true;
       runFarmAutoCycle(false);
+    }
+    if (islandAutoState.cfg.enabled && !islandAutoState.enabled) {
+      islandAutoState.enabled = true;
+      runIslandAutoCycle();
     }
   }, 120);
 })();
@@ -1375,6 +1511,177 @@ function buildUserscript() {
   'use strict';
   if (window.__DR_HELPER_INSTALLED__) return;
   window.__DR_HELPER_INSTALLED__ = true;
+
+  let iframe = null;
+  const ARENA_CACHE_KEY = 'dr_arena_opp_cache_v1';
+  const SUPABASE_CFG_KEY = 'dr_arena_supabase_cfg_v1';
+  const DEFAULT_SUPABASE_URL = 'https://vcxroiwdbmrosvtzbiwv.supabase.co';
+  const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZjeHJvaXdkYm1yb3N2dHpiaXd2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwMzU1ODgsImV4cCI6MjExMjYxMTU4OH0.yVc0T4XQYz3xgL4GvFEZrfkEo1i2Ku36_DQu2Vl7Ig0';
+
+  function getSupabaseCfg() {
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(SUPABASE_CFG_KEY) || '{}') || {}; } catch (e) { saved = {}; }
+    const url = String(saved.url || DEFAULT_SUPABASE_URL || '').trim().replace(/\\/+$/, '');
+    const key = String(saved.anonKey || DEFAULT_SUPABASE_ANON_KEY || '').trim();
+    return { url, key, configured: !!(url && key) };
+  }
+
+  const _rawFetch = typeof window.fetch === 'function' ? window.fetch.bind(window) : null;
+
+  async function pushArenaOpponentToSupabase(key, entry) {
+    const cfg = getSupabaseCfg();
+    if (!cfg.configured || !_rawFetch || !entry || !entry.rounds) return;
+    try {
+      await _rawFetch(cfg.url + '/rest/v1/rpc/upsert_arena_opponent', {
+        method: 'POST',
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': 'Bearer ' + cfg.key,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({
+          p_user_id: String(entry.user_id || key),
+          p_name: String(entry.name || ''),
+          p_elo: Number(entry.elo || 0) || 0,
+          p_rounds: entry.rounds,
+        }),
+      });
+    } catch (e) {}
+  }
+
+  let _lastCloudSyncAt = 0;
+  async function syncSharedArenaCacheFromSupabase(force) {
+    const cfg = getSupabaseCfg();
+    if (!cfg.configured || !_rawFetch) return;
+    if (!force && (Date.now() - _lastCloudSyncAt) < 12000) return;
+    _lastCloudSyncAt = Date.now();
+    try {
+      const res = await _rawFetch(cfg.url + '/rest/v1/arena_opponent_cache?select=user_id,name,elo,rounds,updated_at&order=updated_at.desc&limit=300', {
+        method: 'GET',
+        headers: {
+          'apikey': cfg.key,
+          'Authorization': 'Bearer ' + cfg.key,
+        },
+      });
+      if (!res.ok) {
+        if (iframe && iframe.contentWindow) {
+          iframe.contentWindow.postMessage({ type: 'DR_ARENA_CLOUD_STATUS', ok: false, error: 'HTTP ' + res.status }, '*');
+        }
+        return;
+      }
+      const rows = await res.json();
+      if (!Array.isArray(rows)) return;
+      let cache = {};
+      try { cache = JSON.parse(localStorage.getItem(ARENA_CACHE_KEY) || '{}') || {}; } catch (e) { cache = {}; }
+      rows.forEach(row => {
+        const k = String(row.user_id || '').trim();
+        if (!k || !row.rounds || typeof row.rounds !== 'object') return;
+        const prev = (cache[k] && typeof cache[k] === 'object') ? cache[k] : {};
+        const rowTs = row.updated_at ? Date.parse(row.updated_at) || 0 : 0;
+        const prevTs = Number(prev.updatedAt || 0);
+        const mergedRounds = (rowTs >= prevTs)
+          ? Object.assign({}, prev.rounds || {}, row.rounds || {})
+          : Object.assign({}, row.rounds || {}, prev.rounds || {});
+        cache[k] = {
+          user_id: k,
+          name: row.name || prev.name || k,
+          elo: Number(row.elo || prev.elo || 0),
+          updatedAt: Math.max(rowTs, prevTs, Date.now()),
+          rounds: mergedRounds,
+        };
+      });
+      try { localStorage.setItem(ARENA_CACHE_KEY, JSON.stringify(cache)); } catch (e) {}
+      if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.postMessage({ type: 'DR_ARENA_CACHE_UPDATED', cloudSynced: true, cloudCount: rows.length }, '*');
+      }
+    } catch (e) {
+      if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.postMessage({ type: 'DR_ARENA_CLOUD_STATUS', ok: false, error: e?.message || 'Lỗi kết nối' }, '*');
+      }
+    }
+  }
+
+  // Passive listener on Portal's own fetch() to cache Arena opponent teams & skills after each fight / card_battle
+  const _cardBattleUidBySession = {};
+  const _mapArenaTeamUnits = (arr) => arr.map(u => ({
+    speciesId: parseInt(String(u.species_id || '').replace(/[^0-9]/g, ''), 10) || 0,
+    name_vi: u.name_vi || '',
+    level: Number(u.level || 1),
+    stars: Number(u.stars || 0),
+    max_hp: Number(u.max_hp || 0),
+    atk: Number(u.atk || 0),
+    spd: Number(u.spd || 0),
+    skills: Array.isArray(u.skills) ? u.skills.map(sk => sk && (sk.id || sk.name_vi || '')).filter(Boolean) : [],
+  }));
+  const _saveArenaRounds = (targetUid, p2Name, eloVal, newRoundsObj) => {
+    const key = targetUid || (p2Name ? ('name:' + p2Name) : '');
+    if (!key || !newRoundsObj || !Object.keys(newRoundsObj).length) return;
+    let cache = {};
+    try { cache = JSON.parse(localStorage.getItem(ARENA_CACHE_KEY) || '{}') || {}; } catch (e) { cache = {}; }
+    const prev = (cache[key] && typeof cache[key] === 'object') ? cache[key] : {};
+    const roundsObj = Object.assign({}, prev.rounds || {}, newRoundsObj);
+    cache[key] = {
+      user_id: targetUid || prev.user_id || '',
+      name: p2Name || prev.name || key,
+      elo: Number(eloVal || prev.elo || 0),
+      updatedAt: Date.now(),
+      rounds: roundsObj,
+    };
+    try { localStorage.setItem(ARENA_CACHE_KEY, JSON.stringify(cache)); } catch (e) {}
+    pushArenaOpponentToSupabase(key, cache[key]);
+    if (iframe && iframe.contentWindow) {
+      try { iframe.contentWindow.postMessage({ type: 'DR_ARENA_CACHE_UPDATED', userId: key }, '*'); } catch (e) {}
+    }
+  };
+
+  if (_rawFetch && !window.__DR_ARENA_FETCH_HOOKED__) {
+    window.__DR_ARENA_FETCH_HOOKED__ = true;
+    const _origFetch = _rawFetch;
+    window.fetch = async function(input, init) {
+      const res = await _origFetch(input, init);
+      try {
+        const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+        const isFight = url.includes('/api/portal/me/arena/fight');
+        const isCardBattle = url.includes('/api/portal/me/arena/card_battle/');
+        if (isFight || isCardBattle) {
+          let targetUid = '';
+          let reqSessionId = '';
+          if (init && typeof init.body === 'string') {
+            try {
+              const reqJson = JSON.parse(init.body);
+              if (reqJson && reqJson.target_user_id != null) targetUid = String(reqJson.target_user_id);
+              if (reqJson && reqJson.session_id) reqSessionId = String(reqJson.session_id);
+            } catch (e) {}
+          }
+          const clone = res.clone();
+          clone.json().then(data => {
+            if (!data || !data.ok) return;
+            const eloVal = data.settled?.p2_elo_after || data.settled?.p2_elo_before || 0;
+            if (data.replay && Array.isArray(data.replay.rounds)) {
+              const newRounds = {};
+              data.replay.rounds.forEach(r => {
+                const p2 = r.replay && Array.isArray(r.replay.p2_team) ? r.replay.p2_team : null;
+                if (p2 && p2.length) newRounds[String(r.round_no || 1)] = _mapArenaTeamUnits(p2);
+              });
+              _saveArenaRounds(targetUid, data.replay.p2_name || '', eloVal, newRounds);
+            }
+            if (isCardBattle && data.board) {
+              const b = data.board;
+              const sessId = b.session_id || reqSessionId || '';
+              if (targetUid && sessId) _cardBattleUidBySession[sessId] = targetUid;
+              const resolvedUid = targetUid || (sessId && _cardBattleUidBySession[sessId]) || '';
+              if (b.round_no && Array.isArray(b.p2_team) && b.p2_team.length) {
+                const newRounds = {};
+                newRounds[String(b.round_no)] = _mapArenaTeamUnits(b.p2_team);
+                _saveArenaRounds(resolvedUid, b.p2_name || '', eloVal, newRounds);
+              }
+            }
+          }).catch(() => {});
+        }
+      } catch (e) {}
+      return res;
+    };
+  }
 
   const INNER_HTML = ${JSON.stringify(innerHtml)};
 
@@ -1414,7 +1721,6 @@ function buildUserscript() {
     flexDirection: 'column',
   });
 
-  let iframe = null;
   function mountIframe() {
     if (iframe) return false;
     iframe = document.createElement('iframe');
@@ -1431,7 +1737,9 @@ function buildUserscript() {
 
   function openOverlay() {
     const created = mountIframe();
+    syncSharedArenaCacheFromSupabase(false);
     if (!created && iframe && iframe.contentWindow) {
+      iframe.contentWindow.postMessage({ type: 'DR_ARENA_CACHE_UPDATED' }, '*');
       iframe.contentWindow.postMessage('DR_HELPER_REFRESH', '*');
     }
     overlay.style.display = 'flex';
@@ -1476,6 +1784,7 @@ function buildUserscript() {
   fab.addEventListener('click', toggleOverlay);
   window.addEventListener('message', (e) => {
     if (e.data === 'DR_HELPER_CLOSE') closeOverlay();
+    else if (e.data && e.data.type === 'DR_SYNC_ARENA_CLOUD') syncSharedArenaCacheFromSupabase(!!e.data.force);
     else if (e.data && e.data.type === 'DR_AUTO_STATUS') {
       const m = e.data.modes;
       if (m && m.needCaptcha) {

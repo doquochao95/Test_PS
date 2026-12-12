@@ -984,8 +984,9 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
 }
 .enemy-mini {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
   background: var(--inset);
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
@@ -1298,6 +1299,7 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
     <button class="tab-btn" onclick="switchTab('table')">📊 Bách Khoa</button>
     <button class="tab-btn" onclick="switchTab('ai')">🤖 AI Tìm Kiếm</button>
     <button class="tab-btn" onclick="switchTab('farm')">🌱 Vườn Cây</button>
+    <button class="tab-btn" onclick="switchTab('island')">🏝️ Đảo Rồng</button>
     <button class="tab-btn" onclick="switchTab('storage')">🎒 Kho Rồng</button>
     <button class="tab-btn" onclick="switchTab('breed')">🥚 Lai Ấp</button>
     <button class="tab-btn" onclick="switchTab('squads')">🛡️ Đội Hình</button>
@@ -1450,6 +1452,13 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
     </div>
   </div>
 
+  <!-- TAB 7B: ISLAND (DAO RONG) -->
+  <div id="view-island" class="view">
+    <div style="flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
+      <div id="island-body"></div>
+    </div>
+  </div>
+
   <!-- TAB 8: STORAGE (KHO RONG) -->
   <div id="view-storage" class="view">
     <div style="flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
@@ -1540,6 +1549,15 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
             <span id="ct-camp-loading" style="font-size:11.5px;color:var(--muted)"></span>
           </div>
           <div id="ct-camp-info" style="font-size:11.5px;color:var(--muted);line-height:1.45"></div>
+        </div>
+        <div id="ct-arena-bar" style="display:none;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 12px;flex-direction:column;gap:6px">
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">
+            <span style="font-size:12px;font-weight:700;color:var(--gold-light)">🏟️ Đối thủ Arena:</span>
+            <select id="ct-arena-opp" onchange="onArenaOpponentChange()" style="min-width:280px"></select>
+            <button type="button" onclick="syncArenaCloudNow()" style="background:rgba(16,185,129,.16);color:#6ee7b7;border:1px solid rgba(52,211,153,.45);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11.5px;font-weight:700">🔄 Đồng bộ Cloud</button>
+            <span id="ct-arena-cloud-status" style="font-size:11px;color:var(--muted)"></span>
+          </div>
+          <div id="ct-arena-opp-info" style="font-size:11.5px;color:var(--muted)"></div>
         </div>
         <div id="matrix-wrap" class="matrix-box" style="display:none"></div>
         <div>
@@ -2128,6 +2146,8 @@ DATA.dragons.forEach(d => {
 });
 let manualCounterOverrides = new Array(9).fill(null);
 let manualCounterUidOverrides = new Array(9).fill('');
+let enemySkillOverrides = Array.from({ length: 9 }, () => null);
+let enemyLastSpeciesIds = new Array(9).fill(0);
 
 let _uiRestoring = false;
 const UI_STATE_KEY = 'dr_ui_state_v1';
@@ -2429,7 +2449,7 @@ function switchTab(name) {
   }
   document.querySelectorAll('header .tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-  const idx = { graph: 0, table: 1, ai: 2, farm: 3, storage: 4, breed: 5, squads: 6 }[targetTab] || 0;
+  const idx = { graph: 0, table: 1, ai: 2, farm: 3, island: 4, storage: 5, breed: 6, squads: 7 }[targetTab] || 0;
   const tabBtns = document.querySelectorAll('header .tab-btn');
   if (tabBtns[idx]) tabBtns[idx].classList.add('active');
   const viewEl = document.getElementById('view-' + targetTab);
@@ -2437,6 +2457,7 @@ function switchTab(name) {
   if (targetTab === 'table') switchTableSubTab(tbSub || _curTableSubTab);
   if (targetTab === 'ai') runAiAssistant();
   if (targetTab === 'farm') renderFarmTab();
+  if (targetTab === 'island') renderIslandTab();
   if (targetTab === 'storage') renderStorageTab();
   if (targetTab === 'breed') switchBreedSubTab(sub || _curBreedSubTab);
   if (targetTab === 'squads') switchSquadsSubTab(sqSub || _curSquadsSubTab);
@@ -3281,6 +3302,11 @@ window.renderPortalPlayerBar = function() {
     if (modes.hatchCount > 0) autoPills += '<button type="button" data-tab="breed" onclick="switchTab(this.dataset.tab)" class="pbar-pill" style="cursor:pointer;border-color:rgba(56,189,248,.55);background:rgba(56,189,248,.14);color:#7dd3fc">🐣 Ấp (' + modes.hatchCount + ' ô)</button>';
     if (modes.recallOn) autoPills += '<button type="button" data-tab="storage" onclick="switchTab(this.dataset.tab)" class="pbar-pill" style="cursor:pointer;border-color:rgba(167,139,250,.55);background:rgba(167,139,250,.14);color:#c4b5fd">🔮 Phân rã ≤' + farmEsc(modes.recallMax) + '</button>';
     if (modes.farmOn) autoPills += '<button type="button" data-tab="farm" onclick="switchTab(this.dataset.tab)" class="pbar-pill" style="cursor:pointer;border-color:rgba(52,211,153,.55);background:rgba(16,185,129,.14);color:#6ee7b7">🌱 Vườn Cây</button>';
+    if (modes.islandOn) {
+      const iv = Number(modes.islandIntervalSec || 180);
+      const ivTxt = iv >= 60 ? (Math.round(iv / 60 * 10) / 10) + 'p' : iv + 's';
+      autoPills += '<button type="button" data-tab="island" onclick="switchTab(this.dataset.tab)" class="pbar-pill" style="cursor:pointer;border-color:rgba(251,191,36,.55);background:rgba(245,158,11,.14);color:#fcd34d">🪙 Thu vàng (' + ivTxt + ')</button>';
+    }
     if (!modes.any) autoPills += '<span class="pbar-pill" style="color:var(--muted)">🤖 Auto: Đang tắt</span>';
     if (modes.needCaptcha) autoPills += '<button type="button" onclick="openCaptchaModal()" class="pbar-pill" style="cursor:pointer;border-color:rgba(248,113,113,.75);background:rgba(248,113,113,.18);color:#fca5a5;font-weight:700">🛡️ Cần CAPTCHA</button>';
     autoPills += '<button type="button" onclick="openAutoLogModal()" class="pbar-pill" style="cursor:pointer;border-color:var(--border-strong);background:var(--elevated);color:var(--gold-light)">📋 Log Auto' + (logCnt ? ' (' + logCnt + ')' : '') + '</button>';
@@ -3496,6 +3522,161 @@ window.uiPlantFarmBtn = function(btn) {
   const s = btn.getAttribute('data-slot');
   const g = btn.getAttribute('data-garden') || 'normal';
   window.uiPlantFarm(s ? parseInt(s, 10) : null, g);
+};
+
+window.uiCollectIslandGold = async function(btn) {
+  if (typeof window.collectIslandGold !== 'function') return;
+  const orig = btn.textContent;
+  btn.disabled = true; btn.textContent = '⏳ Đang thu...';
+  const msgEl = document.getElementById('island-action-msg');
+  try {
+    const res = await window.collectIslandGold();
+    if (msgEl) {
+      msgEl.innerHTML = res.ok
+        ? '<span style="color:var(--green)">✅ ' + farmEsc(res.message || 'Đã thu vàng!') + '</span>'
+        : '<span style="color:var(--red)">⚠️ ' + farmEsc(res.error || 'Lỗi thu vàng') + '</span>';
+    }
+  } finally {
+    btn.disabled = false; btn.textContent = orig;
+  }
+};
+
+window.renderIslandTab = function() {
+  const body = document.getElementById('island-body');
+  if (!body) return;
+  const df = window.__PORTAL_DRAGONS_FULL__;
+  if (!df || !Array.isArray(df.dragons)) {
+    const isUserscript = typeof window.collectIslandGold === 'function' || !!document.getElementById('btn-live-sync');
+    if (isUserscript) {
+      const errNote = window.__PORTAL_DRAGONS_FULL_ERR__
+        ? '<div style="color:var(--red);margin-bottom:8px">⚠️ ' + farmEsc(window.__PORTAL_DRAGONS_FULL_ERR__) + '</div>'
+        : '';
+      body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">'
+        + errNote
+        + '⏳ Chưa có dữ liệu Đảo Rồng từ Portal. '
+        + '<button onclick="document.getElementById(&quot;btn-live-sync&quot;)?.click()" style="margin-left:8px;background:#1a5a3e;color:#fff;border:1px solid #2a8a5e;border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700">🔄 Đồng bộ ngay</button>'
+        + '</div>';
+    } else {
+      body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">'
+        + '🏝️ Tab <b>Đảo Rồng</b> chỉ hoạt động khi mở trực tiếp trên <b>Web Portal</b> qua Userscript.'
+        + '</div>';
+    }
+    return;
+  }
+
+  const player = df.player || window.__PORTAL_PLAYER__ || {};
+  const maxIslands = Number(player.max_islands || 1);
+  const islandState = (typeof window.getIslandAutoState === 'function' ? window.getIslandAutoState() : null) || {};
+  const cfg = islandState.cfg || {};
+  const curInterval = Number(cfg.intervalSec || 180);
+  const canAuto = typeof window.updateIslandAutoCfg === 'function';
+
+  const islandDragons = df.dragons.filter(d => d && (d.habitat_info != null || d.habitat_id != null || d.on_island));
+  const totalGoldPerMin = islandDragons.reduce((s, d) => s + Number(d.gold_per_min || 0), 0);
+
+  // Group by island_slot -> habitat_id
+  const islandMap = new Map();
+  islandDragons.forEach(d => {
+    const hi = d.habitat_info || {};
+    const islSlot = Number(hi.island_slot || 1);
+    const habId = Number(hi.habitat_id || d.habitat_id || 0);
+    if (!islandMap.has(islSlot)) islandMap.set(islSlot, new Map());
+    const habMap = islandMap.get(islSlot);
+    if (!habMap.has(habId)) {
+      habMap.set(habId, {
+        habitat_id: habId,
+        grid_slot: hi.grid_slot ?? '?',
+        element_emoji: hi.element_emoji || '🏝️',
+        element_name: hi.element_name || hi.element || 'Habitat',
+        level: hi.level || 1,
+        dragons: [],
+      });
+    }
+    habMap.get(habId).dragons.push(d);
+  });
+
+  const sortedIslands = Array.from(islandMap.entries()).sort((a, b) => a[0] - b[0]);
+  const ivOpts = [
+    [30, '30 giây'],
+    [60, '1 phút'],
+    [180, '3 phút'],
+    [300, '5 phút'],
+    [600, '10 phút'],
+  ].map(([sec, lbl]) => '<option value="' + sec + '"' + (curInterval === sec ? ' selected' : '') + '>' + lbl + '</option>').join('');
+
+  const nextStr = (islandState.enabled && islandState.nextAt > Date.now())
+    ? ' • Lần tới: <b>' + Math.max(1, Math.ceil((islandState.nextAt - Date.now()) / 1000)) + 's</b>'
+    : '';
+
+  const controlsHtml =
+    '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px">'
+    + '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">'
+      + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+        + '<span style="font-size:15px;font-weight:700;color:var(--gold-light)">🏝️ Đảo Rồng</span>'
+        + '<span class="pbar-pill">🏝️ Đảo: <b>' + sortedIslands.length + '/' + maxIslands + '</b></span>'
+        + '<span class="pbar-pill">🐉 Trên đảo: <b>' + islandDragons.length + '</b></span>'
+        + '<span class="pbar-pill" style="border-color:rgba(251,191,36,.45);color:#fcd34d">🪙 Sản lượng: <b>' + totalGoldPerMin.toLocaleString() + '/phút</b> (~' + (totalGoldPerMin * 60).toLocaleString() + '/giờ)</span>'
+      + '</div>'
+      + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+        + '<button type="button" onclick="uiCollectIslandGold(this)" style="background:rgba(245,158,11,.22);color:#fcd34d;border:1px solid rgba(251,191,36,.55);border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700">🪙 Thu Vàng Ngay</button>'
+        + (canAuto
+            ? '<label style="display:inline-flex;align-items:center;gap:6px;background:var(--inset);border:1px solid ' + (islandState.enabled ? 'rgba(52,211,153,.6)' : 'var(--border)') + ';border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px;font-weight:700;color:' + (islandState.enabled ? '#6ee7b7' : 'var(--text)') + '">'
+              + '<input type="checkbox" ' + (islandState.enabled ? 'checked' : '') + ' onchange="window.updateIslandAutoCfg({enabled:this.checked})"> 🤖 Auto Thu Vàng'
+              + '</label>'
+              + '<select onchange="window.updateIslandAutoCfg({intervalSec:parseInt(this.value,10)})" style="background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px" title="Chu kỳ tự động thu vàng">'
+              + ivOpts
+              + '</select>'
+            : '')
+      + '</div>'
+    + '</div>'
+    + '<div id="island-action-msg" style="font-size:11.5px;color:var(--muted)">'
+      + (islandState.lastMsg ? farmEsc(islandState.lastMsg) : 'Mẹo: Bật Auto Thu Vàng để tự động thu vàng định kỳ trên toàn bộ các đảo.')
+      + nextStr
+    + '</div>'
+    + '</div>';
+
+  const islandsHtml = sortedIslands.length
+    ? sortedIslands.map(([islSlot, habMap]) => {
+        const habs = Array.from(habMap.values()).sort((a, b) => Number(a.grid_slot) - Number(b.grid_slot));
+        const islGpm = habs.reduce((s, h) => s + h.dragons.reduce((ds, d) => ds + Number(d.gold_per_min || 0), 0), 0);
+        const islDragCount = habs.reduce((s, h) => s + h.dragons.length, 0);
+        const habCards = habs.map(h => {
+          const hGpm = h.dragons.reduce((s, d) => s + Number(d.gold_per_min || 0), 0);
+          const dragRows = h.dragons.map(d => {
+            const st = String(d.status || 'IDLE').toUpperCase();
+            const stColor = st === 'IDLE' ? '#6ee7b7' : (st === 'BREEDING' ? '#f472b6' : '#fcd34d');
+            const stText = st === 'IDLE' ? 'Rảnh' : (st === 'BREEDING' ? 'Đang lai' : (st === 'EXPEDITION' ? 'Thám hiểm' : st));
+            return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px;background:var(--panel);border:1px solid var(--border-subtle);border-radius:6px;font-size:11.5px">'
+              + '<div style="display:flex;align-items:center;gap:6px;min-width:0">'
+                + (d.sprite ? '<img src="' + farmEsc(d.sprite) + '" style="width:24px;height:24px;border-radius:5px;object-fit:cover">' : '')
+                + '<span style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + farmEsc(d.name_display || d.name_vi || ('#' + d.species_id)) + '</span>'
+                + '<span style="color:var(--muted);font-size:10.5px">Lv.' + Number(d.effective_level || d.level || 1) + '</span>'
+              + '</div>'
+              + '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0">'
+                + '<span style="color:#fcd34d;font-weight:700">🪙 ' + Number(d.gold_per_min || 0) + '/p</span>'
+                + '<span style="color:' + stColor + ';font-size:10.5px">' + farmEsc(stText) + '</span>'
+              + '</div>'
+            + '</div>';
+          }).join('');
+          return '<div style="background:var(--inset);border:1px solid var(--border-subtle);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:6px">'
+            + '<div style="display:flex;align-items:center;justify-content:space-between;font-size:12px">'
+              + '<span><b>' + farmEsc(h.element_emoji + ' ' + h.element_name) + '</b> <span style="color:var(--muted)">(Ô #' + farmEsc(String(h.grid_slot)) + ' • Lv.' + h.level + ')</span></span>'
+              + '<span style="color:#fcd34d;font-weight:700">🪙 ' + hGpm + '/p</span>'
+            + '</div>'
+            + '<div style="display:flex;flex-direction:column;gap:4px">' + dragRows + '</div>'
+          + '</div>';
+        }).join('');
+        return '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px">'
+          + '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">'
+            + '<span style="font-size:13.5px;font-weight:700;color:var(--text)">🏝️ Đảo #' + islSlot + ' <span style="color:var(--muted);font-weight:500;font-size:12px">(' + habs.length + ' habitat • ' + islDragCount + ' rồng)</span></span>'
+            + '<span style="font-size:12px;color:#fcd34d;font-weight:700">🪙 ' + islGpm.toLocaleString() + '/phút</span>'
+          + '</div>'
+          + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px">' + habCards + '</div>'
+        + '</div>';
+      }).join('')
+    : '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">Chưa có rồng nào được đặt trên đảo.</div>';
+
+  body.innerHTML = controlsHtml + islandsHtml;
 };
 
 window.renderFarmTab = function() {
@@ -4380,7 +4561,7 @@ window.uiBuildStrongestSquads = function() {
   const { list, map } = getOwnedUidPool();
   const ctx = getBattleContextMeta(m);
   const avail = list.filter(x => !(m === 'arena' && x.banned));
-  const numTeams = m === 'arena' ? 3 : 1;
+  const numTeams = m === 'arena' ? 3 : Math.min(3, Math.max(1, Math.floor(avail.length / 3)));
   if (avail.length < 3) {
     window._squadEditor.compareBanner = '⚠️ Chưa đủ 3 rồng sở hữu để xếp đội hình.';
     renderSquadsTab();
@@ -4486,16 +4667,27 @@ window.uiSaveSquadsEditor = async function(btn) {
   if (typeof window.saveExactSquadsToPortal !== 'function') return;
   const m = window._squadEditor.mode || 'arena';
   const sq = ensureSquadEditorState(m);
-  const numTeams = m === 'arena' ? 3 : 1;
+  const numTeams = 3;
   const used = new Set();
   for (let t = 1; t <= numTeams; t++) {
-    for (let s = 1; s <= 3; s++) {
-      const u = sq[String(t)]?.[String(s)];
-      if (!u) {
+    const slotVals = [1, 2, 3].map(s => sq[String(t)]?.[String(s)] || '');
+    const filled = slotVals.filter(Boolean).length;
+    if (m === 'arena' || t === 1) {
+      if (filled < 3) {
+        const emptySlot = slotVals.findIndex(v => !v) + 1;
         const el = document.getElementById('squads-save-msg');
-        if (el) el.innerHTML = '<span style="color:var(--red)">❌ Đội #' + t + ' Slot #' + s + ' đang trống!</span>';
+        if (el) el.innerHTML = '<span style="color:var(--red)">❌ Đội #' + t + ' Slot #' + emptySlot + ' đang trống!</span>';
         return;
       }
+    } else if (filled > 0 && filled < 3) {
+      const emptySlot = slotVals.findIndex(v => !v) + 1;
+      const el = document.getElementById('squads-save-msg');
+      if (el) el.innerHTML = '<span style="color:var(--red)">❌ Đội #' + t + ' chưa đủ 3 rồng (Slot #' + emptySlot + ' trống)!</span>';
+      return;
+    }
+    for (let s = 1; s <= 3; s++) {
+      const u = sq[String(t)]?.[String(s)];
+      if (!u) continue;
       if (used.has(u)) {
         const el = document.getElementById('squads-save-msg');
         if (el) el.innerHTML = '<span style="color:var(--red)">❌ Có rồng bị trùng giữa các slot!</span>';
@@ -4580,7 +4772,7 @@ window.renderSquadsTab = function() {
 
   const m = window._squadEditor.mode || 'arena';
   const sq = ensureSquadEditorState(m);
-  const numTeams = m === 'arena' ? 3 : 1;
+  const numTeams = 3;
   const ctx = getBattleContextMeta(m);
   const cat = getSkillCatalog();
 
@@ -4598,12 +4790,12 @@ window.renderSquadsTab = function() {
     const slotUids = [1, 2, 3].map(s => sq[String(t)]?.[String(s)] || '');
     const an = analyzeSquadTrio(slotUids, map, ctx);
     grandCp += an.totalCp;
-    const teamTitle = m === 'arena' ? (t === 1 ? 'Đội Trước (#1)' : (t === 2 ? 'Đội Giữa (#2)' : 'Đội Sau (#3)')) : 'Đội Hình Campaign';
-    const swapBtns = m === 'arena'
-      ? [1, 2, 3].filter(o => o !== t).map(o =>
-          '<button type="button" onclick="uiSwapWholeSquads(' + t + ',' + o + ')" style="background:var(--elevated);color:var(--muted);border:1px solid var(--border);border-radius:5px;padding:2px 7px;cursor:pointer;font-size:10.5px">⇅ Đổi Đội #' + o + '</button>'
-        ).join('')
-      : '';
+    const teamTitle = m === 'arena'
+      ? (t === 1 ? 'Đội Trước (#1)' : (t === 2 ? 'Đội Giữa (#2)' : 'Đội Sau (#3)'))
+      : ('Đội Campaign #' + t + (t > 1 ? ' (Ải nhiều lane)' : ''));
+    const swapBtns = [1, 2, 3].filter(o => o !== t).map(o =>
+      '<button type="button" onclick="uiSwapWholeSquads(' + t + ',' + o + ')" style="background:var(--elevated);color:var(--muted);border:1px solid var(--border);border-radius:5px;padding:2px 7px;cursor:pointer;font-size:10.5px">⇅ Đổi Đội #' + o + '</button>'
+    ).join('');
 
     const slotsHtml = [1, 2, 3].map(s => {
       const curUid = sq[String(t)]?.[String(s)] || '';
@@ -4824,7 +5016,7 @@ function openOwnedModal() {
 }
 function closeOwnedModal() {
   document.getElementById('owned-modal').classList.remove('open');
-  renderCounter();
+  renderCounter(true);
 }
 
 function openPortalImportModal() {
@@ -4897,7 +5089,7 @@ function applyPortalImport() {
     renderGraph();
     renderTree();
     renderCalc();
-    renderCounter();
+    renderCounter(true);
     renderTable();
     if (selectedId) selectDragon(selectedId);
     return;
@@ -4959,7 +5151,7 @@ function applyPortalImport() {
   if (chk) chk.checked = true;
   const playerName = me.player?.display_name || me.player?.username || me.player?.name || '';
   msgEl.innerHTML = '<span style="color:var(--green)">✅ Đã đồng bộ' + (playerName ? ' tài khoản <b>' + playerName + '</b>' : '') + ': <b>' + ids.length + ' loài</b>' + (bagCount ? ' (' + bagCount + ' con trong túi)' : '') + '! Đã tự bật lọc trong <b>⚔️ Khắc Chế 3v3</b>.</span>';
-  renderCounter();
+  renderCounter(true);
   renderTable();
   if (selectedId) selectDragon(selectedId);
 }
@@ -5008,12 +5200,16 @@ function analyze1v1(my, enemy) {
 
   let worstDef = 0.5;
   const def2xBy = [];
-  enElems.forEach(el => {
+  const customSkillElems = enemy._customSkills
+    ? Array.from(new Set((enemy.skills || []).map(s => getSkillElementKey(s)).filter(Boolean)))
+    : null;
+  const defElems = (customSkillElems && customSkillElems.length) ? customSkillElems : enElems;
+  defElems.forEach(el => {
     const m = getMultiplier(el, myPrim);
     if (m > worstDef) worstDef = m;
     if (m === 2) def2xBy.push(el);
   });
-  if (!enElems.length) worstDef = 1;
+  if (!defElems.length) worstDef = 1;
 
   const off2xSkills = enPrim
     ? getAllowedSkillsForDragon(my).filter(s => getMultiplier(getSkillElementKey(s), enPrim) === 2)
@@ -5099,11 +5295,170 @@ function scoreCandidateForSlot(my, enemies, slotIdx, mode, ownedOnly, ctx) {
   return { dragon: my, total, elScore, statScore, m1, cover2x, safeCount };
 }
 
+function getArenaOpponentCache() {
+  try {
+    const raw = localStorage.getItem('dr_arena_opp_cache_v1');
+    const parsed = raw ? JSON.parse(raw) : {};
+    return (parsed && typeof parsed === 'object') ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function populateArenaOpponents(comb) {
+  const sel = document.getElementById('ct-arena-opp');
+  if (!sel) return;
+  const curVal = sel.value;
+  const cache = getArenaOpponentCache();
+  const opps = Array.isArray(comb?.arena?.opponents) ? comb.arena.opponents : [];
+  const seen = new Set();
+  sel.innerHTML = '<option value="">-- Chọn đối thủ Arena --</option>';
+
+  const addOpt = (uid, name, elo, extra) => {
+    const k = String(uid || '');
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    const c = cache[k];
+    const rCnt = c?.rounds ? Object.keys(c.rounds).filter(r => Array.isArray(c.rounds[r]) && c.rounds[r].length).length : 0;
+    const tag = rCnt > 0 ? (' ✅ Đã lưu ' + rCnt + '/3 đội') : ' ○ Chưa đánh';
+    const eloTxt = elo ? (' • ELO ' + Number(elo).toLocaleString()) : '';
+    const o = document.createElement('option');
+    o.value = k;
+    o.textContent = (name || ('ID ' + k)) + eloTxt + (extra || '') + tag;
+    sel.appendChild(o);
+  };
+
+  opps.forEach(op => {
+    const uid = op.user_id ?? op.id ?? op.target_user_id ?? op.uid;
+    const name = op.display_name || op.username || op.name || op.p2_name || '';
+    const elo = op.elo ?? op.arena_elo ?? 0;
+    const cp = op.total_cp || op.cp || 0;
+    addOpt(uid, name, elo, cp ? (' • CP ' + Number(cp).toLocaleString()) : '');
+  });
+
+  Object.keys(cache).forEach(k => {
+    const c = cache[k];
+    if (c && !seen.has(k)) addOpt(k, c.name || k, c.elo || 0, ' (Lịch sử)');
+  });
+
+  if (curVal && seen.has(curVal)) sel.value = curVal;
+}
+
+window.toggleArenaCloudConfig = function() {
+  const box = document.getElementById('ct-arena-cloud-box');
+  if (!box) return;
+  const show = box.style.display === 'none';
+  box.style.display = show ? 'flex' : 'none';
+  if (show) {
+    try {
+      const cfg = JSON.parse(localStorage.getItem('dr_arena_supabase_cfg_v1') || '{}') || {};
+      const u = document.getElementById('ct-sb-url');
+      const k = document.getElementById('ct-sb-key');
+      if (u && cfg.url) u.value = cfg.url;
+      if (k && cfg.anonKey) k.value = cfg.anonKey;
+    } catch (e) {}
+  }
+};
+
+window.saveArenaCloudConfig = function() {
+  const url = (document.getElementById('ct-sb-url')?.value || '').trim().replace(/\\/+$/, '');
+  const anonKey = (document.getElementById('ct-sb-key')?.value || '').trim();
+  const st = document.getElementById('ct-arena-cloud-status');
+  try {
+    localStorage.setItem('dr_arena_supabase_cfg_v1', JSON.stringify({ url, anonKey }));
+  } catch (e) {}
+  if (!url || !anonKey) {
+    if (st) st.innerHTML = '<span style="color:#fcd34d">⚠️ Đã xóa cấu hình Cloud (chỉ dùng cache máy cá nhân).</span>';
+    return;
+  }
+  if (st) st.innerHTML = '<span style="color:#7dd3fc">⏳ Đang đồng bộ từ Supabase...</span>';
+  window.syncArenaCloudNow();
+};
+
+window.syncArenaCloudNow = function() {
+  const st = document.getElementById('ct-arena-cloud-status');
+  if (st) st.innerHTML = '<span style="color:#7dd3fc">⏳ Đang tải cache chung từ Supabase...</span>';
+  try { window.parent.postMessage({ type: 'DR_SYNC_ARENA_CLOUD', force: true }, '*'); } catch (e) {}
+};
+
+window.onArenaCloudStatus = function(payload) {
+  const st = document.getElementById('ct-arena-cloud-status');
+  if (!st) return;
+  if (payload && payload.ok === false) {
+    st.innerHTML = '<span style="color:var(--red)">❌ Lỗi Supabase: ' + farmEsc(payload.error || 'Không kết nối được') + '</span>';
+  }
+};
+
+window.onArenaCombatLoaded = function(comb, updatedUserId, meta) {
+  populateArenaOpponents(comb || window.__PORTAL_COMBAT__);
+  updateCampaignBarVisibility();
+  if (meta && meta.cloudSynced) {
+    const st = document.getElementById('ct-arena-cloud-status');
+    if (st) st.innerHTML = '<span style="color:var(--green)">✅ Đã đồng bộ ' + Number(meta.cloudCount || 0) + ' đối thủ!</span>';
+  }
+  const sel = document.getElementById('ct-arena-opp');
+  if (sel && sel.value && (!updatedUserId || sel.value === String(updatedUserId))) {
+    onArenaOpponentChange();
+  }
+};
+
+window.onArenaOpponentChange = function() {
+  const sel = document.getElementById('ct-arena-opp');
+  const infoEl = document.getElementById('ct-arena-opp-info');
+  const uid = sel?.value || '';
+  const cache = getArenaOpponentCache();
+  const c = uid ? cache[uid] : null;
+  if (!uid) {
+    if (infoEl) infoEl.innerHTML = 'Chọn một đối thủ Arena để tự nạp đội hình &amp; skill đã thu thập từ các trận trước.';
+    return;
+  }
+  if (!c || !c.rounds) {
+    if (infoEl) infoEl.innerHTML = '<span style="color:#fcd34d">⚠️ Chưa có dữ liệu đội hình/skill của đối thủ này. Hãy đánh 1 trận với họ ở Arena Portal, tool sẽ tự động thu thập và lưu lại!</span>';
+    return;
+  }
+  const rKeys = ['1', '2', '3'].filter(k => Array.isArray(c.rounds[k]) && c.rounds[k].length);
+  let loadedCount = 0;
+  ['1', '2', '3'].forEach((rKey, ti) => {
+    const team = c.rounds[rKey];
+    if (!Array.isArray(team)) return;
+    team.slice(0, 3).forEach((u, si) => {
+      const idx = ti * 3 + si;
+      const sid = parseInt(String(u.speciesId || u.species_id || '').replace(/[^0-9]/g, ''), 10);
+      const enSel = document.getElementById('en-' + idx);
+      if (enSel && sid && BY_ID[sid]) {
+        enSel.value = sid;
+        if (_dselRegistry['en-' + idx]) _dselRegistry['en-' + idx].sync();
+        enemyLastSpeciesIds[idx] = sid;
+        if (Array.isArray(u.skills) && u.skills.length) {
+          const skIds = u.skills.slice(0, 4).map(s => typeof s === 'string' ? s : (s?.id || s?.name_vi || '')).filter(Boolean);
+          while (skIds.length < 4) skIds.push('');
+          enemySkillOverrides[idx] = skIds;
+        } else {
+          enemySkillOverrides[idx] = null;
+        }
+        loadedCount++;
+      }
+    });
+  });
+  const ts = c.updatedAt ? new Date(c.updatedAt).toLocaleString('vi-VN') : '';
+  if (infoEl) {
+    infoEl.innerHTML = '<span style="color:#6ee7b7">✅ Đã nạp <b>' + rKeys.length + '/3 đội</b> (' + loadedCount + ' rồng kèm skill thực chiến) của <b>' + farmEsc(c.name || uid) + '</b>' + (ts ? ' • Cập nhật: ' + farmEsc(ts) : '') + '</span>'
+      + (rKeys.length < 3 ? ' <span style="color:var(--muted)">(Trận trước kết thúc sớm nên chưa lộ Đội #' + [1,2,3].filter(n => !rKeys.includes(String(n))).join(', #') + ')</span>' : '');
+  }
+  renderCounter();
+};
+
 function updateCampaignBarVisibility() {
   const bar = document.getElementById('ct-campaign-bar');
-  if (!bar) return;
   const isCamp = (document.getElementById('ct-battle-mode')?.value || 'campaign') === 'campaign';
-  bar.style.display = (isCamp && window.__PORTAL_CAMPAIGN__ && window.__PORTAL_CAMPAIGN__.ok) ? 'flex' : 'none';
+  if (bar) {
+    bar.style.display = (isCamp && window.__PORTAL_CAMPAIGN__ && window.__PORTAL_CAMPAIGN__.ok) ? 'flex' : 'none';
+  }
+  const aBar = document.getElementById('ct-arena-bar');
+  if (aBar) {
+    const hasOpps = !!(window.__PORTAL_COMBAT__?.arena?.opponents?.length || Object.keys(getArenaOpponentCache()).length);
+    aBar.style.display = (!isCamp && hasOpps) ? 'flex' : 'none';
+  }
 }
 
 function setEnemyLaneSlots(lanes) {
@@ -5288,6 +5643,36 @@ function overrideCounterSlot(globalSlotIdx, dragonId) {
   manualCounterUidOverrides[globalSlotIdx] = '';
   renderCounter(true);
 }
+
+function getEffectiveEnemyForSlot(en, idx) {
+  const ov = enemySkillOverrides[idx];
+  if (!en || !Array.isArray(ov)) return en;
+  const cat = getSkillCatalog();
+  const allowed = getAllowedSkillsForDragon(en);
+  const resolved = ov.map((sid, sIdx) => {
+    const found = cat.byId.get(sid) || allowed.find(s => (s.id || s.name) === sid) || (en.skills && en.skills[sIdx]);
+    return found || { id: sid, name: sid, element: en.primaryElement, power: 0, cooldown: 0 };
+  });
+  return Object.assign({}, en, { skills: resolved, _customSkills: true });
+}
+
+window.overrideEnemySkill = function(enemyIdx, skillSlotIdx, skillId) {
+  const id = parseInt(document.getElementById('en-' + enemyIdx)?.value, 10);
+  const en = BY_ID[id];
+  if (!en) return;
+  if (!Array.isArray(enemySkillOverrides[enemyIdx])) {
+    const defIds = (en.skills || []).slice(0, 4).map(s => s.id || s.name || '');
+    while (defIds.length < 4) defIds.push('');
+    enemySkillOverrides[enemyIdx] = defIds;
+  }
+  enemySkillOverrides[enemyIdx][skillSlotIdx] = skillId;
+  renderCounter(true);
+};
+
+window.resetEnemySkills = function(enemyIdx) {
+  enemySkillOverrides[enemyIdx] = null;
+  renderCounter(true);
+};
 
 window.overrideCounterUid = function(globalSlotIdx, uid) {
   const cleanUid = uid || '';
@@ -5558,21 +5943,54 @@ function renderCounter(keepOverrides) {
       const id = parseInt(document.getElementById('en-' + idx)?.value, 10);
       const en = BY_ID[id];
       if (!en) return;
-      trio.push(en);
+      if (enemyLastSpeciesIds[idx] !== en.id) {
+        enemySkillOverrides[idx] = null;
+        enemyLastSpeciesIds[idx] = en.id;
+      }
+      const effEn = getEffectiveEnemyForSlot(en, idx);
+      trio.push(effEn);
       const weaks = getWeaknesses(en.primaryElement);
       const wkEl = document.getElementById('en-weak-' + idx);
       if (wkEl) wkEl.textContent = 'Yếu 2x: ' + (weaks.map(elemLabel).join(' / ') || '—');
+      const allowedEnSkills = getAllowedSkillsForDragon(en);
+      const curEnSkills = (effEn.skills || []).slice(0, 4);
+      const isEnSkCustom = Array.isArray(enemySkillOverrides[idx]);
+      const enSkillsHtml = '<div style="margin-top:6px;padding-top:5px;border-top:1px solid var(--border-subtle);width:100%">' +
+        '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">' +
+          '<span style="font-size:10.5px;color:var(--muted);font-weight:700">⚡ Skill địch (có thể đổi):</span>' +
+          (isEnSkCustom ? '<button type="button" onclick="resetEnemySkills(' + idx + ')" style="background:var(--elevated);color:var(--gold-light);border:1px solid var(--border);border-radius:4px;padding:1px 6px;cursor:pointer;font-size:10px">↩️ Mặc định</button>' : '') +
+        '</div>' +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px">' +
+          [0, 1, 2, 3].map(skIdx => {
+            const curSk = curEnSkills[skIdx];
+            const curSkId = curSk ? (curSk.id || curSk.name || '') : '';
+            const opts = allowedEnSkills.map(s => {
+              const sid = s.id || s.name || '';
+              return '<option value="' + farmEsc(sid) + '"' + (sid === curSkId ? ' selected' : '') + '>' +
+                farmEsc((s.emoji || '⚡') + ' ' + (s.name || sid) + (s.isSignature ? ' (Sig)' : '')) +
+              '</option>';
+            }).join('');
+            return '<select title="Skill #' + (skIdx + 1) + ' của địch" onchange="overrideEnemySkill(' + idx + ',' + skIdx + ',this.value)" style="width:100%;min-width:0;background:var(--panel);color:var(--text);border:1px solid ' + (isEnSkCustom ? 'rgba(245,158,11,.45)' : 'var(--border)') + ';border-radius:5px;padding:3px 5px;font-size:10.5px">' +
+              (curSkId && !allowedEnSkills.some(s => (s.id || s.name) === curSkId) ? '<option value="' + farmEsc(curSkId) + '" selected>' + farmEsc((curSk?.emoji || '⚡') + ' ' + (curSk?.name || curSkId)) + '</option>' : '') +
+              opts +
+            '</select>';
+          }).join('') +
+        '</div>' +
+      '</div>';
       const infoEl = document.getElementById('en-info-' + idx);
       if (infoEl) infoEl.innerHTML =
-        (en.avatarPath ? '<img src="' + en.avatarPath + '" alt="" onclick="selectDragon(' + en.id + ')" style="cursor:pointer">' : '') +
-        '<div style="min-width:0">' +
-          '<div style="font-weight:700;font-size:12px">' + en.code + ' ' + en.name + ' <span class="badge tier-' + (en.tier || 'C') + '">' + (en.tier || '?') + '</span></div>' +
-          '<div style="margin-top:3px">' +
-            elemBadge(en.primaryElement, true) +
-            (en.secondaryElements || []).map(k => elemBadge(k, false)).join('') +
+        '<div style="display:flex;align-items:center;gap:8px;width:100%">' +
+          (en.avatarPath ? '<img src="' + en.avatarPath + '" alt="" onclick="selectDragon(' + en.id + ')" style="cursor:pointer">' : '') +
+          '<div style="min-width:0">' +
+            '<div style="font-weight:700;font-size:12px">' + en.code + ' ' + en.name + ' <span class="badge tier-' + (en.tier || 'C') + '">' + (en.tier || '?') + '</span></div>' +
+            '<div style="margin-top:3px">' +
+              elemBadge(en.primaryElement, true) +
+              (en.secondaryElements || []).map(k => elemBadge(k, false)).join('') +
+            '</div>' +
+            '<div style="font-size:11px;color:var(--muted)">❤️ ' + (en.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (en.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (en.stats?.spd || 0) + '</div>' +
           '</div>' +
-          '<div style="font-size:11px;color:var(--muted)">❤️ ' + (en.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (en.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (en.stats?.spd || 0) + '</div>' +
-        '</div>';
+        '</div>' +
+        enSkillsHtml;
     }
     enemyTeams.push(trio);
   }
@@ -5651,7 +6069,7 @@ function renderCounter(keepOverrides) {
   const ctSaveHtml = canSave
     ? ' <span style="margin-left:8px;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">' +
         '<button type="button" class="save-arena-btn" style="padding:4px 11px;font-size:11.5px" onclick="handleSaveCounterTeam(this)">' +
-          (battleMode === 'arena' ? '💾 Lưu 3 Đội lên Arena Portal' : '💾 Lưu Đội lên Campaign Portal') +
+          (battleMode === 'arena' ? '💾 Lưu 3 Đội lên Arena Portal' : (numTeams > 1 ? '💾 Lưu ' + numTeams + ' Đội lên Campaign Portal' : '💾 Lưu Đội lên Campaign Portal')) +
         '</button>' +
         '<span id="ct-save-status" style="font-size:11.5px"></span>' +
       '</span>'
@@ -6295,7 +6713,7 @@ async function handleSaveCounterTeam(btn) {
   const statusEl = document.getElementById('ct-save-status');
   const { list } = getOwnedUidPool();
   if (typeof window.saveExactSquadsToPortal === 'function' && list.length > 0) {
-    const numTeams = mode === 'arena' ? 3 : 1;
+    const numTeams = Math.min(3, Math.max(1, teams.length || (mode === 'arena' ? 3 : 1)));
     const squadsObj = { '1': {}, '2': {}, '3': {} };
     const used = new Set();
     const sortedPool = list.slice().sort((a, b) => (b.cp - a.cp) || (b.level - a.level) || (b.stars - a.stars));
