@@ -1532,8 +1532,11 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
         <span style="color:var(--muted)">Ưu tiên:</span>
         <select id="ct-mode" onchange="renderCounter()">
           <option value="balanced" selected>Cân bằng (Khắc hệ + Chỉ số)</option>
+          <option value="winrate">🏆 Tối ưu Xác suất thắng (Win %)</option>
           <option value="element">Ưu tiên Khắc hệ tuyệt đối</option>
           <option value="stats">Ưu tiên Chỉ số (HP/ATK/SPD)</option>
+          <option value="speed">⚡ Ưu tiên Tốc độ (Đánh trước)</option>
+          <option value="synergy">✨ Ưu tiên Cộng Hưởng (Synergy)</option>
         </select>
         <label><input id="ct-owned-only" type="checkbox" onchange="renderCounter()"> Chỉ rồng tôi có (<span id="owned-count">0</span>)</label>
         <button onclick="openOwnedModal()">🎒 Chọn rồng sở hữu</button>
@@ -5296,6 +5299,12 @@ function scoreCandidateForSlot(my, enemies, slotIdx, mode, ownedOnly, ctx) {
     total = hasOwnedPower ? (elScore * 2.1 + effectiveCpScore * 0.5 + statScore * 0.15) : (elScore * 2.2 + statScore * 0.25);
   } else if (mode === 'stats') {
     total = hasOwnedPower ? (elScore * 0.5 + effectiveCpScore * 1.45 + statScore * 0.55) : (elScore * 0.55 + statScore * 1.8);
+  } else if (mode === 'speed') {
+    const spdFastBonus = (mySpd > 0 && enSpd > 0) ? (mySpd > enSpd ? 65 : (mySpd === enSpd ? 20 : -25)) : 0;
+    const spdRawScore = mySpd * 0.65 + spdFastBonus;
+    total = hasOwnedPower ? (elScore * 0.8 + effectiveCpScore * 0.9 + spdRawScore) : (elScore * 0.85 + statScore * 0.55 + spdRawScore);
+  } else if (mode === 'synergy') {
+    total = hasOwnedPower ? (elScore * 0.85 + effectiveCpScore * 0.9 + statScore * 0.3) : (elScore * 0.9 + statScore * 0.65);
   } else {
     total = hasOwnedPower ? (elScore * 1.1 + effectiveCpScore * 1.15 + statScore * 0.4) : (elScore * 1.2 + statScore * 0.85);
   }
@@ -5765,13 +5774,14 @@ function solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly, ctx) {
   const topK = rankedPerSlot.map(arr => arr.slice(0, 20));
   let bestCombo = null;
   let bestSum = -Infinity;
+  const synMult = mode === 'synergy' ? 2.4 : 1.0;
   for (let i = 0; i < topK[0].length; i++) {
     for (let j = 0; j < topK[1].length; j++) {
       if (topK[1][j].dragon.id === topK[0][i].dragon.id) continue;
       for (let k = 0; k < topK[2].length; k++) {
         if (topK[2][k].dragon.id === topK[0][i].dragon.id || topK[2][k].dragon.id === topK[1][j].dragon.id) continue;
         const syns = calcTeamSynergies([topK[0][i].dragon, topK[1][j].dragon, topK[2][k].dragon]);
-        const s = topK[0][i].total + topK[1][j].total + topK[2][k].total + syns.totalWeight;
+        const s = topK[0][i].total + topK[1][j].total + topK[2][k].total + syns.totalWeight * synMult;
         if (s > bestSum) {
           bestSum = s;
           bestCombo = [topK[0][i], topK[1][j], topK[2][k]];
@@ -6100,6 +6110,7 @@ function renderCounter(keepOverrides) {
   });
 
   // Cross-team swap pass to avoid greedy locking across multiple teams
+  const swapSynMult = mode === 'synergy' ? 2.4 : 1.0;
   if (teamResults.length > 1) {
     let improved = true;
     for (let pass = 0; pass < 4 && improved; pass++) {
@@ -6112,15 +6123,15 @@ function renderCounter(keepOverrides) {
               if (manualCounterOverrides[t2 * 3 + s2]) continue;
               const r1 = teamResults[t1], r2 = teamResults[t2];
               const d1 = r1.chosen[s1].dragon, d2 = r2.chosen[s2].dragon;
-              const oldSyn1 = calcTeamSynergies(r1.chosen.map(c => c.dragon)).totalWeight;
-              const oldSyn2 = calcTeamSynergies(r2.chosen.map(c => c.dragon)).totalWeight;
+              const oldSyn1 = calcTeamSynergies(r1.chosen.map(c => c.dragon)).totalWeight * swapSynMult;
+              const oldSyn2 = calcTeamSynergies(r2.chosen.map(c => c.dragon)).totalWeight * swapSynMult;
               const oldSum = r1.chosen[s1].total + r2.chosen[s2].total + oldSyn1 + oldSyn2;
 
               const cand1 = scoreCandidateForSlot(d2, r1.enemies, s1, mode, ownedOnly, ctx);
               const cand2 = scoreCandidateForSlot(d1, r2.enemies, s2, mode, ownedOnly, ctx);
               const newTrio1 = r1.chosen.map((c, idx) => idx === s1 ? d2 : c.dragon);
               const newTrio2 = r2.chosen.map((c, idx) => idx === s2 ? d1 : c.dragon);
-              const newSum = cand1.total + cand2.total + calcTeamSynergies(newTrio1).totalWeight + calcTeamSynergies(newTrio2).totalWeight;
+              const newSum = cand1.total + cand2.total + (calcTeamSynergies(newTrio1).totalWeight + calcTeamSynergies(newTrio2).totalWeight) * swapSynMult;
               if (newSum > oldSum + 0.5) {
                 r1.chosen[s1] = cand1;
                 r2.chosen[s2] = cand2;
@@ -6398,13 +6409,88 @@ function renderCounter(keepOverrides) {
     return wins / trials;
   };
 
+  const calcTotalWinFromTeamProbs = (probs) => probs.length === 3
+    ? (probs[0] * probs[1] * (1 - probs[2])
+      + probs[0] * (1 - probs[1]) * probs[2]
+      + (1 - probs[0]) * probs[1] * probs[2]
+      + probs[0] * probs[1] * probs[2])
+    : (probs.length === 2 ? (probs[0] * probs[1]) : probs[0]);
+
+  if (mode === 'winrate') {
+    const fastTrials = 60;
+    const calcTeamP = (ti) => simulateTrioMatch(teamResults[ti].chosen.map(c => c.dragon), teamResults[ti].enemies, ti, fastTrials);
+    let curProbs = teamResults.map((_, ti) => calcTeamP(ti));
+    // Refine each non-overridden slot with top ranked alternatives
+    for (let ti = 0; ti < teamResults.length; ti++) {
+      const r = teamResults[ti];
+      for (let si = 0; si < 3; si++) {
+        if (manualCounterOverrides[ti * 3 + si]) continue;
+        const cands = (r.rankedPerSlot[si] || []).filter(x => !usedIds.has(x.dragon.id)).slice(0, 5);
+        let bestAlt = null;
+        let bestP = curProbs[ti];
+        for (const alt of cands) {
+          const testDragons = r.chosen.map((c, idx) => idx === si ? alt.dragon : c.dragon);
+          const p = simulateTrioMatch(testDragons, r.enemies, ti, fastTrials);
+          if (p > bestP + 0.03) {
+            bestP = p;
+            bestAlt = alt;
+          }
+        }
+        if (bestAlt) {
+          usedIds.delete(r.chosen[si].dragon.id);
+          r.chosen[si] = bestAlt;
+          usedIds.add(bestAlt.dragon.id);
+          r.syns = calcTeamSynergies(r.chosen.map(c => c.dragon));
+          curProbs[ti] = bestP;
+        }
+      }
+    }
+    // Refine by swapping slots across teams for higher overall Bo3 winrate
+    if (teamResults.length > 1) {
+      let curTotal = calcTotalWinFromTeamProbs(curProbs);
+      for (let t1 = 0; t1 < teamResults.length; t1++) {
+        for (let t2 = t1 + 1; t2 < teamResults.length; t2++) {
+          for (let s1 = 0; s1 < 3; s1++) {
+            if (manualCounterOverrides[t1 * 3 + s1]) continue;
+            for (let s2 = 0; s2 < 3; s2++) {
+              if (manualCounterOverrides[t2 * 3 + s2]) continue;
+              const r1 = teamResults[t1], r2 = teamResults[t2];
+              const d1 = r1.chosen[s1].dragon, d2 = r2.chosen[s2].dragon;
+              const p1New = simulateTrioMatch(r1.chosen.map((c, idx) => idx === s1 ? d2 : c.dragon), r1.enemies, t1, fastTrials);
+              const p2New = simulateTrioMatch(r2.chosen.map((c, idx) => idx === s2 ? d1 : c.dragon), r2.enemies, t2, fastTrials);
+              const nextProbs = curProbs.slice();
+              nextProbs[t1] = p1New; nextProbs[t2] = p2New;
+              const nextTotal = calcTotalWinFromTeamProbs(nextProbs);
+              if (nextTotal > curTotal + 0.025) {
+                r1.chosen[s1] = scoreCandidateForSlot(d2, r1.enemies, s1, mode, ownedOnly, ctx);
+                r2.chosen[s2] = scoreCandidateForSlot(d1, r2.enemies, s2, mode, ownedOnly, ctx);
+                r1.syns = calcTeamSynergies(r1.chosen.map(c => c.dragon));
+                r2.syns = calcTeamSynergies(r2.chosen.map(c => c.dragon));
+                curProbs = nextProbs;
+                curTotal = nextTotal;
+              }
+            }
+          }
+        }
+      }
+    }
+    // Rebuild _lastCounterTeams & _counterUsedWhere after winrate refinement
+    window._lastCounterTeams = teamResults.map(r => r.chosen.map(c => c.dragon));
+    window._counterUsedWhere = new Map();
+    teamResults.forEach((r, ti) => {
+      r.chosen.forEach((c, si) => {
+        if (c?.dragon?.id) {
+          window._counterUsedWhere.set(c.dragon.id, {
+            gIdx: ti * 3 + si,
+            label: numTeams > 1 ? ('Đội ' + (ti + 1) + ' #' + (si + 1)) : ('Slot #' + (si + 1)),
+          });
+        }
+      });
+    });
+  }
+
   const teamWinProbs = teamResults.map((r, ti) => simulateTrioMatch(r.chosen.map(c => c.dragon), r.enemies, ti, 160));
-  const totalWinProb = teamWinProbs.length === 3
-    ? (teamWinProbs[0] * teamWinProbs[1] * (1 - teamWinProbs[2])
-      + teamWinProbs[0] * (1 - teamWinProbs[1]) * teamWinProbs[2]
-      + (1 - teamWinProbs[0]) * teamWinProbs[1] * teamWinProbs[2]
-      + teamWinProbs[0] * teamWinProbs[1] * teamWinProbs[2])
-    : (teamWinProbs.length === 2 ? (teamWinProbs[0] * teamWinProbs[1]) : teamWinProbs[0]);
+  const totalWinProb = calcTotalWinFromTeamProbs(teamWinProbs);
   const totalWinPct = Math.round((totalWinProb || 0) * 100);
   const winColor = (pct) => pct >= 65 ? 'var(--green)' : (pct >= 45 ? 'var(--gold-light)' : 'var(--red)');
   const hasRealEnemyStats = enemyTeams.some(t => t.some(e => e._cachedUnit && e._cachedUnit.max_hp > 0));
