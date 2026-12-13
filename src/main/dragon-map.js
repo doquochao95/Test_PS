@@ -1460,10 +1460,17 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
     </div>
   </div>
 
-  <!-- TAB 8: STORAGE (KHO RONG) -->
+  <!-- TAB 8: STORAGE (KHO RONG + DAI CONG HUONG) -->
   <div id="view-storage" class="view">
-    <div style="flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
+    <div class="toolbar" style="gap:6px">
+      <button type="button" class="storage-sub-btn tab-btn active" data-sub="list" onclick="switchStorageSubTab('list')">🎒 Kho Rồng</button>
+      <button type="button" class="storage-sub-btn tab-btn" data-sub="resonance" onclick="switchStorageSubTab('resonance')">🔮 Đài Cộng Hưởng <span id="res-sub-badge" style="font-size:10.5px;opacity:.9"></span></button>
+    </div>
+    <div id="storage-sub-list" class="storage-sub-view" style="flex:1;min-height:0;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:14px">
       <div id="storage-body"></div>
+    </div>
+    <div id="storage-sub-resonance" class="storage-sub-view" style="display:none;flex:1;min-height:0;overflow-y:auto;padding:16px 20px;flex-direction:column;gap:14px">
+      <div id="resonance-body"></div>
     </div>
   </div>
 
@@ -2453,11 +2460,25 @@ function switchTableSubTab(sub) {
   if (_curTableSubTab === 'skills') renderSkillsTab();
 }
 
+let _curStorageSubTab = 'list';
+function switchStorageSubTab(sub) {
+  _curStorageSubTab = sub || 'list';
+  document.querySelectorAll('.storage-sub-btn').forEach(b => {
+    b.classList.toggle('active', b.getAttribute('data-sub') === _curStorageSubTab);
+  });
+  document.querySelectorAll('.storage-sub-view').forEach(v => { v.style.display = 'none'; });
+  const target = document.getElementById('storage-sub-' + _curStorageSubTab);
+  if (target) target.style.display = 'flex';
+  if (_curStorageSubTab === 'list') renderStorageTab();
+  if (_curStorageSubTab === 'resonance' && typeof window.renderResonanceTab === 'function') window.renderResonanceTab();
+}
+
 function switchTab(name) {
   let targetTab = name;
   let sub = null;
   let sqSub = null;
   let tbSub = null;
+  let stSub = null;
   if (name === 'tree' || name === 'calc') {
     targetTab = 'breed';
     sub = name;
@@ -2467,6 +2488,9 @@ function switchTab(name) {
   } else if (name === 'skills') {
     targetTab = 'table';
     tbSub = 'skills';
+  } else if (name === 'resonance') {
+    targetTab = 'storage';
+    stSub = 'resonance';
   }
   document.querySelectorAll('header .tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
@@ -2479,7 +2503,7 @@ function switchTab(name) {
   if (targetTab === 'ai') runAiAssistant();
   if (targetTab === 'farm') renderFarmTab();
   if (targetTab === 'island') renderIslandTab();
-  if (targetTab === 'storage') renderStorageTab();
+  if (targetTab === 'storage') switchStorageSubTab(stSub || _curStorageSubTab);
   if (targetTab === 'orbs' && typeof window.renderOrbsSubTab === 'function') window.renderOrbsSubTab();
   if (targetTab === 'breed') switchBreedSubTab(sub || _curBreedSubTab);
   if (targetTab === 'squads') switchSquadsSubTab(sqSub || _curSquadsSubTab);
@@ -3901,6 +3925,282 @@ window.uiFeedDragon = async function(btn) {
     btn.disabled = false;
     btn.textContent = orig;
   }
+};
+
+window._lastResonanceMsgHtml = '';
+window.uiFeedResonanceDragon = async function(btn) {
+  if (typeof window.feedDragon !== 'function') return;
+  const uid = btn.getAttribute('data-uid');
+  const lvs = parseInt(btn.getAttribute('data-levels') || '1', 10) || 1;
+  const dName = btn.getAttribute('data-name') || '';
+  if (!uid) return;
+  const orig = btn.innerHTML;
+  btn.disabled = true;
+  btn.textContent = '⏳';
+  try {
+    const res = await window.feedDragon(uid, lvs);
+    window._lastResonanceMsgHtml = res && res.ok
+      ? '<span style="color:var(--green)">✅ ' + farmEsc((dName ? dName + ': ' : '') + (res.message || ('Đã nâng +' + lvs + ' Lv!'))) + '</span>'
+      : '<span style="color:var(--red)">❌ ' + farmEsc((dName ? dName + ': ' : '') + (res?.error || 'Lỗi nâng cấp Lv')) + '</span>';
+    const msgEl = document.getElementById('resonance-action-msg');
+    if (msgEl) msgEl.innerHTML = window._lastResonanceMsgHtml;
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = orig;
+  }
+};
+
+window.uiRefreshResonance = async function(btn) {
+  if (typeof window.refreshResonance !== 'function') {
+    document.getElementById('btn-live-sync')?.click();
+    return;
+  }
+  const orig = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang tải...'; }
+  try {
+    await window.refreshResonance();
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = orig; }
+  }
+};
+
+function fmtCompactFood(n) {
+  const v = Number(n || 0);
+  if (v >= 1000000) return (v / 1000000).toFixed(v >= 10000000 ? 1 : 2).replace(/\\.0+$/, '') + 'M';
+  if (v >= 10000) return (v / 1000).toFixed(v >= 100000 ? 0 : 1).replace(/\\.0$/, '') + 'k';
+  return v.toLocaleString('en-US');
+}
+
+window.renderResonanceTab = function() {
+  const body = document.getElementById('resonance-body');
+  const rs = window.__PORTAL_RESONANCE__;
+  const badgeEl = document.getElementById('res-sub-badge');
+  if (badgeEl) {
+    badgeEl.textContent = (rs && rs.crystal_level != null) ? ('(Lv.' + Number(rs.crystal_level) + ')') : '';
+  }
+  if (!body) return;
+
+  if (!rs || !Array.isArray(rs.anchors)) {
+    const isUserscript = typeof window.feedDragon === 'function' || !!document.getElementById('btn-live-sync');
+    if (isUserscript) {
+      const errNote = window.__PORTAL_RESONANCE_ERR__
+        ? '<div style="color:var(--red);margin-bottom:8px">⚠️ ' + farmEsc(window.__PORTAL_RESONANCE_ERR__) + '</div>'
+        : '';
+      body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">'
+        + errNote
+        + '⏳ Chưa có dữ liệu <b>Đài Cộng Hưởng</b> từ Portal. '
+        + '<button onclick="uiRefreshResonance(this)" style="margin-left:8px;background:#1a5a3e;color:#fff;border:1px solid #2a8a5e;border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700">🔄 Tải ngay</button>'
+        + '</div>';
+    } else {
+      body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">'
+        + '🔮 <b>Đài Cộng Hưởng</b> chỉ hoạt động khi mở trực tiếp trên <b>Web Portal</b> qua Userscript.'
+        + '</div>';
+    }
+    return;
+  }
+
+  const df = window.__PORTAL_DRAGONS_FULL__;
+  const fullByUid = {};
+  (df?.dragons || []).forEach(d => {
+    if (d && d.dragon_uid) fullByUid[d.dragon_uid] = d;
+  });
+  const foodBalance = Number(df?.player?.food ?? window.__PORTAL_PLAYER__?.food ?? 0);
+  const crystalLv = Number(rs.crystal_level || 1);
+  const anchorCount = Number(rs.anchor_count || 9);
+  const anchors = rs.anchors || [];
+  const slots = rs.slots || [];
+  const usedSlots = slots.filter(s => s && s.dragon).length;
+  const unlockedSlots = Number(rs.unlocked_slots || slots.length || 0);
+  const maxSlots = Number(rs.max_slots || 12);
+  const syncAt = rs.syncedAt || Date.now();
+
+  const bottleneckAnchors = anchors.filter(a => Number(a.own_level || 1) <= crystalLv && Number(a.own_level || 1) < Number(a.level_cap || 50));
+  let nextCrystalFood = 0;
+  let allCostsKnown = bottleneckAnchors.length > 0;
+  bottleneckAnchors.forEach(a => {
+    const fc = fullByUid[a.dragon_uid]?.feed_costs;
+    if (fc && Number(fc.plus_1 || 0) > 0) nextCrystalFood += Number(fc.plus_1);
+    else allCostsKnown = false;
+  });
+
+  const bottleneckHtml = bottleneckAnchors.length
+    ? '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 11px;border-radius:8px;background:rgba(229,184,92,0.10);border:1px solid rgba(246,213,142,0.34);font-size:12px">'
+      + '<span>⚡ Đang có <b style="color:var(--gold-light)">' + bottleneckAnchors.length + '/' + anchors.length + ' trụ cột</b> giữ mốc <b>Lv.' + crystalLv + '</b> — nâng hết lên <b>Lv.' + (crystalLv + 1) + '</b> để tăng Cấp Pha Lê!</span>'
+      + (allCostsKnown
+          ? '<span style="font-weight:700;color:' + (foodBalance >= nextCrystalFood ? 'var(--green)' : '#fbbf24') + '" title="Tổng thịt cần để đẩy Pha Lê lên Lv.' + (crystalLv + 1) + '">🍖 Cần: ' + nextCrystalFood.toLocaleString('en-US') + ' / ' + foodBalance.toLocaleString('en-US') + '</span>'
+          : '')
+      + '</div>'
+    : '<div style="padding:7px 11px;border-radius:8px;background:rgba(52,211,153,0.09);border:1px solid rgba(52,211,153,0.3);font-size:12px;color:#6ee7b7">✅ Các rồng giữ mốc Lv.' + crystalLv + ' đã đạt giới hạn cấp (Level Cap) — cần nâng sao để tăng giới hạn cấp.</div>';
+
+  const canFeedGlobal = typeof window.feedDragon === 'function';
+  const anchorCardsHtml = anchors.map((a, idx) => {
+    const fd = fullByUid[a.dragon_uid] || null;
+    const fc = fd?.feed_costs || {};
+    const ownLv = Number(a.own_level || 1);
+    const capLv = Number(a.level_cap || 40);
+    const atCap = ownLv >= capLv;
+    const isBottleneck = ownLv <= crystalLv && !atCap;
+    const rarColor = a.rarity_color || '#f6d58e';
+    const sprite = a.sprite ? (a.sprite.startsWith('http') ? a.sprite : 'https://daoverse.duckdns.org' + a.sprite) : '';
+    const stars = Number(a.stars || 0);
+    const starTxt = stars > 0 ? (' <span style="color:#fbbf24">' + '★'.repeat(stars) + '</span>') : '';
+    const shinyTxt = a.is_shiny ? ' <span title="Shiny">✨</span>' : '';
+    const elemsHtml = (a.elements || []).map(el => '<span title="' + farmEsc(el.name_vi || el.code) + '" style="font-size:12px">' + (el.emoji || el.code) + '</span>').join(' ');
+    const pct = capLv > 0 ? Math.min(100, Math.round((ownLv / capLv) * 100)) : 0;
+    const remCap = Math.max(0, capLv - ownLv);
+
+    let feedBtnsHtml = '';
+    if (atCap) {
+      feedBtnsHtml = '<div style="margin-top:6px;padding:4px 8px;border-radius:6px;background:rgba(52,211,153,0.10);border:1px solid rgba(52,211,153,0.3);color:#6ee7b7;font-size:11px;font-weight:700;text-align:center">✅ Đạt giới hạn Lv.' + capLv + '</div>';
+    } else if (canFeedGlobal) {
+      const p1 = Number(fc.plus_1 || 0);
+      const p5 = Number(fc.plus_5 || 0);
+      const p5Lv = Number(fc.plus_5_levels || Math.min(5, remCap));
+      const mLv = Number(fc.milestone_lv || 0);
+      const mLvs = Number(fc.milestone_levels || 0);
+      const mCost = Number(fc.milestone_cost || 0);
+      const hasKnownCosts = p1 > 0;
+
+      const btnStyle = (afford, accent) => {
+        const op = afford ? '1' : '0.52';
+        if (accent === 'green') {
+          return 'flex:1.25;background:rgba(16,185,129,.16);color:#6ee7b7;border:1px solid rgba(52,211,153,.45);border-radius:6px;padding:4px 6px;cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap;opacity:' + op;
+        }
+        if (accent === 'gold') {
+          return 'flex:1.15;background:rgba(229,184,92,.18);color:#fef0c7;border:1px solid rgba(246,213,142,.5);border-radius:6px;padding:4px 6px;cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap;opacity:' + op;
+        }
+        return 'flex:1;background:rgba(56,189,248,.14);color:#7dd3fc;border:1px solid rgba(56,189,248,.4);border-radius:6px;padding:4px 6px;cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap;opacity:' + op;
+      };
+
+      if (hasKnownCosts) {
+        const aff1 = foodBalance <= 0 || foodBalance >= p1;
+        const b1 = '<button type="button" data-uid="' + farmEsc(a.dragon_uid) + '" data-name="' + farmEsc(a.name_vi) + '" data-levels="1" onclick="uiFeedResonanceDragon(this)" title="Nâng +1 Lv (' + p1.toLocaleString('en-US') + ' 🍖)" style="' + btnStyle(aff1, isBottleneck ? 'gold' : 'blue') + '">🍖 +1 <span style="opacity:.85;font-weight:600">(' + fmtCompactFood(p1) + ')</span></button>';
+        const aff5 = foodBalance <= 0 || foodBalance >= p5;
+        const b5 = p5 > 0
+          ? '<button type="button" data-uid="' + farmEsc(a.dragon_uid) + '" data-name="' + farmEsc(a.name_vi) + '" data-levels="' + p5Lv + '" onclick="uiFeedResonanceDragon(this)" title="Nâng +' + p5Lv + ' Lv (' + p5.toLocaleString('en-US') + ' 🍖)" style="' + btnStyle(aff5, 'blue') + '">+' + p5Lv + ' <span style="opacity:.85;font-weight:600">(' + fmtCompactFood(p5) + ')</span></button>'
+          : '';
+        const affM = foodBalance <= 0 || foodBalance >= mCost;
+        const bm = (mLv > ownLv && mLvs > 1 && mCost > 0 && mLvs !== p5Lv)
+          ? '<button type="button" data-uid="' + farmEsc(a.dragon_uid) + '" data-name="' + farmEsc(a.name_vi) + '" data-levels="' + mLvs + '" onclick="uiFeedResonanceDragon(this)" title="Lên thẳng Lv.' + mLv + ' (' + mCost.toLocaleString('en-US') + ' 🍖)" style="' + btnStyle(affM, 'green') + '">⬆️ Lv.' + mLv + '</button>'
+          : '';
+        feedBtnsHtml = '<div style="display:flex;gap:4px;margin-top:6px;flex-wrap:wrap">' + b1 + b5 + bm + '</div>';
+      } else {
+        const b1 = '<button type="button" data-uid="' + farmEsc(a.dragon_uid) + '" data-name="' + farmEsc(a.name_vi) + '" data-levels="1" onclick="uiFeedResonanceDragon(this)" title="Cho ăn +1 Lv" style="' + btnStyle(true, isBottleneck ? 'gold' : 'blue') + '">🍖 +1 Lv</button>';
+        const b5 = remCap >= 2
+          ? '<button type="button" data-uid="' + farmEsc(a.dragon_uid) + '" data-name="' + farmEsc(a.name_vi) + '" data-levels="' + Math.min(5, remCap) + '" onclick="uiFeedResonanceDragon(this)" title="Cho ăn +' + Math.min(5, remCap) + ' Lv" style="' + btnStyle(true, 'blue') + '">+' + Math.min(5, remCap) + ' Lv</button>'
+          : '';
+        feedBtnsHtml = '<div style="display:flex;gap:4px;margin-top:6px">' + b1 + b5 + '</div>';
+      }
+    }
+
+    const rankBadgeBg = idx < 3
+      ? 'background:rgba(246,213,142,0.2);color:#fef0c7;border:1px solid rgba(246,213,142,0.55)'
+      : 'background:rgba(255,255,255,0.06);color:var(--muted);border:1px solid var(--border-subtle)';
+    const cardBorder = isBottleneck
+      ? 'border:1.5px solid rgba(246,213,142,0.68);box-shadow:0 0 16px rgba(229,184,92,0.14)'
+      : 'border:1px solid var(--border)';
+
+    return '<div style="background:var(--panel2);' + cardBorder + ';border-radius:11px;padding:10px 11px;display:flex;flex-direction:column;gap:6px">'
+      + '<div style="display:flex;align-items:center;gap:9px">'
+      +   (sprite ? '<img src="' + farmEsc(sprite) + '" style="width:46px;height:46px;object-fit:contain;border-radius:9px;background:var(--inset);border:1.5px solid ' + farmEsc(rarColor) + ';flex-shrink:0">' : '')
+      +   '<div style="flex:1;min-width:0">'
+      +     '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">'
+      +       '<span style="font-size:10px;font-weight:800;padding:1px 5px;border-radius:5px;' + rankBadgeBg + '">#' + (idx + 1) + '</span>'
+      +       '<span style="font-size:10px;font-weight:800;padding:1px 5px;border-radius:5px;background:rgba(255,255,255,0.06);border:1px solid ' + farmEsc(rarColor) + ';color:' + farmEsc(rarColor) + '">' + farmEsc(a.rarity || '?') + '</span>'
+      +       '<b style="font-size:12.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px" title="' + farmEsc(a.name_vi) + '">' + farmEsc(a.name_vi) + '</b>'
+      +       starTxt + shinyTxt
+      +     '</div>'
+      +     '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:3px;font-size:11px">'
+      +       '<span style="color:var(--muted)">#' + farmEsc(a.species_id) + ' • ' + elemsHtml + '</span>'
+      +       (isBottleneck ? '<span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(246,213,142,0.16);color:#f6d58e;border:1px solid rgba(246,213,142,0.45)">⚡ Giữ mốc</span>' : '')
+      +     '</div>'
+      +   '</div>'
+      + '</div>'
+      + '<div style="display:flex;flex-direction:column;gap:3px">'
+      +   '<div style="display:flex;align-items:center;justify-content:space-between;font-size:11.5px">'
+      +     '<span style="color:var(--muted)">Cấp độ: <b style="color:' + (isBottleneck ? '#f6d58e' : '#f6f2eb') + '">Lv.' + ownLv + '</b> / ' + capLv + '</span>'
+      +     (fd && fd.power ? '<span style="font-size:10.5px;color:var(--muted)">⚔️ ' + Number(fd.power).toLocaleString('en-US') + '</span>' : '<span style="font-size:10.5px;color:var(--muted)">' + pct + '%</span>')
+      +   '</div>'
+      +   '<div style="height:4px;border-radius:999px;background:var(--inset);overflow:hidden">'
+      +     '<div style="width:' + pct + '%;height:100%;background:' + (atCap ? 'linear-gradient(90deg,#34d399,#10b981)' : (isBottleneck ? 'linear-gradient(90deg,#e5b85c,#fef0c7)' : 'linear-gradient(90deg,#38bdf8,#a78bfa)')) + '"></div>'
+      +   '</div>'
+      + '</div>'
+      + feedBtnsHtml
+      + '</div>';
+  }).join('');
+
+  const slotCardsHtml = slots.map(sl => {
+    const dr = sl?.dragon;
+    const slotTag = sl?.is_free_slot
+      ? '<span style="font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(52,211,153,0.12);color:#6ee7b7;border:1px solid rgba(52,211,153,0.35)">Miễn phí</span>'
+      : '<span style="font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(167,139,250,0.12);color:#c4b5fd;border:1px solid rgba(167,139,250,0.35)">Đã mở</span>';
+    if (!dr) {
+      const elapsed = Math.floor((Date.now() - syncAt) / 1000);
+      const rem = Math.max(0, Number(sl?.cooldown_left_sec || 0) - elapsed);
+      return '<div style="background:var(--inset);border:1px dashed var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;justify-content:center">'
+        + '<div style="display:flex;align-items:center;justify-content:space-between"><b style="font-size:12px;color:var(--muted)">Ô #' + Number(sl?.slot_index || 0) + '</b>' + slotTag + '</div>'
+        + '<div style="font-size:11.5px;color:' + (rem > 0 ? '#fbbf24' : 'var(--muted)') + ';text-align:center;padding:8px 0">'
+        +   (rem > 0 ? ('⏳ Đang hồi: <b>' + fmtRemainSec(rem) + '</b>') : '🟢 Ô trống — sẵn sàng đặt rồng')
+        + '</div>'
+        + '</div>';
+    }
+    const rarColor = dr.rarity_color || '#f6d58e';
+    const sprite = dr.sprite ? (dr.sprite.startsWith('http') ? dr.sprite : 'https://daoverse.duckdns.org' + dr.sprite) : '';
+    const stars = Number(dr.stars || 0);
+    const starTxt = stars > 0 ? (' <span style="color:#fbbf24">' + '★'.repeat(stars) + '</span>') : '';
+    const shinyTxt = dr.is_shiny ? ' ✨' : '';
+    const elemsHtml = (dr.elements || []).map(el => '<span title="' + farmEsc(el.name_vi || el.code) + '">' + (el.emoji || el.code) + '</span>').join(' ');
+    const ownLv = Number(dr.own_level || 1);
+    const effLv = Number(dr.effective_level || crystalLv);
+    return '<div style="background:var(--panel2);border:1px solid rgba(56,189,248,0.34);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between">'
+      +   '<b style="font-size:11.5px;color:#7dd3fc">🔮 Ô #' + Number(sl.slot_index || 0) + '</b>'
+      +   slotTag
+      + '</div>'
+      + '<div style="display:flex;align-items:center;gap:8px">'
+      +   (sprite ? '<img src="' + farmEsc(sprite) + '" style="width:42px;height:42px;object-fit:contain;border-radius:8px;background:var(--inset);border:1.5px solid ' + farmEsc(rarColor) + ';flex-shrink:0">' : '')
+      +   '<div style="flex:1;min-width:0">'
+      +     '<div style="font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + farmEsc(dr.name_vi) + '">'
+      +       '<span style="color:' + farmEsc(rarColor) + '">[' + farmEsc(dr.rarity || '?') + ']</span> ' + farmEsc(dr.name_vi) + starTxt + shinyTxt
+      +     '</div>'
+      +     '<div style="font-size:11px;color:var(--muted);margin-top:2px">#' + farmEsc(dr.species_id) + ' • ' + elemsHtml + '</div>'
+      +     '<div style="font-size:11.5px;margin-top:3px">Lv.' + ownLv + ' → <b style="color:#6ee7b7">⚡ Lv.' + effLv + '</b> <span style="font-size:10.5px;color:var(--muted)">(Cap ' + Number(dr.level_cap || 40) + ')</span></div>'
+      +   '</div>'
+      + '</div>'
+      + '</div>';
+  }).join('');
+
+  body.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">'
+    + '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">'
+    +   '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+    +     '<b style="font-size:15px;color:var(--gold)">🔮 Đài Cộng Hưởng</b>'
+    +     '<span class="pbar-pill" style="font-size:11.5px;border-color:rgba(246,213,142,0.5)">💎 Pha Lê: <b style="color:var(--gold-light)">Lv.' + crystalLv + '</b></span>'
+    +     '<span class="pbar-pill" style="font-size:11px">🏛️ Trụ cột: <b>' + anchors.length + '/' + anchorCount + '</b></span>'
+    +     '<span class="pbar-pill" style="font-size:11px">✨ Ô Cộng Hưởng: <b>' + usedSlots + '/' + unlockedSlots + '</b> (tối đa ' + maxSlots + ')</span>'
+    +     '<span class="pbar-pill" style="font-size:11px">🍖 Food: <b style="color:#7dd3fc">' + foodBalance.toLocaleString('en-US') + '</b></span>'
+    +   '</div>'
+    +   '<button type="button" onclick="uiRefreshResonance(this)" style="background:rgba(246,213,142,0.14);color:var(--gold-light);border:1px solid rgba(246,213,142,0.45);border-radius:8px;padding:5px 11px;cursor:pointer;font-size:12px;font-weight:700">🔄 Làm mới</button>'
+    + '</div>'
+    + bottleneckHtml
+    + '<div id="resonance-action-msg" style="font-size:12px;min-height:16px">' + (window._lastResonanceMsgHtml || '') + '</div>'
+    + '</div>'
+    + '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">'
+    +   '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">'
+    +     '<b style="font-size:13.5px;color:var(--gold-light)">🏛️ Top ' + anchorCount + ' Rồng Trụ Cột (Nâng cấp Lv trực tiếp)</b>'
+    +     '<span style="font-size:11px;color:var(--muted)">Cấp Pha Lê = Lv thấp nhất trong Top ' + anchorCount + ' rồng này</span>'
+    +   '</div>'
+    +   '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:10px">' + anchorCardsHtml + '</div>'
+    + '</div>'
+    + '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px">'
+    +   '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">'
+    +     '<b style="font-size:13.5px;color:#7dd3fc">✨ Ô Cộng Hưởng (' + usedSlots + '/' + unlockedSlots + ' ô đã mở)</b>'
+    +     '<span style="font-size:11px;color:var(--muted)">'
+    +       (rs.can_unlock_more ? ('Mở thêm ô: <b>' + Number(rs.next_slot_gem_cost || 0) + ' 💎</b> • ') : '')
+    +       'Hồi ô khi gỡ: <b>' + Number(rs.cooldown_hours || 6) + 'h</b>'
+    +     '</span>'
+    +   '</div>'
+    +   '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px">' + slotCardsHtml + '</div>'
+    + '</div>';
 };
 
 window.uiEmpowerDragon = async function(btn) {
@@ -5794,6 +6094,7 @@ function populateArenaOpponents(comb) {
   Object.keys(cache).forEach(k => {
     if (k.startsWith('camp:') || matchedCacheKeys.has(k)) return;
     const c = cache[k];
+    if (c && String(c.name || '').trim().toLowerCase() === 'đội hộ vệ arena') return;
     if (c && !seen.has(k)) addOpt(k, c.name || k, c.elo || 0, ' (Lịch sử)', c);
   });
 

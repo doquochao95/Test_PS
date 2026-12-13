@@ -18,6 +18,147 @@ function buildUserscript() {
     let innerHtml = fs.readFileSync(tmpHtmlPath, 'utf8');
     fs.unlinkSync(tmpHtmlPath);
 
+    // Inject compact Mini BGM player styles right before </head>
+    innerHtml = innerHtml.replace(
+        '</head>',
+        `<style>
+@keyframes drMiniEq { 0%,100% { transform: scaleY(0.28); } 50% { transform: scaleY(1); } }
+.dr-mini-bgm {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 95;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 8px 0 11px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(246, 213, 142, 0.42);
+  background: linear-gradient(135deg, rgba(23, 19, 35, 0.94) 0%, rgba(32, 26, 48, 0.94) 100%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #f6f2eb;
+  font-size: 12px;
+  overflow: hidden;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.65), 0 0 14px rgba(229, 184, 92, 0.16);
+  transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.dr-mini-bgm:hover {
+  transform: translateY(-2px);
+  border-color: rgba(246, 213, 142, 0.78);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.75), 0 0 18px rgba(229, 184, 92, 0.28);
+}
+.dr-mini-bgm.panel-open {
+  opacity: 0;
+  transform: translateY(8px) scale(0.95);
+  pointer-events: none;
+  visibility: hidden;
+}
+.dr-mini-bgm-prog {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+  pointer-events: none;
+}
+.dr-mini-bgm-prog > i {
+  display: block;
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #e5b85c, #fef0c7);
+  transition: width 0.25s linear;
+}
+.dr-mini-bgm-info {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 2px 3px 2px 0;
+  font: 600 11.5px/1 var(--font-body);
+  min-width: 0;
+}
+.dr-mini-bgm-name {
+  width: 112px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #f6d58e;
+}
+.dr-mini-bgm-time {
+  width: 38px;
+  text-align: right;
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 10.5px;
+  color: #9e96b0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.dr-mini-bgm-time:empty { display: none; }
+.dr-mini-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.8px;
+  height: 11px;
+  width: 11px;
+  flex-shrink: 0;
+}
+.dr-mini-eq i {
+  display: block;
+  width: 2px;
+  height: 100%;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #fef0c7 0%, #e5b85c 100%);
+  transform-origin: bottom;
+  transform: scaleY(0.32);
+}
+.dr-mini-eq i:nth-child(2) { transform: scaleY(0.62); }
+.dr-mini-eq i:nth-child(3) { transform: scaleY(0.42); }
+.dr-mini-eq.playing i { animation: drMiniEq 0.85s ease-in-out infinite; }
+.dr-mini-eq.playing i:nth-child(2) { animation-delay: 0.22s; animation-duration: 0.72s; }
+.dr-mini-eq.playing i:nth-child(3) { animation-delay: 0.44s; animation-duration: 0.94s; }
+.dr-mini-bgm-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding-left: 4px;
+  border-left: 1px solid rgba(246, 213, 142, 0.16);
+}
+.dr-mini-btn {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: #cfc9dc;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.14s ease, color 0.14s ease, transform 0.12s ease;
+}
+.dr-mini-btn:hover { background: rgba(255, 255, 255, 0.09); color: #fef0c7; }
+.dr-mini-btn:active { transform: scale(0.9); }
+.dr-mini-btn.play {
+  background: linear-gradient(145deg, #f6d58e 0%, #d49b38 100%);
+  color: #14101d;
+  box-shadow: 0 2px 8px rgba(229, 184, 92, 0.3);
+}
+.dr-mini-btn.play:hover { filter: brightness(1.08); color: #14101d; }
+</style>
+</head>`
+    );
+
     // Remove manual copy-paste import button in userscript (liveSyncPortal runs automatically)
     // and add Live Sync + Close buttons in the header for the overlay mode.
     innerHtml = innerHtml.replace(
@@ -32,8 +173,21 @@ function buildUserscript() {
         ''
     );
 
-    // Inject live same-origin Portal sync script right before </body>
+    // Floating Mini BGM widget pinned at bottom-right inside the tool + live Portal sync script
     const liveScript = `
+<div id="dr-mini-bgm" class="dr-mini-bgm" title="Trình phát nhạc nền — Bấm tên bài để mở bảng chọn nhạc">
+  <button type="button" class="dr-mini-bgm-info" id="dr-mini-bgm-info" title="Mở bảng chọn nhạc &amp; tua thời gian">
+    <span id="dr-mini-bgm-ico" class="dr-mini-eq"><i></i><i></i><i></i></span>
+    <span id="dr-mini-bgm-name" class="dr-mini-bgm-name">Nhạc nền</span>
+    <span id="dr-mini-bgm-time" class="dr-mini-bgm-time"></span>
+  </button>
+  <div class="dr-mini-bgm-btns" id="dr-mini-bgm-btns">
+    <button type="button" class="dr-mini-btn" data-mini-bgm="prev" title="Bài trước"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg></button>
+    <button type="button" class="dr-mini-btn play" id="dr-mini-bgm-play" data-mini-bgm="toggle" title="Phát / Tạm dừng"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" style="transform:translateX(0.8px)"><polygon points="6 4 20 12 6 20 6 4"/></svg></button>
+    <button type="button" class="dr-mini-btn" data-mini-bgm="next" title="Bài tiếp"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg></button>
+  </div>
+  <span class="dr-mini-bgm-prog"><i id="dr-mini-bgm-bar"></i></span>
+</div>
 <script>
 (function() {
   async function liveSyncPortal(manual) {
@@ -291,6 +445,24 @@ function buildUserscript() {
         window.__PORTAL_DRAGONS_FULL_ERR__ = e?.message || String(e);
       }
 
+      // 7. Đồng bộ Đài Cộng Hưởng (/api/portal/me/resonance)
+      try {
+        window.__PORTAL_RESONANCE_ERR__ = '';
+        const rsRes = await fetch('/api/portal/me/resonance', { credentials: 'include' });
+        if (rsRes.ok) {
+          const rsData = await rsRes.json();
+          if (rsData && rsData.ok && rsData.resonance) {
+            window.__PORTAL_RESONANCE__ = Object.assign({ syncedAt: Date.now() }, rsData.resonance);
+          } else {
+            window.__PORTAL_RESONANCE_ERR__ = (rsData && (rsData.detail || rsData.message || rsData.error)) || 'Dữ liệu /api/portal/me/resonance không hợp lệ';
+          }
+        } else {
+          window.__PORTAL_RESONANCE_ERR__ = 'HTTP ' + rsRes.status + ' khi tải /api/portal/me/resonance';
+        }
+      } catch (e) {
+        window.__PORTAL_RESONANCE_ERR__ = e?.message || String(e);
+      }
+
       const sigEdges = DATA.edges.filter(e => e.type === 'signature').length;
       document.getElementById('hdr-meta').textContent =
         DATA.count + ' rồng • ' + sigEdges + ' Signature • ' + userTag;
@@ -299,6 +471,7 @@ function buildUserscript() {
       if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
       if (typeof window.renderIslandTab === 'function') window.renderIslandTab();
       if (typeof window.renderStorageTab === 'function') window.renderStorageTab();
+      if (typeof window.renderResonanceTab === 'function') window.renderResonanceTab();
       if (typeof window.renderBreedTab === 'function') window.renderBreedTab();
       if (typeof window.renderOrbsSubTab === 'function') window.renderOrbsSubTab();
       if (typeof window.renderSkillsTab === 'function') window.renderSkillsTab();
@@ -709,6 +882,36 @@ function buildUserscript() {
     } catch (err) {
       return { ok: false, error: err?.message || String(err) };
     }
+  };
+  window.refreshResonance = async function() {
+    try {
+      window.__PORTAL_RESONANCE_ERR__ = '';
+      const [rsRes, dfRes] = await Promise.all([
+        fetch('/api/portal/me/resonance', { credentials: 'include' }),
+        fetch('/api/portal/me/dragons_full', { credentials: 'include' }).catch(() => null),
+      ]);
+      if (dfRes && dfRes.ok) {
+        const dfData = await dfRes.json().catch(() => null);
+        if (dfData && (Array.isArray(dfData.dragons) || dfData.ok)) {
+          window.__PORTAL_DRAGONS_FULL__ = Object.assign({ syncedAt: Date.now() }, dfData);
+        }
+      }
+      if (rsRes.ok) {
+        const rsData = await rsRes.json().catch(() => null);
+        if (rsData && rsData.ok && rsData.resonance) {
+          window.__PORTAL_RESONANCE__ = Object.assign({ syncedAt: Date.now() }, rsData.resonance);
+        } else {
+          window.__PORTAL_RESONANCE_ERR__ = (rsData && (rsData.detail || rsData.message || rsData.error)) || 'Dữ liệu Đài Cộng Hưởng không hợp lệ';
+        }
+      } else {
+        window.__PORTAL_RESONANCE_ERR__ = 'HTTP ' + rsRes.status + ' khi tải Đài Cộng Hưởng';
+      }
+    } catch (e) {
+      window.__PORTAL_RESONANCE_ERR__ = e?.message || String(e);
+    }
+    if (typeof window.renderPortalPlayerBar === 'function') window.renderPortalPlayerBar();
+    if (typeof window.renderResonanceTab === 'function') window.renderResonanceTab();
+    if (typeof window.renderStorageTab === 'function') window.renderStorageTab();
   };
   window.swapDragonSkill = async function(dragonUid, slotIndex, newSkillId, skipSync) {
     if (!dragonUid || slotIndex == null || !newSkillId) return { ok: false, error: 'Thiếu thông tin đổi skill.' };
@@ -1605,11 +1808,83 @@ function buildUserscript() {
   };
   window.runAutoBreedNow = () => runAutoCycle(true);
 
+  // Mini BGM widget sync inside Trợ Lý Rồng header
+  let _miniBgmPanelOpen = false;
+  const _miniPlaySvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" style="transform:translateX(0.8px)"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
+  const _miniPauseSvg = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
+  const _fmtMiniTime = (sec) => {
+    if (!isFinite(sec) || sec < 0) return '0:00';
+    const m = Math.floor(sec / 60);
+    const s = Math.floor(sec % 60);
+    return m + ':' + (s < 10 ? '0' : '') + s;
+  };
+  function updateMiniBgmUi(st) {
+    if (!st) return;
+    _miniBgmPanelOpen = !!st.panelOpen;
+    const wrap = document.getElementById('dr-mini-bgm');
+    const ico = document.getElementById('dr-mini-bgm-ico');
+    const nameEl = document.getElementById('dr-mini-bgm-name');
+    const timeEl = document.getElementById('dr-mini-bgm-time');
+    const playBtn = document.getElementById('dr-mini-bgm-play');
+    const barEl = document.getElementById('dr-mini-bgm-bar');
+    const prevBtn = wrap ? wrap.querySelector('[data-mini-bgm="prev"]') : null;
+    const nextBtn = wrap ? wrap.querySelector('[data-mini-bgm="next"]') : null;
+    if (!wrap) return;
+    wrap.classList.toggle('panel-open', _miniBgmPanelOpen);
+    const isSupa = st.mode === 'supabase' && st.trackCount > 0;
+    const playing = !!st.playing;
+    if (ico) ico.classList.toggle('playing', playing);
+    if (nameEl) {
+      nameEl.textContent = isSupa ? (st.trackName || 'Supabase BGM') : (st.mode === 'original' ? 'Nhạc gốc' : 'Nhạc nền');
+    }
+    const dur = Number(st.dur) || 0;
+    const cur = Number(st.cur) || 0;
+    if (timeEl) {
+      timeEl.textContent = (isSupa && dur > 0) ? _fmtMiniTime(cur) : '';
+    }
+    if (barEl) {
+      const pct = (isSupa && dur > 0) ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
+      barEl.style.width = pct.toFixed(1) + '%';
+    }
+    if (playBtn) {
+      playBtn.innerHTML = playing ? _miniPauseSvg : _miniPlaySvg;
+      playBtn.title = playing ? 'Tạm dừng' : 'Phát nhạc';
+    }
+    if (prevBtn) prevBtn.style.display = isSupa ? '' : 'none';
+    if (nextBtn) nextBtn.style.display = isSupa ? '' : 'none';
+    const infoBtn = document.getElementById('dr-mini-bgm-info');
+    if (infoBtn) {
+      const timeTip = (isSupa && dur > 0) ? (' (' + _fmtMiniTime(cur) + ' / ' + _fmtMiniTime(dur) + ')') : '';
+      infoBtn.title = (isSupa ? (st.trackName || 'Supabase BGM') + timeTip : (st.mode === 'original' ? 'Đang dùng Nhạc nền Fantasy gốc' : 'Chưa có bài nhạc')) + ' — Bấm để mở trình phát đầy đủ';
+    }
+  }
+  const _miniWrap = document.getElementById('dr-mini-bgm');
+  if (_miniWrap) {
+    const _miniInfo = document.getElementById('dr-mini-bgm-info');
+    if (_miniInfo) {
+      _miniInfo.addEventListener('click', () => {
+        window.parent.postMessage({ type: 'DR_BGM_CMD', cmd: 'togglePanel' }, '*');
+      });
+    }
+    _miniWrap.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-mini-bgm]');
+      if (!btn) return;
+      e.stopPropagation();
+      window.parent.postMessage({ type: 'DR_BGM_CMD', cmd: btn.getAttribute('data-mini-bgm') }, '*');
+    });
+  }
+  document.addEventListener('mousedown', (e) => {
+    if (!_miniBgmPanelOpen) return;
+    if (e.target && e.target.closest && e.target.closest('#dr-mini-bgm')) return;
+    window.parent.postMessage({ type: 'DR_BGM_CMD', cmd: 'closePanel' }, '*');
+  });
+
   window.addEventListener('keydown', e => {
-    if (e.key === 'Escape') window.parent.postMessage('DR_HELPER_CLOSE', '*');
+    if (e.key === 'Escape') window.parent.postMessage('DR_HELPER_ESC', '*');
   });
   window.addEventListener('message', e => {
     if (e.data === 'DR_HELPER_REFRESH') liveSyncPortal(false);
+    if (e.data && e.data.type === 'DR_BGM_STATE') updateMiniBgmUi(e.data);
     if (e.data && e.data.type === 'DR_ARENA_CACHE_UPDATED' && typeof window.onArenaCombatLoaded === 'function') {
       window.onArenaCombatLoaded(window.__PORTAL_COMBAT__, e.data.userId || '', e.data);
     }
@@ -1617,6 +1892,7 @@ function buildUserscript() {
       window.onArenaCloudStatus(e.data);
     }
   });
+  window.parent.postMessage({ type: 'DR_BGM_CMD', cmd: 'sync' }, '*');
 
   // Auto-sync on initial open and resume Auto if it was enabled before reload
   setTimeout(async () => {
@@ -1717,6 +1993,7 @@ function buildUserscript() {
       rows.forEach(row => {
         const k = String(row.user_id || '').trim();
         if (!k || !row.rounds || typeof row.rounds !== 'object') return;
+        if (String(row.name || '').trim().toLowerCase() === 'đội hộ vệ arena') return;
         const prev = (cache[k] && typeof cache[k] === 'object') ? cache[k] : {};
         const rowTs = row.updated_at ? Date.parse(row.updated_at) || 0 : 0;
         const prevTs = Number(prev.updatedAt || 0);
@@ -1788,18 +2065,32 @@ function buildUserscript() {
     }).filter(x => (typeof x === 'string' ? !!x : !!x.id)) : [],
   }));
   const _saveArenaRounds = (targetUid, p2Name, eloVal, newRoundsObj) => {
-    const key = targetUid || (p2Name ? ('name:' + p2Name) : '');
+    const cleanName = String(p2Name || '').trim();
+    if (cleanName.toLowerCase() === 'đội hộ vệ arena') return;
+    let cache = {};
+    try { cache = JSON.parse(localStorage.getItem(ARENA_CACHE_KEY) || '{}') || {}; } catch (e) { cache = {}; }
+    let resolvedKey = String(targetUid || '').trim();
+    if (!resolvedKey && cleanName) {
+      const normName = cleanName.toLowerCase();
+      for (const ck of Object.keys(cache)) {
+        if (ck.startsWith('camp:')) continue;
+        const c = cache[ck];
+        if (c && String(c.name || '').trim().toLowerCase() === normName) {
+          resolvedKey = ck;
+          break;
+        }
+      }
+    }
+    const key = resolvedKey || (cleanName ? ('name:' + cleanName) : '');
     if (!key || !newRoundsObj || !Object.keys(newRoundsObj).length) return;
     const sig = key + '|' + JSON.stringify(newRoundsObj);
     if (_pushedArenaRoundSigs[key] === sig) return;
     _pushedArenaRoundSigs[key] = sig;
-    let cache = {};
-    try { cache = JSON.parse(localStorage.getItem(ARENA_CACHE_KEY) || '{}') || {}; } catch (e) { cache = {}; }
     const prev = (cache[key] && typeof cache[key] === 'object') ? cache[key] : {};
     const roundsObj = Object.assign({}, prev.rounds || {}, newRoundsObj);
     cache[key] = {
-      user_id: targetUid || prev.user_id || '',
-      name: p2Name || prev.name || key,
+      user_id: targetUid || prev.user_id || (resolvedKey && !resolvedKey.startsWith('name:') ? resolvedKey : ''),
+      name: cleanName || prev.name || key,
       elo: Number(eloVal || prev.elo || 0),
       updatedAt: Date.now(),
       rounds: roundsObj,
@@ -1821,7 +2112,8 @@ function buildUserscript() {
         const isFight = url.includes('/api/portal/me/arena/fight');
         const isCardBattle = url.includes('/api/portal/me/arena/card_battle/');
         const isCampaignFight = url.includes('/api/portal/me/campaign/fight');
-        if (isFight || isCardBattle || isCampaignFight) {
+        const isGuildMineAttack = url.includes('/api/portal/me/guild/mines/attack');
+        if (isFight || isCardBattle || isCampaignFight || isGuildMineAttack) {
           let targetUid = '';
           let reqSessionId = '';
           let reqMapId = 0, reqNodeNo = 0;
@@ -1851,13 +2143,15 @@ function buildUserscript() {
               }
               return;
             }
-            if (data.replay && Array.isArray(data.replay.rounds)) {
+            if (data.replay && Array.isArray(data.replay.rounds) && data.replay.rounds.length) {
               const newRounds = {};
               data.replay.rounds.forEach(r => {
                 const p2 = r.replay && Array.isArray(r.replay.p2_team) ? r.replay.p2_team : null;
                 if (p2 && p2.length) newRounds[String(r.round_no || 1)] = _mapArenaTeamUnits(p2);
               });
               _saveArenaRounds(targetUid, data.replay.p2_name || '', eloVal, newRounds);
+            } else if (data.replay && Array.isArray(data.replay.p2_team) && data.replay.p2_team.length) {
+              _saveArenaRounds(targetUid, data.replay.p2_name || '', eloVal, { '1': _mapArenaTeamUnits(data.replay.p2_team) });
             }
             if (isCardBattle && data.board) {
               const b = data.board;
@@ -2032,20 +2326,64 @@ function buildUserscript() {
     setTimeout(() => { _syncingPortalBtn = false; }, 0);
   }
 
-  function armAutoplayUnlock() {
-    if (bgmUnlockArmed) return;
-    bgmUnlockArmed = true;
-    const onGesture = () => {
-      bgmUnlockArmed = false;
-      window.removeEventListener('pointerdown', onGesture, true);
-      window.removeEventListener('keydown', onGesture, true);
-      if (isCustomBgmActive() && bgmCfg.enabled) {
-        silenceOriginalBgm();
-        playCurrentBgmTrack(false);
+  const _unlockEvts = ['pointerdown', 'click', 'keydown'];
+  let _iframeUnlockBoundWin = null;
+
+  function disarmAutoplayUnlock() {
+    bgmUnlockArmed = false;
+    _unlockEvts.forEach(ev => window.removeEventListener(ev, tryUnlockBgmOnGesture, true));
+    if (_iframeUnlockBoundWin) {
+      try {
+        _unlockEvts.forEach(ev => _iframeUnlockBoundWin.removeEventListener(ev, tryUnlockBgmOnGesture, true));
+      } catch (e) {}
+      _iframeUnlockBoundWin = null;
+    }
+  }
+
+  function bindIframeAutoplayUnlock() {
+    if (!bgmUnlockArmed || !iframe || !iframe.contentWindow) return;
+    if (_iframeUnlockBoundWin === iframe.contentWindow) return;
+    try {
+      if (_iframeUnlockBoundWin) {
+        _unlockEvts.forEach(ev => _iframeUnlockBoundWin.removeEventListener(ev, tryUnlockBgmOnGesture, true));
       }
-    };
-    window.addEventListener('pointerdown', onGesture, true);
-    window.addEventListener('keydown', onGesture, true);
+      _iframeUnlockBoundWin = iframe.contentWindow;
+      _unlockEvts.forEach(ev => _iframeUnlockBoundWin.addEventListener(ev, tryUnlockBgmOnGesture, true));
+    } catch (e) {}
+  }
+
+  function tryUnlockBgmOnGesture() {
+    if (!bgmUnlockArmed) return;
+    if (!isCustomBgmActive() || !bgmCfg.enabled) {
+      disarmAutoplayUnlock();
+      return;
+    }
+    silenceOriginalBgm();
+    const track = bgmTracks[bgmTrackIdx] || bgmTracks[0];
+    if (!track) return;
+    bgmAudio.volume = bgmCfg.volume;
+    if (bgmAudio.src !== track.url) bgmAudio.src = track.url;
+    const p = bgmAudio.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        disarmAutoplayUnlock();
+        bgmErrorStreak = 0;
+        bgmStatusText = '';
+        syncPortalBgmButtons();
+        updateBgmDockBtn();
+        renderBgmPanel();
+      }).catch(() => {});
+    } else {
+      disarmAutoplayUnlock();
+    }
+  }
+
+  function armAutoplayUnlock() {
+    if (!bgmUnlockArmed) {
+      bgmUnlockArmed = true;
+      _unlockEvts.forEach(ev => window.addEventListener(ev, tryUnlockBgmOnGesture, true));
+    }
+    bindIframeAutoplayUnlock();
   }
 
   function playCurrentBgmTrack(forceReload) {
@@ -2074,6 +2412,7 @@ function buildUserscript() {
     const p = bgmAudio.play();
     if (p && typeof p.then === 'function') {
       p.then(() => {
+        disarmAutoplayUnlock();
         bgmErrorStreak = 0;
         bgmStatusText = '';
         syncPortalBgmButtons();
@@ -2128,7 +2467,15 @@ function buildUserscript() {
     if (!isCustomBgmActive()) {
       if (window.DragonAudio && typeof _daOrig.toggleBgm === 'function') {
         _daOrig.toggleBgm.call(window.DragonAudio);
+      } else if (window.DragonAudio && typeof window.DragonAudio.toggleBgm === 'function') {
+        window.DragonAudio.toggleBgm();
       }
+      setTimeout(() => { broadcastBgmState(); }, 60);
+      return;
+    }
+    if (bgmCfg.enabled && bgmAudio.paused) {
+      silenceOriginalBgm();
+      playCurrentBgmTrack(false);
       return;
     }
     bgmCfg.enabled = !bgmCfg.enabled;
@@ -2137,6 +2484,7 @@ function buildUserscript() {
     if (bgmCfg.enabled) {
       playCurrentBgmTrack(false);
     } else {
+      disarmAutoplayUnlock();
       bgmAudio.pause();
       bgmStatusText = '';
       syncPortalBgmButtons();
@@ -2347,7 +2695,7 @@ function buildUserscript() {
       '.dr-bgm-eq.playing i:nth-child(2) { animation-delay: 0.22s; animation-duration: 0.72s; }',
       '.dr-bgm-eq.playing i:nth-child(3) { animation-delay: 0.44s; animation-duration: 0.94s; }',
       '#dr-bgm-panel {',
-      '  position: fixed; right: 18px; bottom: 68px; z-index: 2147483642;',
+      '  position: fixed; right: 18px; bottom: 68px; z-index: 2147483647;',
       '  width: 316px; max-width: calc(100vw - 36px); max-height: 76vh;',
       '  display: flex; flex-direction: column; gap: 11px; padding: 14px;',
       '  border-radius: 18px; border: 1px solid rgba(246,213,142,0.24);',
@@ -2359,6 +2707,7 @@ function buildUserscript() {
       '  transition: opacity 0.2s cubic-bezier(0.22,1,0.36,1), transform 0.22s cubic-bezier(0.22,1,0.36,1), visibility 0.2s;',
       '  box-sizing: border-box;',
       '}',
+      '#dr-bgm-panel.in-tool { bottom: 18px; }',
       '#dr-bgm-panel * { box-sizing: border-box; }',
       '#dr-bgm-panel.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; visibility: visible; }',
       '#dr-bgm-panel .dr-bgm-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; }',
@@ -2500,6 +2849,28 @@ function buildUserscript() {
     return isCustomBgmActive() && bgmCfg.enabled && !bgmAudio.paused;
   }
 
+  function broadcastBgmState() {
+    if (!iframe || !iframe.contentWindow) return;
+    try {
+      const curTrack = bgmTracks[bgmTrackIdx] || null;
+      const dur = isFinite(bgmAudio.duration) && bgmAudio.duration > 0 ? bgmAudio.duration : 0;
+      const cur = isFinite(bgmAudio.currentTime) && bgmAudio.currentTime > 0 ? bgmAudio.currentTime : 0;
+      const origBtn = document.querySelector('[data-bgm-toggle]');
+      const origPlaying = !isCustomBgmActive() && (origBtn ? origBtn.classList.contains('active') : detectPortalOriginalBgmOn());
+      iframe.contentWindow.postMessage({
+        type: 'DR_BGM_STATE',
+        mode: bgmCfg.mode,
+        enabled: !!bgmCfg.enabled,
+        playing: isCustomBgmActive() ? isBgmActuallyPlaying() : origPlaying,
+        trackName: curTrack ? curTrack.name : '',
+        trackCount: bgmTracks.length,
+        cur: cur,
+        dur: dur,
+        panelOpen: !!bgmPanelOpen,
+      }, '*');
+    } catch (e) {}
+  }
+
   function commitBgmSeek(targetSec) {
     const dur = isFinite(bgmAudio.duration) && bgmAudio.duration > 0 ? bgmAudio.duration : 0;
     bgmSeeking = false;
@@ -2515,24 +2886,30 @@ function buildUserscript() {
       seekEl.style.setProperty('--pct', pct.toFixed(2) + '%');
     }
     if (curEl) curEl.textContent = formatBgmTime(clamped);
+    broadcastBgmState();
   }
 
   function updateBgmProgressUi() {
-    if (!bgmPanelOpen || bgmSeeking || bgmAudio.seeking) return;
-    const seekEl = bgmPanel.querySelector('[data-bgm-seek]');
-    const curEl = bgmPanel.querySelector('[data-bgm-cur]');
-    const durEl = bgmPanel.querySelector('[data-bgm-dur]');
-    const dur = isFinite(bgmAudio.duration) && bgmAudio.duration > 0 ? bgmAudio.duration : 0;
-    const cur = isFinite(bgmAudio.currentTime) && bgmAudio.currentTime > 0 ? bgmAudio.currentTime : 0;
-    const pct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
-    if (seekEl) {
-      seekEl.disabled = dur <= 0;
-      seekEl.max = String(Math.floor(dur * 10) || 100);
-      seekEl.value = String(Math.floor(cur * 10));
-      seekEl.style.setProperty('--pct', pct.toFixed(2) + '%');
+    if (bgmSeeking || bgmAudio.seeking) return;
+    if (bgmPanelOpen) {
+      const seekEl = bgmPanel.querySelector('[data-bgm-seek]');
+      const curEl = bgmPanel.querySelector('[data-bgm-cur]');
+      const durEl = bgmPanel.querySelector('[data-bgm-dur]');
+      const dur = isFinite(bgmAudio.duration) && bgmAudio.duration > 0 ? bgmAudio.duration : 0;
+      const cur = isFinite(bgmAudio.currentTime) && bgmAudio.currentTime > 0 ? bgmAudio.currentTime : 0;
+      const pct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
+      if (seekEl) {
+        seekEl.disabled = dur <= 0;
+        seekEl.max = String(Math.floor(dur * 10) || 100);
+        seekEl.value = String(Math.floor(cur * 10));
+        seekEl.style.setProperty('--pct', pct.toFixed(2) + '%');
+      }
+      if (curEl) curEl.textContent = formatBgmTime(cur);
+      if (durEl) durEl.textContent = formatBgmTime(dur);
     }
-    if (curEl) curEl.textContent = formatBgmTime(cur);
-    if (durEl) durEl.textContent = formatBgmTime(dur);
+    if (typeof overlay !== 'undefined' && overlay && overlay.style.display === 'flex') {
+      broadcastBgmState();
+    }
   }
 
   bgmAudio.addEventListener('timeupdate', updateBgmProgressUi);
@@ -2570,6 +2947,7 @@ function buildUserscript() {
       bgmDockBtn.innerHTML = BGM_SVG.note;
       bgmDockBtn.title = 'Trình phát nhạc BGM (Supabase)';
     }
+    broadcastBgmState();
   }
 
   // Floating BGM Popover Panel
@@ -2578,11 +2956,14 @@ function buildUserscript() {
 
   function toggleBgmPanel(force) {
     bgmPanelOpen = typeof force === 'boolean' ? force : !bgmPanelOpen;
+    const inOverlay = typeof overlay !== 'undefined' && overlay && overlay.style.display === 'flex';
+    bgmPanel.classList.toggle('in-tool', inOverlay);
     bgmPanel.classList.toggle('open', bgmPanelOpen);
     if (bgmPanelOpen) {
       renderBgmPanel();
       updateBgmProgressUi();
     }
+    broadcastBgmState();
   }
 
   bgmDockBtn.addEventListener('click', () => toggleBgmPanel());
@@ -2853,12 +3234,17 @@ function buildUserscript() {
       border: 'none',
       background: '#08070d',
     });
+    iframe.addEventListener('load', () => {
+      bindIframeAutoplayUnlock();
+      broadcastBgmState();
+    });
     iframe.srcdoc = INNER_HTML;
     overlay.appendChild(iframe);
     return true;
   }
 
   function openOverlay() {
+    if (bgmPanelOpen) toggleBgmPanel(false);
     const created = mountIframe();
     syncSharedArenaCacheFromSupabase(false);
     if (!created && iframe && iframe.contentWindow) {
@@ -2867,10 +3253,12 @@ function buildUserscript() {
     }
     overlay.style.display = 'flex';
     captchaToast.style.display = 'none';
+    broadcastBgmState();
     try { localStorage.setItem('dr_overlay_open', '1'); } catch (e) {}
   }
 
   function closeOverlay() {
+    if (bgmPanelOpen) toggleBgmPanel(false);
     overlay.style.display = 'none';
     try { localStorage.setItem('dr_overlay_open', '0'); } catch (e) {}
   }
@@ -2907,7 +3295,18 @@ function buildUserscript() {
   fab.addEventListener('click', toggleOverlay);
   window.addEventListener('message', (e) => {
     if (e.data === 'DR_HELPER_CLOSE') closeOverlay();
-    else if (e.data && e.data.type === 'DR_SYNC_ARENA_CLOUD') syncSharedArenaCacheFromSupabase(!!e.data.force);
+    else if (e.data === 'DR_HELPER_ESC') {
+      if (bgmPanelOpen) toggleBgmPanel(false);
+      else closeOverlay();
+    } else if (e.data && e.data.type === 'DR_BGM_CMD') {
+      const cmd = e.data.cmd;
+      if (cmd === 'toggle') toggleCustomBgm();
+      else if (cmd === 'prev') prevBgmTrack();
+      else if (cmd === 'next') nextBgmTrack(true);
+      else if (cmd === 'togglePanel') toggleBgmPanel();
+      else if (cmd === 'closePanel') { if (bgmPanelOpen) toggleBgmPanel(false); }
+      else if (cmd === 'sync') broadcastBgmState();
+    } else if (e.data && e.data.type === 'DR_SYNC_ARENA_CLOUD') syncSharedArenaCacheFromSupabase(!!e.data.force);
     else if (e.data && e.data.type === 'DR_AUTO_STATUS') {
       const m = e.data.modes;
       if (m && m.needCaptcha) {
