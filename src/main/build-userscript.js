@@ -1020,6 +1020,15 @@ function buildUserscript() {
       return { ok: false, error: err?.message || String(err) };
     }
   };
+  window.ascendDragonRank = async function(dragonUid) {
+    if (!dragonUid) return { ok: false, error: 'Thiếu dragon_uid.' };
+    const res = await postPortalEmptyAction('/api/portal/me/dragons/' + encodeURIComponent(dragonUid) + '/rank/ascend', '⚡ Thăng hạng Rank thành công!', true);
+    if (res && res.ok) {
+      if (window.__PORTAL_INSPECT_CACHE__) delete window.__PORTAL_INSPECT_CACHE__[dragonUid];
+      await liveSyncPortal(false);
+    }
+    return res;
+  };
   window.feedDragon = async function(dragonUid, levels) {
     if (!dragonUid) return { ok: false, error: 'Thiếu dragon_uid.' };
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
