@@ -2209,31 +2209,61 @@ function buildUserscript() {
     } catch (e) {}
   };
   const _pushedArenaRoundSigs = {};
-  const _mapArenaTeamUnits = (arr) => arr.map(u => ({
-    speciesId: parseInt(String(u.species_id || '').replace(/[^0-9]/g, ''), 10) || 0,
-    name_vi: u.name_vi || '',
-    level: Number(u.level || 1),
-    stars: Number(u.stars || 0),
-    is_shiny: !!u.is_shiny,
-    rank_label: u.rank_label || '',
-    max_hp: Number(u.max_hp || 0),
-    atk: Number(u.atk || 0),
-    spd: Number(u.spd || 0),
-    crit_chance: Number(u.crit_chance || 0),
-    passive_name: u.passive_name || '',
-    skills: Array.isArray(u.skills) ? u.skills.map(sk => {
-      if (typeof sk === 'string') return sk;
+  const _mapArenaTeamUnits = (arr, events) => {
+    const phByUid = {};
+    const phByName = {};
+    if (Array.isArray(events)) {
+      events.forEach(ev => {
+        if (!ev || (ev.effect !== 'phoenix_revive' && !/phượng hoàng/i.test(String(ev.passive_name || '')))) return;
+        const uid = String(ev.unit_uid || ev.dragon_uid || ev.uid || ev.actor_uid || ev.target_uid || '');
+        const nm = String(ev.unit_name || ev.name_vi || ev.actor_name || '').trim();
+        const heal = Number(ev.heal || ev.amount || 0);
+        if (uid) phByUid[uid] = heal || 1;
+        if (nm) phByName[nm] = heal || 1;
+      });
+    }
+    return arr.map(u => {
+      const uid = String(u.uid || u.dragon_uid || '');
+      const nm = String(u.name_vi || '').trim();
+      const phHeal = (uid && phByUid[uid]) || (nm && phByName[nm]) || 0;
+      const maxHp = Number(u.max_hp || 0);
+      let phoenixPct = 0;
+      if (phHeal > 0) {
+        if (phHeal > 1 && maxHp > 0) {
+          const ratio = phHeal / maxHp;
+          phoenixPct = ratio >= 0.26 ? 0.30 : (ratio >= 0.18 ? 0.22 : 0.15);
+        } else {
+          phoenixPct = 0.22;
+        }
+      }
       return {
-        id: sk?.id || sk?.name_vi || '',
-        element: sk?.element || '',
-        power: Number(sk?.power || sk?.base_power || 90),
-        skill_level: Number(sk?.skill_level || 1),
-        cooldown: Number(sk?.cooldown || 0),
-        unlocked: sk?.unlocked !== false,
-        effect_tags: Array.isArray(sk?.effect_tags) ? sk.effect_tags : [],
+        speciesId: parseInt(String(u.species_id || '').replace(/[^0-9]/g, ''), 10) || 0,
+        name_vi: u.name_vi || '',
+        level: Number(u.level || 1),
+        stars: Number(u.stars || 0),
+        is_shiny: !!u.is_shiny,
+        rank_label: u.rank_label || '',
+        max_hp: maxHp,
+        atk: Number(u.atk || 0),
+        spd: Number(u.spd || 0),
+        crit_chance: Number(u.crit_chance || 0),
+        phoenix_pct: phoenixPct,
+        passive_name: u.passive_name || '',
+        skills: Array.isArray(u.skills) ? u.skills.map(sk => {
+          if (typeof sk === 'string') return sk;
+          return {
+            id: sk?.id || sk?.name_vi || '',
+            element: sk?.element || '',
+            power: Number(sk?.power || sk?.base_power || 90),
+            skill_level: Number(sk?.skill_level || 1),
+            cooldown: Number(sk?.cooldown || 0),
+            unlocked: sk?.unlocked !== false,
+            effect_tags: Array.isArray(sk?.effect_tags) ? sk.effect_tags : [],
+          };
+        }).filter(x => (typeof x === 'string' ? !!x : !!x.id)) : [],
       };
-    }).filter(x => (typeof x === 'string' ? !!x : !!x.id)) : [],
-  }));
+    });
+  };
   const _saveArenaRounds = (targetUid, p2Name, eloVal, newRoundsObj) => {
     const cleanName = String(p2Name || '').trim();
     if (cleanName.toLowerCase() === 'đội hộ vệ arena') return;
@@ -2328,7 +2358,7 @@ function buildUserscript() {
                 const newRounds = {};
                 data.replay.rounds.forEach(r => {
                   const p2 = r.replay && Array.isArray(r.replay.p2_team) ? r.replay.p2_team : null;
-                  if (p2 && p2.length) newRounds[String(r.round_no || 1)] = _mapArenaTeamUnits(p2);
+                  if (p2 && p2.length) newRounds[String(r.round_no || 1)] = _mapArenaTeamUnits(p2, r.replay.events);
                 });
                 _saveArenaRounds('camp:' + mId + ':' + nNo, data.replay.p2_name || ('Ải ' + mId + '-' + nNo), 0, newRounds);
               }
@@ -2338,11 +2368,11 @@ function buildUserscript() {
               const newRounds = {};
               data.replay.rounds.forEach(r => {
                 const p2 = r.replay && Array.isArray(r.replay.p2_team) ? r.replay.p2_team : null;
-                if (p2 && p2.length) newRounds[String(r.round_no || 1)] = _mapArenaTeamUnits(p2);
+                if (p2 && p2.length) newRounds[String(r.round_no || 1)] = _mapArenaTeamUnits(p2, r.replay.events);
               });
               _saveArenaRounds(targetUid, data.replay.p2_name || '', eloVal, newRounds);
             } else if (data.replay && Array.isArray(data.replay.p2_team) && data.replay.p2_team.length) {
-              _saveArenaRounds(targetUid, data.replay.p2_name || '', eloVal, { '1': _mapArenaTeamUnits(data.replay.p2_team) });
+              _saveArenaRounds(targetUid, data.replay.p2_name || '', eloVal, { '1': _mapArenaTeamUnits(data.replay.p2_team, data.replay.events) });
             }
             if (isCardBattle && data.board) {
               const b = data.board;

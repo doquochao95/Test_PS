@@ -1868,29 +1868,30 @@ function calcTeamSynergies(trio) {
   });
   const list = [];
   if ((counts['Lửa'] || 0) >= 3) {
-    list.push({ id: 'inferno_3', label: '🔥 Hỏa Ngục Cực Đại', summary: '+28% ATK & Thiêu Đốt lượt 1', w: 30, aiW: 3000, color: '#f97316' });
+    list.push({ id: 'inferno_3', label: '🔥 Hỏa Ngục Cực Đại', summary: '+28% ATK & Thiêu Đốt lượt 1', w: 34, aiW: 3400, color: '#f97316' });
   } else if ((counts['Lửa'] || 0) >= 2) {
     list.push({ id: 'inferno_2', label: '🔥 Hỏa Ngục', summary: '+18% ATK', w: 22, aiW: 2200, color: '#fb923c' });
   }
   if (allElems.has('Biển') && allElems.has('Băng')) {
-    list.push({ id: 'frost_tide', label: '❄️ Hàn Thủy Hộ Thể', summary: 'Khiên 18% HP & -12% ST', w: 24, aiW: 2400, color: '#38bdf8' });
+    list.push({ id: 'frost_tide', label: '❄️ Hàn Thủy Hộ Thể', summary: 'Khiên 18% HP & -12% ST', w: 22, aiW: 2200, color: '#38bdf8' });
   }
   if (allElems.has('Tự Nhiên') && allElems.has('Đất')) {
-    list.push({ id: 'verdant_earth', label: '🌿 Đại Địa Sinh Trường', summary: '+15% HP & Hồi 5%/lượt', w: 22, aiW: 2200, color: '#22c55e' });
+    list.push({ id: 'verdant_earth', label: '🌿 Đại Địa Sinh Trường', summary: '+15% HP & Hồi 5%/lượt', w: 20, aiW: 2000, color: '#22c55e' });
   }
   if (allElems.has('Sấm') && allElems.has('Ánh Sáng')) {
-    list.push({ id: 'storm_radiance', label: '⚡ Lôi Quang Tốc Chiến', summary: '+18% SPD & +12% Crit', w: 22, aiW: 2200, color: '#facc15' });
+    list.push({ id: 'storm_radiance', label: '⚡ Lôi Quang Tốc Chiến', summary: '+18% SPD & +12% Crit', w: 28, aiW: 2800, color: '#facc15' });
   }
   const celCnt = dragons.filter(d => (d.elementKeys || []).some(e => e === 'Thời Không' || e === 'Thuần Khiết' || e === 'Nguyên Thủy')).length;
   if (celCnt >= 2) {
-    list.push({ id: 'celestial_order', label: '⏳ Thời Không Thuần Khiết', summary: '+15% ST Skill & +10% SPD', w: 24, aiW: 2400, color: '#e2e8f0' });
+    list.push({ id: 'celestial_order', label: '⏳ Thời Không Thuần Khiết', summary: '+15% ST Skill & +10% SPD', w: 26, aiW: 2600, color: '#e2e8f0' });
   }
   if (allElems.size >= 5) {
-    list.push({ id: 'prismatic_harmony', label: '🌈 Tứ Linh Hòa Hợp', summary: '+12% All & +15% Khắc Hệ', w: 26, aiW: 2600, color: '#ec4899' });
+    list.push({ id: 'prismatic_harmony', label: '🌈 Tứ Linh Hòa Hợp', summary: '+12% All & +15% Khắc Hệ', w: 32, aiW: 3200, color: '#ec4899' });
   }
-  const totalWeight = list.reduce((s, x) => s + x.w, 0);
-  const totalAiWeight = list.reduce((s, x) => s + x.aiW, 0);
-  return { list, totalWeight, totalAiWeight };
+  const activeList = list.slice(0, 3);
+  const totalWeight = activeList.reduce((s, x) => s + x.w, 0);
+  const totalAiWeight = activeList.reduce((s, x) => s + x.aiW, 0);
+  return { list: activeList, totalWeight, totalAiWeight };
 }
 
 function renderSynergyBadgesHtml(syns) {
@@ -5900,6 +5901,8 @@ function getOwnedUidPool() {
       hp: Number(prev.hp || d.stats?.hp || 0),
       atk: Number(prev.atk || d.stats?.atk || 0),
       spd: Number(prev.spd || d.stats?.spd || 0),
+      crit_pct: Number(d.crit_pct || 0) + Number(d.guild_crit_add || 0),
+      perks: Array.isArray(d.perks) ? d.perks : (prev.perks || []),
       banned: !!prev.banned,
       sprite: prev.sprite || d.sprite || BY_ID[sid]?.avatarPath || '',
       skills: Array.isArray(d.skills) ? d.skills : null,
@@ -6734,6 +6737,88 @@ function analyze1v1(my, enemy) {
   return { bestOff, off2xBy, worstDef, def2xBy, off2xSkills, def2xSkills };
 }
 
+function scorePassiveForContext(my, enemies, m1, effMatched, ctx) {
+  if (!my || !my.passive) return 0;
+  const pasText = String(my.passive.description || '') + ' ' + String(my.passive.name || '');
+  if (!pasText.trim()) return 0;
+  const noSH = !!(ctx && ctx.noShieldHeal);
+  const isBoss = !!(ctx && ctx.isBoss);
+  let pts = 0;
+
+  // 1. Dodge & Karma
+  if (/(\\d+)%\\s*né/i.test(pasText)) {
+    const isKarma = /nghiệp\\s*lực|x2\\.0\\s*sát\\s*thương|phản\\s*x2/i.test(pasText);
+    pts += isKarma ? (isBoss ? 14 : 28) : (isBoss ? 8 : 16);
+  }
+  // 2. Titan Shield (100% first-hit block)
+  if (/chặn(?:\\s*hoàn\\s*toàn)?\\s*100%|khiên\\s*chặn\\s*100%/i.test(pasText)) {
+    if (!noSH) {
+      pts += isBoss ? 10 : 24;
+      if (/phản\\s*ngược|đóng\\s*băng|hồi\\s*\\d+%\\s*HP/i.test(pasText)) pts += 5;
+    }
+  }
+  // 3. Revive / Rewind / Low-HP emergency heal
+  if (/ngã\\s*xuống\\s*lần\\s*đầu[^.]*hồi\\s*sinh|tụt\\s*về\\s*≤?\\s*20%[^.]*về\\s*\\d+%\\s*HP|dưới\\s*30%[^.]*hồi\\s*ngay/i.test(pasText)) {
+    if (!noSH) pts += isBoss ? 6 : 22;
+  }
+  // 4. Lifesteal / End-of-turn heal
+  if (/hút\\s*\\d+%|huyết\\s*tộc/i.test(pasText)) {
+    if (!noSH) pts += isBoss ? 12 : 18;
+  }
+  if (/cuối\\s*(?:mỗi\\s*)?lượt[^.]*?hồi\\s*\\d+%|hồi\\s*\\d+%[^.]*?cuối\\s*(?:mỗi\\s*)?lượt/i.test(pasText)) {
+    if (!noSH) pts += isBoss ? 10 : 18;
+  }
+  // 5. Damage reduction / CC immune / Slow attacker / Heal cut
+  if (/không(?:\\s*phải)?\\s*(?:khắc\\s*hệ|khắc\\s*chế)|kháng\\s*\\d+%[^.]*4\\s*hệ|(?:giảm|kháng)\\s*\\d+%[^.]*khắc\\s*chế/i.test(pasText)) {
+    pts += isBoss ? 8 : (noSH ? 20 : 16);
+  }
+  if (/(?:đánh\\s*trúng|tấn\\s*công)[^.]*giảm\\s*\\d+%\\s*SPD|miễn\\s*nhiễm\\s*choáng|giảm\\s*\\d+%[^.]*hồi\\s*máu/i.test(pasText)) {
+    pts += isBoss ? 8 : 15;
+  }
+  // 6. Offensive / Scaling passives
+  if (/mỗi\\s*lượt\\s*đứng\\s*sân[^.]*\\+\\d+%\\s*ATK/i.test(pasText)) {
+    pts += isBoss ? 30 : 18;
+  }
+  if (/dưới\\s*50%\\s*HP/i.test(pasText)) {
+    pts += isBoss ? 26 : 17;
+  }
+  if (/lượt\\s*(?:đầu|mở\\s*màn)|khi\\s*ra\\s*sân/i.test(pasText)) {
+    pts += isBoss ? 12 : (noSH ? 22 : 17);
+  }
+  if (/khắc\\s*chế[^.]*giảm\\s*1\\s*lượt\\s*hồi\\s*chiêu/i.test(pasText)) {
+    pts += (m1 && m1.bestOff === 2) ? (isBoss ? 28 : 20) : 10;
+  }
+  if (/ra\\s*đòn\\s*trước/i.test(pasText)) {
+    pts += isBoss ? 20 : 15;
+  }
+  if (/mỗi\\s*debuff[^.]*\\+\\d+%/i.test(pasText)) {
+    pts += isBoss ? 20 : 16;
+  }
+  if (/hạ\\s*gục\\s*1\\s*địch/i.test(pasText)) {
+    pts += isBoss ? 0 : 15;
+  }
+  // 7. Context matchup bonuses against enemies
+  if (/(?:độc\\s*hoặc\\s*thiêu\\s*đốt|thiêu\\s*đốt\\s*hoặc\\s*trúng\\s*độc)/i.test(pasText)) {
+    const hasDot = Array.isArray(effMatched) && effMatched.includes('dot');
+    pts += hasDot ? (isBoss ? 26 : 20) : 10;
+  }
+  if (/đang\\s*có\\s*khiên/i.test(pasText)) {
+    const enHasShield = (enemies || []).some(en => {
+      const ep = String(en?.passive?.description || '') + ' ' + (en?.skills || []).map(s => s.description || '').join(' ');
+      return /khiên/i.test(ep);
+    });
+    pts += enHasShield ? 22 : 11;
+  }
+  if (/25%\\s*gieo\\s*thêm\\s*1\\s*debuff/i.test(pasText)) {
+    pts += isBoss ? 16 : 14;
+  }
+  if (/bị\\s*hạ\\s*gục\\s*tặng\\s*khiên/i.test(pasText) && !noSH) {
+    pts += isBoss ? 4 : 10;
+  }
+
+  return pts > 0 ? pts : 12;
+}
+
 function scoreCandidateForSlot(my, enemies, slotIdx, mode, ownedOnly, ctx) {
   const target = enemies[slotIdx] || enemies[0];
   const m1 = analyze1v1(my, target);
@@ -6778,8 +6863,8 @@ function scoreCandidateForSlot(my, enemies, slotIdx, mode, ownedOnly, ctx) {
   const atk = my.stats?.atk5 || my.stats?.atk0 || 0;
   const spd = my.stats?.spd || 0;
   const maxSkillPwr = Math.max(0, ...(my.skills || []).map(s => s.power || 0));
-  const passiveBonus = my.passive ? 14 : 0;
   const effMatched = getDragonEffects(my).matched;
+  const passiveBonus = scorePassiveForContext(my, enemies, m1, effMatched, ctx);
   let roleBonus = 0;
   if (effMatched.includes('stun') || effMatched.includes('revive') || effMatched.includes('pierce')) roleBonus += 10;
   if (!(ctx && ctx.noShieldHeal) && (effMatched.includes('heal') || effMatched.includes('shield'))) roleBonus += 8;
@@ -7424,6 +7509,28 @@ window.uiApplyRecommendedSkills = async function(btn) {
   }
 };
 
+function scoreSynergiesForCtx(syns, ctx, mult) {
+  const list = (syns && syns.list) || [];
+  if (ctx && ctx.isBoss) {
+    return list.reduce((acc, sn) => {
+      if (sn.id === 'inferno_3') return acc + 55;
+      if (sn.id === 'inferno_2') return acc + 36;
+      if (sn.id === 'celestial_order') return acc + 34;
+      if (sn.id === 'prismatic_harmony') return acc + 42;
+      if (sn.id === 'storm_radiance') return acc + 28;
+      return acc + 4;
+    }, 0);
+  }
+  if (ctx && ctx.noShieldHeal) {
+    return list.reduce((acc, sn) => {
+      if (sn.id === 'frost_tide') return acc + 10 * mult;
+      if (sn.id === 'verdant_earth') return acc + 12 * mult;
+      return acc + (sn.w || 0) * mult;
+    }, 0);
+  }
+  return (syns?.totalWeight || 0) * mult;
+}
+
 function solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly, ctx) {
   const isNotBanned = d => !(ctx && ctx.bannedSpeciesIds && ctx.bannedSpeciesIds.has(d.id));
   let avail = pool.filter(d => !usedIds.has(d.id) && isNotBanned(d));
@@ -7451,17 +7558,7 @@ function solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly, ctx) {
         const m2 = m1 + (String(topK[2][k].dragon.rarity || topK[2][k].dragon.tier || '').toUpperCase() === 'M' ? 1 : 0);
         if (m2 > maxM) continue;
         const syns = calcTeamSynergies([topK[0][i].dragon, topK[1][j].dragon, topK[2][k].dragon]);
-        let synScore = syns.totalWeight * synMult;
-        if (ctx && ctx.isBoss) {
-          synScore = (syns.list || []).reduce((acc, sn) => {
-            if (sn.id === 'inferno_3') return acc + 55;
-            if (sn.id === 'inferno_2') return acc + 36;
-            if (sn.id === 'celestial_order') return acc + 34;
-            if (sn.id === 'prismatic_harmony') return acc + 42;
-            if (sn.id === 'storm_radiance') return acc + 28;
-            return acc + 4;
-          }, 0);
-        }
+        const synScore = scoreSynergiesForCtx(syns, ctx, synMult);
         const s = topK[0][i].total + topK[1][j].total + topK[2][k].total + synScore;
         if (s > bestSum) {
           bestSum = s;
@@ -7837,8 +7934,8 @@ function renderCounter(keepOverrides) {
               if (manualCounterOverrides[t2 * 3 + s2]) continue;
               const r1 = teamResults[t1], r2 = teamResults[t2];
               const d1 = r1.chosen[s1].dragon, d2 = r2.chosen[s2].dragon;
-              const oldSyn1 = calcTeamSynergies(r1.chosen.map(c => c.dragon)).totalWeight * swapSynMult;
-              const oldSyn2 = calcTeamSynergies(r2.chosen.map(c => c.dragon)).totalWeight * swapSynMult;
+              const oldSyn1 = scoreSynergiesForCtx(calcTeamSynergies(r1.chosen.map(c => c.dragon)), ctx, swapSynMult);
+              const oldSyn2 = scoreSynergiesForCtx(calcTeamSynergies(r2.chosen.map(c => c.dragon)), ctx, swapSynMult);
               const oldSum = r1.chosen[s1].total + r2.chosen[s2].total + oldSyn1 + oldSyn2;
 
               const cand1 = scoreCandidateForSlot(d2, r1.enemies, s1, mode, ownedOnly, ctx);
@@ -7850,7 +7947,7 @@ function renderCounter(keepOverrides) {
                 const m2c = newTrio2.filter(x => String(x.rarity || x.tier || '').toUpperCase() === 'M').length;
                 if (m1c > ctx.maxMythicPerTeam || m2c > ctx.maxMythicPerTeam) continue;
               }
-              const newSum = cand1.total + cand2.total + (calcTeamSynergies(newTrio1).totalWeight + calcTeamSynergies(newTrio2).totalWeight) * swapSynMult;
+              const newSum = cand1.total + cand2.total + scoreSynergiesForCtx(calcTeamSynergies(newTrio1), ctx, swapSynMult) + scoreSynergiesForCtx(calcTeamSynergies(newTrio2), ctx, swapSynMult);
               if (newSum > oldSum + 0.5) {
                 r1.chosen[s1] = cand1;
                 r2.chosen[s2] = cand2;
@@ -7917,6 +8014,7 @@ function renderCounter(keepOverrides) {
       let atk = Number(d.stats?.atk5 || d.stats?.atk0 || 1200);
       let spd = Number(d.stats?.spd || 90);
       let crit = 5;
+      let phoenixPct = 0;
       let rawSkills = (d.skills || []).slice(0, 4);
       let alreadyHasSynergyStats = false;
 
@@ -7929,6 +8027,14 @@ function renderCounter(keepOverrides) {
           maxHp = unit.hp;
           atk = unit.atk || atk;
           spd = unit.spd || spd;
+          if (unit.crit_pct != null) crit = Number(unit.crit_pct || 0);
+          if (Array.isArray(unit.perks)) {
+            const ph = unit.perks.find(pk => String(pk?.perk_type || '').toLowerCase() === 'phoenix');
+            if (ph) {
+              const plv = Number(ph.perk_level || 1);
+              phoenixPct = plv >= 3 ? 0.30 : (plv === 2 ? 0.22 : 0.15);
+            }
+          }
           const skOwned = getDragonOwnedSkillsInfo(d, unit.dragon_uid);
           if (skOwned && skOwned.ids.length) {
             const unlocked = skOwned.level >= 25 ? 4 : (skOwned.level >= 10 ? 3 : 2);
@@ -7945,6 +8051,7 @@ function renderCounter(keepOverrides) {
         atk = Number(cu.atk || atk);
         spd = Number(cu.spd || spd);
         crit = Number(cu.crit_chance || 12);
+        if (Number(cu.phoenix_pct || 0) > 0) phoenixPct = Number(cu.phoenix_pct);
         // Cached combat stats from arena/fight & card_battle already include synergies & guild buffs
         alreadyHasSynergyStats = true;
         if (!d._customSkills && Array.isArray(cu.skills) && cu.skills.length) {
@@ -7974,14 +8081,38 @@ function renderCounter(keepOverrides) {
       const effAtk = alreadyHasSynergyStats ? Math.round(atk) : Math.round(atk * atkMult);
       const effSpd = alreadyHasSynergyStats ? Math.round(spd) : Math.round(spd * spdMult);
       const effCrit = alreadyHasSynergyStats ? Math.min(60, crit) : Math.min(60, crit + critBonus);
-      const pasText = String(d.passive?.description || '') + ' ' + String(d.passive?.name || '');
+      const pasText = String(d.passive?.description || '') + ' ' + String(d.passive?.name || '') + ' ' + String(d._cachedUnit?.passive_name || '');
 
       const isEntry = /lượt\\s*(?:đầu|mở màn)|khi ra sân/i.test(pasText);
       const entrySpdM = isEntry ? pasText.match(/\\+(\\d+)\\s*SPD/i) : null;
       const entryAtkM = isEntry ? pasText.match(/\\+(\\d+)%\\s*ATK/i) : null;
       const lowHpM = /dưới\\s*50%\\s*HP/i.test(pasText) ? pasText.match(/\\+(\\d+)%/i) : null;
-      const pasHealM = /cuối mỗi lượt.*hồi\\s*(\\d+)%/i.test(pasText) ? pasText.match(/hồi\\s*(\\d+)%/i) : null;
-      const hitSlowM = /đánh trúng bản thân.*giảm\\s*(\\d+)%\\s*SPD/i.test(pasText) ? pasText.match(/giảm\\s*(\\d+)%\\s*SPD/i) : null;
+      const pasHealM = pasText.match(/cuối\\s*(?:mỗi\\s*)?lượt[^.]*?hồi\\s*(\\d+)%|hồi\\s*(\\d+)%[^.]*?cuối\\s*(?:mỗi\\s*)?lượt/i);
+      const pasHealPct = pasHealM ? Number(pasHealM[1] || pasHealM[2] || 0) / 100 : 0;
+      const hitSlowM = /(?:đánh\\s*trúng|tấn\\s*công)[^.]*giảm\\s*(\\d+)%\\s*SPD/i.test(pasText) ? pasText.match(/giảm\\s*(\\d+)%\\s*SPD/i) : null;
+      const lsM = pasText.match(/hút\\s*(\\d+)%/i);
+      const titanShield = /chặn(?:\\s*hoàn\\s*toàn)?\\s*100%|khiên\\s*chặn\\s*100%/i.test(pasText);
+      const titanReflectM = titanShield ? pasText.match(/phản\\s*ngược\\s*(\\d+)%\\s*ATK/i) : null;
+      const titanFreezeM = titanShield ? pasText.match(/(\\d+)%\\s*đóng\\s*băng/i) : null;
+      const titanTeamHealM = titanShield ? pasText.match(/khiên\\s*vỡ[^.]*hồi\\s*(\\d+)%\\s*HP/i) : null;
+      const dodgeM = pasText.match(/(\\d+)%\\s*né/i);
+      const karmaCounter = /nghiệp\\s*lực|x2\\.0\\s*sát\\s*thương|phản\\s*x2/i.test(pasText);
+      const nonSuperM = /không(?:\\s*phải)?\\s*(?:khắc\\s*hệ|khắc\\s*chế)/i.test(pasText) ? pasText.match(/giảm\\s*(\\d+)%/i) : null;
+      const superTakenM = !nonSuperM && /(?:giảm|kháng)\\s*(\\d+)%[^.]*khắc\\s*chế/i.test(pasText) ? pasText.match(/(?:giảm|kháng)\\s*(\\d+)%/i) : null;
+      const elemResist4M = /kháng\\s*(\\d+)%[^.]*4\\s*hệ/i.test(pasText) ? pasText.match(/kháng\\s*(\\d+)%/i) : null;
+      const dotResistM = /giảm\\s*(\\d+)%[^.]*(?:độc|thiêu\\s*đốt)/i.test(pasText) ? pasText.match(/giảm\\s*(\\d+)%/i) : null;
+      const vsDotM = /(?:độc\\s*hoặc\\s*thiêu\\s*đốt|thiêu\\s*đốt\\s*hoặc\\s*trúng\\s*độc)/i.test(pasText) ? pasText.match(/\\+(\\d+)%/i) : null;
+      const vsShieldM = /đang\\s*có\\s*khiên/i.test(pasText) ? pasText.match(/\\+(\\d+)%/i) : null;
+      const perDebuffM = pasText.match(/mỗi\\s*debuff[^.]*\\+(\\d+)%/i);
+      const stackAtkM = pasText.match(/mỗi\\s*lượt\\s*đứng\\s*sân[^.]*\\+(\\d+)%\\s*ATK/i);
+      const firstStrikeM = /ra\\s*đòn\\s*trước/i.test(pasText) ? pasText.match(/\\+(\\d+)%/i) : null;
+      const healCutM = /giảm\\s*(\\d+)%[^.]*hồi\\s*máu/i.test(pasText) ? pasText.match(/giảm\\s*(\\d+)%/i) : null;
+      const rebirthM = /dưới\\s*30%[^.]*hồi\\s*ngay\\s*(\\d+)%/i.test(pasText) ? pasText.match(/hồi\\s*ngay\\s*(\\d+)%/i) : null;
+      const rewindM = /tụt\\s*về\\s*≤?\\s*20%[^.]*về\\s*(\\d+)%\\s*HP/i.test(pasText) ? pasText.match(/về\\s*(\\d+)%\\s*HP/i) : null;
+      const onKillHealM = /hạ\\s*gục\\s*1\\s*địch/i.test(pasText) ? pasText.match(/hồi\\s*(\\d+)%\\s*HP/i) : null;
+      const onKillAtkM = /hạ\\s*gục\\s*1\\s*địch/i.test(pasText) ? pasText.match(/\\+(\\d+)%\\s*ATK/i) : null;
+      const deathShieldM = pasText.match(/bị\\s*hạ\\s*gục\\s*tặng\\s*khiên\\s*(\\d+)%/i);
+      const deathReviveM = pasText.match(/ngã\\s*xuống\\s*lần\\s*đầu[^.]*hồi\\s*sinh[^.]*(\\d+)%/i);
 
       return {
         hp: effHp,
@@ -7991,19 +8122,51 @@ function renderCounter(keepOverrides) {
         crit: effCrit,
         primElem: d.primaryElement,
         shield: (ctx && ctx.noShieldHeal) ? 0 : Math.round(effHp * startShieldPct),
-        endHealPct: (ctx && ctx.noShieldHeal) ? 0 : (endHealPct + (pasHealM ? Number(pasHealM[1]) / 100 : 0)),
+        endHealPct: (ctx && ctx.noShieldHeal) ? 0 : (endHealPct + pasHealPct),
         skillDmgMult,
         superEffMult,
         dmgTakenMult,
         startBurn,
-        lifesteal: /hút\s*18%|huyết tộc/i.test(pasText) ? 0.18 : 0,
+        lifesteal: lsM ? Number(lsM[1]) / 100 : (/huyết tộc/i.test(pasText) ? 0.18 : 0),
         entrySpd: entrySpdM ? Number(entrySpdM[1]) : 0,
         entryAtkPct: entryAtkM ? Number(entryAtkM[1]) / 100 : 0,
         lowHpDmgPct: lowHpM ? Number(lowHpM[1]) / 100 : 0,
-        rebirthHealPct: /tái sinh tro tàn|dưới\\s*30%.*hồi\\s*ngay\\s*25%/i.test(pasText) ? 0.25 : 0,
+        rebirthHealPct: rebirthM ? Number(rebirthM[1]) / 100 : (/tái sinh tro tàn/i.test(pasText) ? 0.25 : 0),
+        rewindHpPct: rewindM ? Number(rewindM[1]) / 100 : 0,
+        phoenixPct,
+        titanShield: !(ctx && ctx.noShieldHeal) && titanShield,
+        titanReflectPct: titanReflectM ? Number(titanReflectM[1]) / 100 : 0,
+        titanFreezePct: titanFreezeM ? Number(titanFreezeM[1]) / 100 : 0,
+        titanTeamHealPct: titanTeamHealM ? Number(titanTeamHealM[1]) / 100 : 0,
+        dodgePct: dodgeM ? Number(dodgeM[1]) / 100 : 0,
+        karmaCounter,
+        karmaCharged: false,
+        nonSuperDmgMult: nonSuperM ? (1 - Number(nonSuperM[1]) / 100) : 1,
+        superTakenMult: superTakenM ? (1 - Number(superTakenM[1]) / 100) : 1,
+        elemResist4Pct: elemResist4M ? Number(elemResist4M[1]) / 100 : 0,
+        dotResistPct: dotResistM ? Number(dotResistM[1]) / 100 : 0,
+        bonusVsDotPct: vsDotM ? Number(vsDotM[1]) / 100 : 0,
+        bonusVsShieldPct: vsShieldM ? Number(vsShieldM[1]) / 100 : 0,
+        bonusPerDebuffPct: perDebuffM ? Number(perDebuffM[1]) / 100 : 0,
+        stackAtkPerTurnPct: stackAtkM ? Number(stackAtkM[1]) / 100 : 0,
+        firstStrikeBonusPct: firstStrikeM ? Number(firstStrikeM[1]) / 100 : 0,
+        enemyHealCutPct: healCutM ? Number(healCutM[1]) / 100 : 0,
+        ccImmuneOnce: /miễn\\s*nhiễm\\s*choáng/i.test(pasText),
+        bonusDebuffChance: /25%\\s*gieo\\s*thêm\\s*1\\s*debuff/i.test(pasText) ? 0.25 : 0,
+        onKillHealPct: onKillHealM ? Number(onKillHealM[1]) / 100 : 0,
+        onKillAtkPct: onKillAtkM ? Number(onKillAtkM[1]) / 100 : 0,
+        deathPassShieldPct: deathShieldM ? Number(deathShieldM[1]) / 100 : 0,
+        deathReviveAllyPct: deathReviveM ? Number(deathReviveM[1]) / 100 : 0,
+        ascendHealBoost: /dưới\\s*30%\\s*HP\\s*tăng\\s*\\+30%\\s*lượng\\s*hồi\\s*máu/i.test(pasText),
         hitSlowPct: hitSlowM ? Number(hitSlowM[1]) / 100 : 0,
         cdOn2x: /khắc chế.*giảm\\s*1\\s*lượt hồi chiêu/i.test(pasText),
         usedRebirth: false,
+        usedRewind: false,
+        usedPhoenix: false,
+        usedCcImmune: false,
+        usedDeathPass: false,
+        turnsOnField: 0,
+        killAtkBonus: 0,
         firstTurnDone: false,
         vulnTurns: 0,
         atkBuffTurns: 0,
@@ -8020,17 +8183,19 @@ function renderCounter(keepOverrides) {
 
   const simulateTrioMatch = (myDragons, enDragons, teamIdx, trials, returnBossDmg) => {
     const baseMy = buildSimSide(myDragons, true, teamIdx, null);
-    const avgRatio = (arr, refArr, getter) => {
+    const topAvgRatio = (arr, refArr, getter) => {
       const ratios = arr.map((u, i) => {
         const ref = getter(refArr[i]);
         return ref > 0 ? Math.min(1, u / ref) : 1;
-      });
-      return ratios.length ? (ratios.reduce((a, b) => a + b, 0) / ratios.length) : 1;
+      }).sort((a, b) => b - a);
+      const top = ratios.slice(0, Math.min(2, ratios.length));
+      const avg = top.length ? (top.reduce((a, b) => a + b, 0) / top.length) : 1;
+      return Math.max(0.72, avg);
     };
     const playerAvgStats = {
-      hpScale: avgRatio(baseMy.map(u => u.maxHp), myDragons, d => Number(d.stats?.hp5 || d.stats?.hp0 || 1)),
-      atkScale: avgRatio(baseMy.map(u => u.atk), myDragons, d => Number(d.stats?.atk5 || d.stats?.atk0 || 1)),
-      spdScale: avgRatio(baseMy.map(u => u.spd), myDragons, d => Number(d.stats?.spd || 1)),
+      hpScale: topAvgRatio(baseMy.map(u => u.maxHp), myDragons, d => Number(d.stats?.hp5 || d.stats?.hp0 || 1)),
+      atkScale: topAvgRatio(baseMy.map(u => u.atk), myDragons, d => Number(d.stats?.atk5 || d.stats?.atk0 || 1)),
+      spdScale: topAvgRatio(baseMy.map(u => u.spd), myDragons, d => Number(d.stats?.spd || 1)),
     };
     const baseEn = buildSimSide(enDragons, false, teamIdx, playerAvgStats);
     const dmgRuleMult = (ctx && ctx.noShieldHeal) ? 1.2 : 1.0;
@@ -8054,10 +8219,10 @@ function renderCounter(keepOverrides) {
         const effSpd = (u) => u.spd * (u.spdBuffTurns > 0 ? 1.15 : 1) * (u.spdDebuffTurns > 0 ? 0.8 : 1) + (!u.firstTurnDone ? u.entrySpd : 0);
         const sp1 = effSpd(u1), sp2 = effSpd(u2);
         const firstIs1 = sp1 !== sp2 ? (sp1 > sp2) : (Math.random() < 0.5);
-        const order = firstIs1 ? [[u1, u2, s2, i2], [u2, u1, s1, i1]] : [[u2, u1, s1, i1], [u1, u2, s2, i2]];
-        for (const [atkU, defU, defArr, defIdx] of order) {
+        const order = firstIs1 ? [[u1, u2, s1, i1, s2, i2, true], [u2, u1, s2, i2, s1, i1, false]] : [[u2, u1, s2, i2, s1, i1, true], [u1, u2, s1, i1, s2, i2, false]];
+        for (const [atkU, defU, atkArr, atkIdx, defArr, defIdx, wentFirst] of order) {
           if (atkU.hp <= 0 || defU.hp <= 0) continue;
-          if (atkU.stunned) { atkU.stunned = false; atkU.firstTurnDone = true; continue; }
+          if (atkU.stunned) { atkU.stunned = false; atkU.firstTurnDone = true; atkU.turnsOnField++; continue; }
           let bestSk = atkU.skills[0], bestEst = -1;
           for (const sk of atkU.skills) {
             if (sk.cdLeft > 0) continue;
@@ -8068,38 +8233,99 @@ function renderCounter(keepOverrides) {
           atkU.skills.forEach(sk => { if (sk.cdLeft > 0) sk.cdLeft--; });
           if (bestSk.cd > 0) bestSk.cdLeft = bestSk.cd;
 
+          if (defU.dodgePct > 0 && Math.random() < defU.dodgePct) {
+            if (defU.karmaCounter) defU.karmaCharged = true;
+            atkU.firstTurnDone = true;
+            atkU.turnsOnField++;
+            continue;
+          }
+
           const em = getMultiplier(bestSk.elem, defU.primElem);
           const isCrit = Math.random() * 100 < atkU.crit;
           let atkCur = atkU.atk;
           if (!atkU.firstTurnDone && atkU.entryAtkPct > 0) atkCur *= (1 + atkU.entryAtkPct);
+          if (atkU.stackAtkPerTurnPct > 0) atkCur *= (1 + Math.min(0.24, atkU.turnsOnField * atkU.stackAtkPerTurnPct));
+          if (atkU.killAtkBonus > 0) atkCur *= (1 + atkU.killAtkBonus);
           if (atkU.atkBuffTurns > 0) atkCur *= (1 + atkU.atkBuffPct);
           if (atkU.atkDebuffTurns > 0) atkCur *= 0.85;
           if (atkU.lowHpDmgPct > 0 && atkU.hp < atkU.maxHp * 0.5) atkCur *= (1 + atkU.lowHpDmgPct);
+          if (atkU.bonusVsDotPct > 0 && defU.dot > 0) atkCur *= (1 + atkU.bonusVsDotPct);
+          if (atkU.bonusVsShieldPct > 0 && (defU.shield > 0 || defU.titanShield)) atkCur *= (1 + atkU.bonusVsShieldPct);
+          if (atkU.bonusPerDebuffPct > 0) {
+            const dc = (defU.vulnTurns > 0 ? 1 : 0) + (defU.atkDebuffTurns > 0 ? 1 : 0) + (defU.spdDebuffTurns > 0 ? 1 : 0) + (defU.dot > 0 ? 1 : 0);
+            if (dc > 0) atkCur *= (1 + Math.min(0.30, dc * atkU.bonusPerDebuffPct));
+          }
+          if (atkU.firstStrikeBonusPct > 0 && wentFirst) atkCur *= (1 + atkU.firstStrikeBonusPct);
 
-          const emDmgMult = em * (em === 2 ? atkU.superEffMult : 1);
+          const emDmgMult = em * (em === 2 ? (atkU.superEffMult * (defU.superTakenMult || 1)) : (defU.nonSuperDmgMult || 1));
+          const elem4Mult = (defU.elemResist4Pct > 0 && ['FL', 'SE', 'NA', 'TE'].includes(bestSk.elem)) ? (1 - defU.elemResist4Pct) : 1;
+          const karmaMult = atkU.karmaCharged ? 2.0 : 1.0;
+          atkU.karmaCharged = false;
           const vulnMult = defU.vulnTurns > 0 ? 1.15 : 1;
-          const pierceShield = /xuyên\\s*(?:qua\\s*)?khiên/i.test(bestSk.desc);
-          let dmg = Math.round(atkCur * (bestSk.power / 100) * 1.15 * emDmgMult * (isCrit ? 1.5 : 1) * atkU.skillDmgMult * defU.dmgTakenMult * vulnMult * dmgRuleMult * (0.94 + Math.random() * 0.12));
-          if (!noSH && !pierceShield && defU.shield > 0) {
+          const pierceShield = /xuyên\\s*(?:qua\\s*)?khiên|xé toạc.*khiên/i.test(bestSk.desc);
+          let dmg = Math.round(atkCur * (bestSk.power / 100) * 1.15 * emDmgMult * elem4Mult * karmaMult * (isCrit ? 1.5 : 1) * atkU.skillDmgMult * defU.dmgTakenMult * vulnMult * dmgRuleMult * (0.94 + Math.random() * 0.12));
+          if (defU.titanShield) {
+            defU.titanShield = false;
+            dmg = 0;
+            if (defU.titanReflectPct > 0) atkU.hp = Math.max(0, atkU.hp - Math.round(defU.atk * defU.titanReflectPct));
+            if (defU.titanFreezePct > 0 && Math.random() < defU.titanFreezePct) {
+              if (atkU.ccImmuneOnce && !atkU.usedCcImmune) atkU.usedCcImmune = true;
+              else atkU.stunned = true;
+            }
+            if (!noSH && defU.titanTeamHealPct > 0) {
+              defArr.forEach(ally => { if (ally.hp > 0) ally.hp = Math.min(ally.maxHp, ally.hp + Math.round(ally.maxHp * defU.titanTeamHealPct)); });
+            }
+          } else if (!noSH && !pierceShield && defU.shield > 0) {
             const abs = Math.min(defU.shield, dmg);
             defU.shield -= abs;
             dmg -= abs;
           }
+          const wasAlive = defU.hp > 0;
           defU.hp = Math.max(0, defU.hp - dmg);
           if (returnBossDmg && defArr === s2) totalBossDmg += dmg;
-          if (!noSH && defU.rebirthHealPct > 0 && !defU.usedRebirth && defU.hp > 0 && defU.hp < defU.maxHp * 0.3) {
+          if (!noSH && defU.hp <= 0 && defU.phoenixPct > 0 && !defU.usedPhoenix) {
+            defU.usedPhoenix = true;
+            defU.vulnTurns = 0; defU.atkDebuffTurns = 0; defU.spdDebuffTurns = 0; defU.dot = 0; defU.stunned = false;
+            defU.hp = Math.max(1, Math.round(defU.maxHp * defU.phoenixPct));
+          } else if (!noSH && defU.rewindHpPct > 0 && !defU.usedRewind && defU.hp > 0 && defU.hp <= defU.maxHp * 0.2) {
+            defU.usedRewind = true;
+            defU.vulnTurns = 0; defU.atkDebuffTurns = 0; defU.spdDebuffTurns = 0; defU.dot = 0;
+            defU.hp = Math.max(defU.hp, Math.round(defU.maxHp * defU.rewindHpPct));
+          } else if (!noSH && defU.rebirthHealPct > 0 && !defU.usedRebirth && defU.hp > 0 && defU.hp < defU.maxHp * 0.3) {
             defU.usedRebirth = true;
             defU.vulnTurns = 0; defU.atkDebuffTurns = 0; defU.spdDebuffTurns = 0; defU.dot = 0;
             defU.hp = Math.min(defU.maxHp, defU.hp + Math.round(defU.maxHp * defU.rebirthHealPct));
+          }
+          if (wasAlive && defU.hp <= 0) {
+            if (atkU.onKillHealPct > 0 && !noSH) atkU.hp = Math.min(atkU.maxHp, atkU.hp + Math.round(atkU.maxHp * atkU.onKillHealPct));
+            if (atkU.onKillAtkPct > 0) atkU.killAtkBonus += atkU.onKillAtkPct;
+            if (!noSH && defU.deathPassShieldPct > 0 && !defU.usedDeathPass && defIdx + 1 < defArr.length) {
+              defU.usedDeathPass = true;
+              defArr[defIdx + 1].shield += Math.round(defArr[defIdx + 1].maxHp * defU.deathPassShieldPct);
+            }
+            if (!noSH && defU.deathReviveAllyPct > 0 && !defU.usedDeathPass) {
+              defU.usedDeathPass = true;
+              const deadAlly = defArr.find((a, idx) => idx !== defIdx && a.hp <= 0);
+              if (deadAlly) deadAlly.hp = Math.round(deadAlly.maxHp * defU.deathReviveAllyPct);
+              else {
+                const liveAlly = defArr.find((a, idx) => idx !== defIdx && a.hp > 0);
+                if (liveAlly) liveAlly.hp = Math.min(liveAlly.maxHp, liveAlly.hp + Math.round(liveAlly.maxHp * 0.30));
+              }
+            }
           }
           if (/lan\\s*15%|lan dự bị/i.test(bestSk.desc) && dmg > 0 && defIdx + 1 < defArr.length && defArr[defIdx + 1]?.hp > 0) {
             defArr[defIdx + 1].hp = Math.max(1, defArr[defIdx + 1].hp - Math.round(dmg * 0.15));
           }
           if (!noSH) {
+            const healCut = defU.enemyHealCutPct > 0 ? (1 - defU.enemyHealCutPct) : 1;
+            const ascBoost = (atkU.ascendHealBoost && atkU.hp < atkU.maxHp * 0.3) ? 1.3 : 1;
             const ls = atkU.lifesteal + (/hút\\s*70%/i.test(bestSk.desc) ? 0.7 : (/hút\\s*25%/i.test(bestSk.desc) ? 0.25 : 0));
-            if (ls > 0 && dmg > 0) atkU.hp = Math.min(atkU.maxHp, atkU.hp + Math.round(dmg * ls));
-            if (/hồi.*hp|nhựa sống/i.test(bestSk.desc)) atkU.hp = Math.min(atkU.maxHp, atkU.hp + Math.round(atkU.maxHp * 0.14));
-            if (/khiên/i.test(bestSk.desc)) atkU.shield += Math.round(atkU.maxHp * 0.12);
+            if (ls > 0 && dmg > 0) atkU.hp = Math.min(atkU.maxHp, atkU.hp + Math.round(dmg * ls * healCut));
+            if (/hồi.*hp|nhựa sống|thánh hiến/i.test(bestSk.desc)) {
+              const hPct = /thánh hiến/i.test(bestSk.desc) ? 0.25 : 0.14;
+              atkU.hp = Math.min(atkU.maxHp, atkU.hp + Math.round(atkU.maxHp * hPct * ascBoost * healCut));
+            }
+            if (!pierceShield && /tạo\\s*khiên|khiên\\s*bằng|🛡️\\s*tạo\\s*khiên/i.test(bestSk.desc)) atkU.shield += Math.round(atkU.maxHp * 0.12);
           }
           if (/thanh tẩy|xóa toàn bộ debuff/i.test(bestSk.desc)) {
             atkU.vulnTurns = 0; atkU.atkDebuffTurns = 0; atkU.spdDebuffTurns = 0; atkU.dot = 0;
@@ -8114,12 +8340,27 @@ function renderCounter(keepOverrides) {
           if (/giảm.*20%.*spd|giảm spd/i.test(bestSk.desc)) defU.spdDebuffTurns = 2;
           if (defU.hitSlowPct > 0) atkU.spdDebuffTurns = Math.max(atkU.spdDebuffTurns, 2);
           if (atkU.cdOn2x && em === 2) atkU.skills.forEach(sk => { if (sk.cdLeft > 0) sk.cdLeft--; });
-          if (/choáng|đóng băng/i.test(bestSk.desc) && Math.random() < 0.25) defU.stunned = true;
-          if (/thiêu đốt|trúng độc/i.test(bestSk.desc)) defU.dot = Math.max(defU.dot, Math.round(defU.maxHp * 0.08));
+          if (/choáng|đóng băng/i.test(bestSk.desc) && Math.random() < 0.25) {
+            if (defU.ccImmuneOnce && !defU.usedCcImmune) defU.usedCcImmune = true;
+            else defU.stunned = true;
+          }
+          if (/thiêu đốt|trúng độc/i.test(bestSk.desc)) defU.dot = Math.max(defU.dot, Math.round(defU.maxHp * 0.08 * (1 - (defU.dotResistPct || 0))));
+          if (atkU.bonusDebuffChance > 0 && Math.random() < atkU.bonusDebuffChance) {
+            defU.vulnTurns = Math.max(defU.vulnTurns, 2);
+          }
           atkU.firstTurnDone = true;
+          atkU.turnsOnField++;
         }
         for (const u of [u1, u2]) {
-          if (u.hp > 0 && u.dot > 0) { u.hp = Math.max(0, u.hp - u.dot); u.dot = Math.round(u.dot * 0.5); }
+          if (u.hp > 0 && u.dot > 0) {
+            u.hp = Math.max(0, u.hp - u.dot);
+            u.dot = Math.round(u.dot * 0.5);
+            if (!noSH && u.hp <= 0 && u.phoenixPct > 0 && !u.usedPhoenix) {
+              u.usedPhoenix = true;
+              u.vulnTurns = 0; u.atkDebuffTurns = 0; u.spdDebuffTurns = 0; u.dot = 0; u.stunned = false;
+              u.hp = Math.max(1, Math.round(u.maxHp * u.phoenixPct));
+            }
+          }
           if (u.hp > 0 && u.endHealPct > 0) u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * u.endHealPct));
           if (u.vulnTurns > 0) u.vulnTurns--;
           if (u.atkBuffTurns > 0) u.atkBuffTurns--;
