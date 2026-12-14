@@ -4584,7 +4584,9 @@ window.renderStorageTab = function() {
   const stFilter = document.getElementById('st-status')?.value || '';
   const empOnly = !!document.getElementById('st-emp-only')?.checked;
   const resOnly = !!document.getElementById('st-res-only')?.checked;
+  const ascOnly = !!document.getElementById('st-asc-only')?.checked;
   const resonantCnt = allDragons.filter(d => d.is_resonant).length;
+  const ascReadyCnt = allDragons.filter(d => d.rank_progress?.ascension_ready).length;
 
   const trainingUid = df.active_training?.dragon_uid || '';
   const breedBusyUids = new Set();
@@ -4628,6 +4630,7 @@ window.renderStorageTab = function() {
     if (stFilter && getActivity(d).key !== stFilter) return false;
     if (empOnly && !d.empower_info?.can_empower) return false;
     if (resOnly && !d.is_resonant) return false;
+    if (ascOnly && !d.rank_progress?.ascension_ready) return false;
     if (q) {
       const txt = ('#' + (d.species_id || '') + ' ' + (d.name_display || '') + ' ' + (d.name_vi || '')).toLowerCase();
       if (!txt.includes(q)) return false;
@@ -4722,36 +4725,48 @@ window.renderStorageTab = function() {
 
     const spId = parseInt(String(d.species_id || '').replace(/[^\\d]/g, ''), 10);
     const sp = BY_ID[spId];
-    let skillSwapHtml = '';
-    if (sp && Array.isArray(d.skills) && d.skills.length && typeof window.swapDragonSkill === 'function') {
-      const effLv = Number(d.effective_level || d.level || 1);
-      const unlocked = effLv >= 25 ? 4 : (effLv >= 10 ? 3 : 2);
-      const allowedSkills = getAllowedSkillsForDragon(sp);
-      const isThisTraining = !!(df.active_training && df.active_training.dragon_uid === d.dragon_uid);
-      const trSlot = isThisTraining ? Number(df.active_training.slot_index) : -1;
-      const rowsHtml = [0, 1, 2, 3].map(si => {
-        if (si >= unlocked) {
-          const reqLv = si === 2 ? 10 : 25;
-          return '<div style="font-size:10px;color:var(--muted);opacity:.6;padding:1px 0">#' + (si + 1) + ' 🔒 Mở ở Lv.' + reqLv + '</div>';
-        }
-        const sid = d.skills[si] || '';
-        const lvTxt = d.skill_levels?.[si] ? 'Lv.' + d.skill_levels[si] : '';
-        const skOpts = allowedSkills.map(a =>
-          '<option value="' + farmEsc(a.id || a.name) + '"' + ((a.id || a.name) === sid ? ' selected' : '') + '>' + farmEsc((a.emoji || '⚡') + ' ' + a.name) + ' (P' + (a.power || 0) + ')</option>'
-        ).join('');
-        return '<div style="display:flex;align-items:center;gap:3px;font-size:10px">'
-          + '<span style="color:' + (si === trSlot ? '#38bdf8' : 'var(--muted)') + ';min-width:16px">#' + (si + 1) + '</span>'
-          + '<select class="st-skill-sel" style="flex:1;min-width:0;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:1px 3px;font-size:10px">' + skOpts + '</select>'
-          + (lvTxt ? '<span style="color:var(--gold)">' + lvTxt + '</span>' : '')
-          + (si === trSlot ? '<span title="Đang luyện skill này" style="color:#38bdf8">🏋️</span>' : '')
-          + '<button type="button" data-uid="' + farmEsc(d.dragon_uid) + '" data-slot="' + si + '" onclick="uiStorageSwapSkill(this)" title="Lưu đổi skill" style="background:rgba(16,185,129,.18);color:#6ee7b7;border:1px solid rgba(52,211,153,.5);border-radius:4px;padding:1px 5px;cursor:pointer;font-size:10px">💾</button>'
-          + '</div>';
-      }).join('');
-      skillSwapHtml = '<details' + (isThisTraining ? ' open' : '') + ' style="margin-top:4px;background:rgba(255,255,255,.02);border:1px solid var(--border-subtle);border-radius:6px;padding:3px 6px">'
-        + '<summary style="cursor:pointer;font-size:10.5px;color:var(--gold-light);font-weight:700">⚡ Đổi Skill (' + unlocked + '/4 ô)' + (isThisTraining ? ' • 🏋️ Đang luyện' : '') + '</summary>'
-        + '<div style="display:flex;flex-direction:column;gap:3px;margin-top:4px">' + rowsHtml + '</div>'
-        + '</details>';
-    }
+    const effLv = Number(d.effective_level || d.level || 1);
+    const unlocked = effLv >= 25 ? 4 : (effLv >= 10 ? 3 : 2);
+    const isThisTraining = !!(df.active_training && df.active_training.dragon_uid === d.dragon_uid);
+
+    const tp = d.tempering || {};
+    const tpTotal = (Number(tp.hp_lv || 0) + Number(tp.atk_lv || 0) + Number(tp.spd_lv || 0) + Number(tp.crit_lv || 0));
+
+    const rk = d.rank || {};
+    const rp = d.rank_progress || {};
+    const perksArr = Array.isArray(d.perks) ? d.perks : [];
+    const rkColor = rk.color_primary || '#94a3b8';
+    const perkFriendlyMap = {
+      phoenix: '🔥 Phượng Hoàng', perk_phoenix: '🔥 Phượng Hoàng',
+      damage: '⚔️ Công Phá', atk: '⚔️ Công Phá', perk_damage: '⚔️ Công Phá',
+      health: '❤️ Sinh Mệnh', hp: '❤️ Sinh Mệnh', perk_health: '❤️ Sinh Mệnh',
+      reaper: '💀 Tử Thần', perk_reaper: '💀 Tử Thần',
+      breeding: '🥚 Lai Tạo', perk_breeding: '🥚 Lai Tạo',
+    };
+    const perksShortNames = perksArr.map(pk => {
+      const isObj = pk && typeof pk === 'object';
+      const rawKey = isObj ? String(pk.perk_type || pk.perk_key || pk.perk_id || pk.key || pk.type || pk.code || pk.id || '').trim() : String(pk || '').trim();
+      const mapped = perkFriendlyMap[rawKey.toLowerCase()] || rawKey || 'Ngọc';
+      const pLv = isObj ? (pk.perk_level ?? pk.level) : null;
+      return mapped + (pLv ? (' Lv.' + pLv) : '');
+    });
+
+    const summaryPillsHtml = '<div style="display:flex;flex-wrap:wrap;gap:4px;font-size:10px">'
+      + '<span style="background:rgba(255,255,255,.04);border:1px solid var(--border-subtle);border-radius:4px;padding:1px 5px;color:' + (isThisTraining ? '#38bdf8' : 'var(--muted)') + '">⚡ Skill ' + unlocked + '/4' + (isThisTraining ? ' 🏋️' : '') + '</span>'
+      + '<span style="background:rgba(251,146,60,.08);border:1px solid rgba(251,146,60,.3);border-radius:4px;padding:1px 5px;color:#fdba74" title="HP:' + Number(tp.hp_lv || 0) + ' ATK:' + Number(tp.atk_lv || 0) + ' SPD:' + Number(tp.spd_lv || 0) + ' CRIT:' + Number(tp.crit_lv || 0) + '">🔥 Huyết Mạch +' + tpTotal + '</span>'
+      + (perksArr.length
+          ? '<span style="background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.35);border-radius:4px;padding:1px 5px;color:#e9d5ff" title="' + farmEsc(perksShortNames.join(' • ')) + '">✧ ' + farmEsc(perksShortNames.join(', ')) + '</span>'
+          : '<span style="background:rgba(255,255,255,.03);border:1px solid var(--border-subtle);border-radius:4px;padding:1px 5px;color:var(--muted)">✧ 0 ngọc</span>')
+      + (rp.ascension_ready
+          ? '<span style="background:rgba(251,191,36,.16);border:1px solid rgba(251,191,36,.45);border-radius:4px;padding:1px 5px;color:#fcd34d;font-weight:700">⬆️ Thăng ' + farmEsc(rp.ascension_target_name || 'Bậc') + '</span>'
+          : '')
+      + '</div>';
+
+    const stStats = d.stats || {};
+    const statsMiniHtml = '<div style="font-size:10.5px;color:var(--muted);display:flex;justify-content:space-between;gap:6px">'
+      + '<span>❤️ ' + Number(stStats.hp || 0).toLocaleString('en-US') + ' • ⚔️ ' + Number(stStats.atk || 0).toLocaleString('en-US') + ' • ⚡ ' + Number(stStats.spd || 0) + '</span>'
+      + (d.gold_per_min ? ('<span style="color:#fcd34d">🪙 ' + Number(d.gold_per_min) + '/p</span>') : '')
+      + '</div>';
 
     const isRes = !!d.is_resonant;
     const lvDisp = isRes
@@ -4760,22 +4775,29 @@ window.renderStorageTab = function() {
     const resBadge = isRes
       ? ' <span style="background:rgba(56,189,248,.16);color:#7dd3fc;border:1px solid rgba(56,189,248,.4);padding:0 4px;border-radius:4px;font-size:9.5px;font-weight:700">🔮 Cộng hưởng</span>'
       : '';
-    return '<div style="background:var(--inset);border:1px solid ' + (isRes ? 'rgba(56,189,248,.5)' : (onIsl ? 'var(--border)' : 'rgba(251,191,36,.35)')) + ';border-radius:9px;padding:10px;display:flex;flex-direction:column;gap:5px;height:100%">'
+    const rkMiniBadge = (rk.code && rk.code !== 'UNRANKED')
+      ? ' • <span style="color:' + farmEsc(rkColor) + ';font-weight:700">' + farmEsc((rk.emoji ? rk.emoji + ' ' : '') + (rk.short_label || rk.name_vi)) + '</span>'
+      : '';
+    return '<div onclick="uiCardClickInspect(event,&quot;' + farmEsc(d.dragon_uid) + '&quot;)" title="Bấm vào thẻ để xem chi tiết &amp; đổi skill (/inspect)" style="cursor:pointer;background:var(--inset);border:1px solid ' + (rp.ascension_ready ? 'rgba(251,191,36,.55)' : (isRes ? 'rgba(56,189,248,.5)' : (onIsl ? 'var(--border)' : 'rgba(251,191,36,.35)'))) + ';border-radius:9px;padding:10px;display:flex;flex-direction:column;gap:5px;height:100%">'
       + '<div style="display:flex;align-items:center;gap:8px">'
       +   (sprite ? '<img src="' + farmEsc(sprite) + '" style="width:42px;height:42px;object-fit:contain;border-radius:6px;background:rgba(255,255,255,.04)">' : '')
       +   '<div style="min-width:0;flex:1">'
-      +     '<div style="font-size:12.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + farmEsc(fmtDragonTitle(d, false)) + '">' + fmtDragonTitle(d, true) + (d.is_shiny ? ' ✨' : '') + '</div>'
-      +     '<div style="font-size:11px;color:var(--muted)">Bậc <b style="color:' + farmEsc(d.rarity_color || 'var(--gold)') + '">' + farmEsc(d.rarity) + '</b> • ' + lvDisp + (d.stars ? ' • ' + Number(d.stars) + '★' : '') + resBadge + '</div>'
+      +     '<div style="display:flex;align-items:center;justify-content:space-between;gap:4px">'
+      +       '<div style="font-size:12.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + farmEsc(fmtDragonTitle(d, false)) + '">' + fmtDragonTitle(d, true) + (d.is_shiny ? ' ✨' : '') + '</div>'
+      +       '<button type="button" onclick="openDragonInspectModal(&quot;' + farmEsc(d.dragon_uid) + '&quot;)" title="Soi chi tiết (/inspect)" style="background:rgba(56,189,248,.12);color:#7dd3fc;border:1px solid rgba(56,189,248,.35);border-radius:5px;padding:1px 5px;cursor:pointer;font-size:10px;flex-shrink:0">🔍</button>'
+      +     '</div>'
+      +     '<div style="font-size:11px;color:var(--muted)">Bậc <b style="color:' + farmEsc(d.rarity_color || 'var(--gold)') + '">' + farmEsc(d.rarity) + '</b> • ' + lvDisp + (d.stars ? ' • ' + Number(d.stars) + '★' : '') + rkMiniBadge + resBadge + '</div>'
       +     '<div style="font-size:11px;color:var(--accent)">⚔️ CP: <b>' + Number(d.power || 0).toLocaleString() + '</b></div>'
       +   '</div>'
       + '</div>'
+      + statsMiniHtml
       + '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px">' + locBadge + stBadge + '</div>'
       + teamLine
+      + summaryPillsHtml
       + feedTipHtml
       + '<div style="margin-top:auto;display:flex;flex-direction:column;gap:4px;padding-top:2px">'
       +   feedBtnsHtml
       +   empowerHtml
-      +   skillSwapHtml
       +   recallBtn
       + '</div>'
       + '</div>';
@@ -4808,11 +4830,11 @@ window.renderStorageTab = function() {
       }
       return '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:10px">'
         + '<div style="font-size:13.5px;font-weight:700;color:var(--gold-light)">' + title + '</div>'
-        + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px">' + list.map(renderDragonCard).join('') + '</div>'
+        + '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:10px">' + list.map(renderDragonCard).join('') + '</div>'
         + '</div>';
     }).join('');
   } else {
-    contentHtml = '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px">' + filtered.map(renderDragonCard).join('') + '</div>';
+    contentHtml = '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(255px,1fr));gap:10px">' + filtered.map(renderDragonCard).join('') + '</div>';
   }
 
   const rarityOpts = ['', 'C', 'R', 'VR', 'E', 'L', 'M', 'H'].map(r => '<option value="' + r + '"' + (rar === r ? ' selected' : '') + '>' + (r ? 'Bậc ' + r : 'Tất cả Bậc') + '</option>').join('');
@@ -4844,6 +4866,7 @@ window.renderStorageTab = function() {
     +     '<span class="pbar-pill" style="font-size:11px">🐉 Tổng: <b>' + allDragons.length + '</b></span>'
     +     '<span class="pbar-pill" style="font-size:11px">⭐ Đủ nâng sao: <b style="color:var(--green)">' + allDragons.filter(d => d.empower_info?.can_empower).length + '</b></span>'
     +     '<span class="pbar-pill" style="font-size:11px">🔮 Cộng hưởng: <b style="color:#7dd3fc">' + resonantCnt + '</b></span>'
+    +     '<span class="pbar-pill" style="font-size:11px">🏅 Đủ thăng hạng: <b style="color:#fcd34d">' + ascReadyCnt + '</b></span>'
     +     '<span class="pbar-pill" style="font-size:10.5px;color:var(--muted)">🔮 Mốc Mảnh: Lv.1–9=<b>40</b> • Lv.10–19=<b>60</b> • Lv.20–29=<b>80</b> • Lv.30+=<b>100</b></span>'
     +   '</div>'
     + '</div>'
@@ -4879,6 +4902,7 @@ window.renderStorageTab = function() {
     +   '</select>'
     +   '<label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;white-space:nowrap"><input id="st-emp-only" type="checkbox"' + (empOnly ? ' checked' : '') + ' onchange="renderStorageTab()"> ⭐ Đủ nâng sao</label>'
     +   '<label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;white-space:nowrap"><input id="st-res-only" type="checkbox"' + (resOnly ? ' checked' : '') + ' onchange="renderStorageTab()"> 🔮 Cộng hưởng</label>'
+    +   '<label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;white-space:nowrap"><input id="st-asc-only" type="checkbox"' + (ascOnly ? ' checked' : '') + ' onchange="renderStorageTab()"> 🏅 Đủ thăng hạng</label>'
     + '</div>'
     + '<div id="storage-action-msg" style="font-size:12px;min-height:16px"></div>'
     + '</div>'
@@ -4887,6 +4911,327 @@ window.renderStorageTab = function() {
     const ns = document.getElementById('st-search');
     if (ns) { ns.focus(); if (stSelStart != null) ns.setSelectionRange(stSelStart, stSelEnd); }
   }
+};
+
+window.uiCardClickInspect = function(ev, uid) {
+  if (ev && ev.target && ev.target.closest && ev.target.closest('button,select,input,a')) return;
+  if (typeof window.openDragonInspectModal === 'function') window.openDragonInspectModal(uid);
+};
+
+window.closeDragonInspectModal = function() {
+  const m = document.getElementById('dragon-inspect-modal');
+  if (m) m.remove();
+};
+
+window.uiInspectSwapSkill = async function(btn) {
+  if (typeof window.swapDragonSkill !== 'function') return;
+  const uid = btn.getAttribute('data-uid');
+  const slot = parseInt(btn.getAttribute('data-slot') || '0', 10);
+  const sel = btn.parentElement?.querySelector('.ins-skill-sel');
+  const newSkillId = sel ? sel.value : '';
+  if (!uid || !newSkillId) return;
+  const orig = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '⏳';
+  try {
+    const res = await window.swapDragonSkill(uid, slot, newSkillId);
+    const msgEl = document.getElementById('inspect-action-msg');
+    if (msgEl) {
+      msgEl.innerHTML = res && res.ok
+        ? '<span style="color:var(--green)">✅ ' + farmEsc(res.message) + '</span>'
+        : '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi đổi skill') + '</span>';
+    }
+    if (res && res.ok) await window.openDragonInspectModal(uid, true);
+  } finally {
+    btn.disabled = false; btn.innerHTML = orig;
+  }
+};
+
+window.uiTemperDragon = async function(btn) {
+  if (typeof window.temperDragon !== 'function') return;
+  const uid = btn.getAttribute('data-uid');
+  const key = btn.getAttribute('data-key');
+  const steps = parseInt(btn.getAttribute('data-steps') || '1', 10) || 1;
+  if (!uid || !key) return;
+  const orig = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '⏳';
+  try {
+    const res = await window.temperDragon(uid, key, steps);
+    if (res && res.ok) {
+      await window.openDragonInspectModal(uid, true);
+      const msgEl = document.getElementById('inspect-action-msg');
+      if (msgEl) msgEl.innerHTML = '<span style="color:var(--green)">' + farmEsc(res.message) + '</span>';
+    } else {
+      const msgEl = document.getElementById('inspect-action-msg');
+      if (msgEl) msgEl.innerHTML = '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi rèn Huyết Mạch') + '</span>';
+    }
+  } finally {
+    if (document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = orig; }
+  }
+};
+
+window.uiUnequipDragonPerk = async function(btn) {
+  if (typeof window.unequipDragonPerk !== 'function') return;
+  const uid = btn.getAttribute('data-uid');
+  const slot = parseInt(btn.getAttribute('data-slot') || '1', 10);
+  if (!uid || !slot) return;
+  const orig = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '⏳';
+  try {
+    const res = await window.unequipDragonPerk(uid, slot);
+    if (res && res.ok) {
+      await window.openDragonInspectModal(uid, true);
+      const msgEl = document.getElementById('inspect-action-msg');
+      if (msgEl) msgEl.innerHTML = '<span style="color:var(--green)">' + farmEsc(res.message) + '</span>';
+    } else {
+      const msgEl = document.getElementById('inspect-action-msg');
+      if (msgEl) msgEl.innerHTML = '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi tháo Ngọc') + '</span>';
+    }
+  } finally {
+    if (document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = orig; }
+  }
+};
+
+window.uiEquipDragonPerk = async function(btn) {
+  if (typeof window.equipDragonPerk !== 'function') return;
+  const uid = btn.getAttribute('data-uid');
+  const pType = btn.getAttribute('data-perk');
+  if (!uid || !pType) return;
+  const orig = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '⏳';
+  try {
+    const res = await window.equipDragonPerk(uid, pType);
+    if (res && res.ok) {
+      await window.openDragonInspectModal(uid, true);
+      const msgEl = document.getElementById('inspect-action-msg');
+      if (msgEl) msgEl.innerHTML = '<span style="color:var(--green)">' + farmEsc(res.message) + '</span>';
+    } else {
+      const msgEl = document.getElementById('inspect-action-msg');
+      if (msgEl) msgEl.innerHTML = '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi khảm/nâng Ngọc') + '</span>';
+    }
+  } finally {
+    if (document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = orig; }
+  }
+};
+
+window.uiUnequipDragonPerk = async function(btn) {
+  if (typeof window.unequipDragonPerk !== 'function') return;
+  const uid = btn.getAttribute('data-uid');
+  const slot = parseInt(btn.getAttribute('data-slot') || '1', 10);
+  if (!uid || !slot) return;
+  const orig = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '⏳';
+  try {
+    const res = await window.unequipDragonPerk(uid, slot);
+    if (res && res.ok) {
+      await window.openDragonInspectModal(uid, true);
+      const msgEl = document.getElementById('inspect-action-msg');
+      if (msgEl) msgEl.innerHTML = '<span style="color:var(--green)">' + farmEsc(res.message) + '</span>';
+    } else {
+      const msgEl = document.getElementById('inspect-action-msg');
+      if (msgEl) msgEl.innerHTML = '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi tháo Ngọc') + '</span>';
+    }
+  } finally {
+    if (document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = orig; }
+  }
+};
+
+window.openDragonInspectModal = async function(uid, forceRefresh) {
+  if (!uid) return;
+  let modal = document.getElementById('dragon-inspect-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'dragon-inspect-modal';
+    modal.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(4,7,14,.78);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px';
+    modal.addEventListener('click', (e) => { if (e.target === modal) window.closeDragonInspectModal(); });
+    document.body.appendChild(modal);
+  }
+  modal.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:24px;max-width:1120px;width:95vw;color:var(--text);text-align:center">⏳ Đang tải thông tin chi tiết (/inspect)...</div>';
+
+  if (typeof window.inspectDragon !== 'function') {
+    modal.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px;max-width:460px;width:100%;color:var(--muted);text-align:center">Chức năng soi chi tiết chỉ hoạt động trên Portal qua Userscript.<br><button onclick="closeDragonInspectModal()" style="margin-top:10px;padding:5px 14px;border-radius:6px;cursor:pointer">Đóng</button></div>';
+    return;
+  }
+
+  const res = await window.inspectDragon(uid, !!forceRefresh);
+  if (!document.getElementById('dragon-inspect-modal')) return;
+  if (!res || !res.ok || !res.data?.dragon) {
+    modal.innerHTML = '<div style="background:var(--panel);border:1px solid var(--red);border-radius:12px;padding:20px;max-width:480px;width:100%;text-align:center">'
+      + '<div style="color:var(--red);margin-bottom:10px">❌ ' + farmEsc(res?.error || 'Không tải được dữ liệu /inspect') + '</div>'
+      + '<button onclick="closeDragonInspectModal()" style="padding:5px 14px;border-radius:6px;cursor:pointer">Đóng</button>'
+      + '</div>';
+    return;
+  }
+
+  const raw = res.data;
+  const d = raw.dragon;
+  const skillsArr = Array.isArray(raw.skills) ? raw.skills : (Array.isArray(d.skills) ? d.skills : []);
+  const temperingArr = Array.isArray(raw.tempering) ? raw.tempering : (Array.isArray(d.tempering) ? d.tempering : []);
+  const perksEqArr = Array.isArray(raw.perks_equipped) ? raw.perks_equipped : (Array.isArray(d.perks_equipped) ? d.perks_equipped : []);
+  const perkCatArr = Array.isArray(raw.perk_catalog) ? raw.perk_catalog : (Array.isArray(d.perk_catalog) ? d.perk_catalog : []);
+  const lb = raw.level_break || d.level_break || {};
+  const maxPerkSlots = Number(raw.max_perk_slots ?? d.max_perk_slots ?? 2);
+  const swapGoldCost = Number(raw.skill_swap_cost_gold ?? d.skill_swap_cost_gold ?? 2500);
+  const activeTr = raw.active_training || d.active_training || null;
+  const sprite = d.sprite ? (d.sprite.startsWith('http') ? d.sprite : 'https://daoverse.duckdns.org' + d.sprite) : '';
+  const rk = d.rank || {};
+  const rp = d.rank_progress || {};
+  const bs = d.base_stats || {};
+  const es = d.effective_stats || {};
+  const elemsHtml = (d.elements || []).map(el => '<span style="background:rgba(255,255,255,.06);border:1px solid ' + farmEsc(el.color || 'var(--border)') + ';border-radius:5px;padding:1px 6px;font-size:11px">' + farmEsc((el.emoji || '') + ' ' + (el.name_vi || el.code)) + '</span>').join(' ');
+
+  const skillsHtml = skillsArr.map(sk => {
+    const unlocked = !!sk.unlocked;
+    const isTraining = !!(activeTr && activeTr.dragon_uid === d.dragon_uid && Number(activeTr.slot_index) === Number(sk.slot_index));
+    const opts = (sk.swap_options || []).map(o =>
+      '<option value="' + farmEsc(o.skill_id) + '"' + (o.skill_id === sk.skill_id ? ' selected' : '') + '>' + farmEsc((o.element_emoji || '⚡') + ' ' + o.name_vi) + ' (P' + Number(o.power || 0) + ' • CD' + Number(o.cooldown || 0) + ')</option>'
+    ).join('');
+    return '<div style="background:var(--inset);border:1px solid ' + (isTraining ? '#38bdf8' : 'var(--border-subtle)') + ';border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;height:100%">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">'
+      +   '<span style="font-size:12px;font-weight:700;color:' + farmEsc(sk.element_color || 'var(--gold-light)') + '">#' + (Number(sk.slot_index || 0) + 1) + ' ' + farmEsc((sk.element_emoji || '⚡') + ' ' + sk.name_vi) + (sk.is_signature ? ' <span style="color:var(--gold);font-size:10px">[Sig]</span>' : '') + (isTraining ? ' <span style="color:#38bdf8">🏋️ Đang luyện</span>' : '') + '</span>'
+      +   '<span style="font-size:11px;color:var(--muted);white-space:nowrap">Lv.<b>' + Number(sk.skill_level || 1) + '</b>/' + Number(sk.max_skill_level || 5) + ' • P<b style="color:var(--text)">' + Number(sk.effective_power || sk.base_power || 0) + '</b> • CD ' + Number(sk.cooldown || 0) + '</span>'
+      + '</div>'
+      + '<div style="font-size:11px;color:var(--muted);line-height:1.35">' + farmEsc(sk.description_vi || '') + '</div>'
+      + '<div style="margin-top:auto;padding-top:4px;display:flex;flex-direction:column;gap:4px">'
+      + (unlocked && opts && typeof window.swapDragonSkill === 'function'
+          ? '<div style="display:flex;align-items:center;gap:5px">'
+            + '<select class="ins-skill-sel" style="flex:1;min-width:0;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:3px 6px;font-size:11px">' + (opts.includes('selected') ? opts : ('<option value="' + farmEsc(sk.skill_id) + '" selected>' + farmEsc((sk.element_emoji || '⚡') + ' ' + sk.name_vi) + '</option>' + opts)) + '</select>'
+            + '<button type="button" data-uid="' + farmEsc(d.dragon_uid) + '" data-slot="' + Number(sk.slot_index || 0) + '" onclick="uiInspectSwapSkill(this)" style="background:rgba(16,185,129,.2);color:#6ee7b7;border:1px solid rgba(52,211,153,.5);border-radius:5px;padding:3px 8px;cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap">💾 Đổi (' + swapGoldCost.toLocaleString('en-US') + '🪙)</button>'
+            + '</div>'
+          : (!unlocked ? '<div style="font-size:10.5px;color:#fca5a5">🔒 Mở khóa ở Lv.' + Number(sk.unlock_lv || 10) + '</div>' : ''))
+      + (sk.next_cost_gold && Number(sk.skill_level || 1) < Number(sk.max_skill_level || 5)
+          ? '<div style="font-size:10px;color:var(--muted)">⬆️ Lên Lv.' + (Number(sk.skill_level || 1) + 1) + ': P' + Number(sk.next_power || 0) + ' • ' + Number(sk.next_cost_gold).toLocaleString('en-US') + ' 🪙 • ' + fmtRemainSec(Number(sk.next_duration_sec || 0)) + '</div>'
+          : '')
+      + '</div>'
+      + '</div>';
+  }).join('');
+
+  const tpHtml = temperingArr.map(t => {
+    const pct = Math.min(100, Math.round((Number(t.level || 0) / Math.max(1, Number(t.max_level || 1))) * 100));
+    const deltaParts = [];
+    if (t.delta_hp) deltaParts.push('+' + t.delta_hp + ' HP');
+    if (t.delta_atk) deltaParts.push('+' + t.delta_atk + ' ATK');
+    if (t.delta_spd) deltaParts.push('+' + t.delta_spd + ' SPD');
+    if (t.delta_crit_pct) deltaParts.push('+' + t.delta_crit_pct + '% CRIT');
+    if (t.delta_cp) deltaParts.push('+' + t.delta_cp + ' CP');
+    const canTemper = !t.is_max && typeof window.temperDragon === 'function';
+    const s5 = Number(t.steps_5 || 5);
+    const temperBtnsHtml = canTemper
+      ? '<div style="display:flex;gap:5px;margin-top:auto;padding-top:3px">'
+        + '<button type="button" data-uid="' + farmEsc(d.dragon_uid) + '" data-key="' + farmEsc(t.key) + '" data-steps="1" onclick="uiTemperDragon(this)" style="flex:1;background:rgba(251,146,60,.16);color:#fdba74;border:1px solid rgba(251,146,60,.45);border-radius:5px;padding:3px 6px;cursor:pointer;font-size:10.5px;font-weight:700">🔥 +1 (' + Number(t.cost_1_gold || 0).toLocaleString('en-US') + '🪙)</button>'
+        + (Number(t.cost_5_gold || 0) > 0 ? '<button type="button" data-uid="' + farmEsc(d.dragon_uid) + '" data-key="' + farmEsc(t.key) + '" data-steps="' + s5 + '" onclick="uiTemperDragon(this)" style="flex:1;background:rgba(251,146,60,.22);color:#fed7aa;border:1px solid rgba(251,146,60,.55);border-radius:5px;padding:3px 6px;cursor:pointer;font-size:10.5px;font-weight:700">🔥 +' + s5 + ' (' + Number(t.cost_5_gold || 0).toLocaleString('en-US') + '🪙)</button>' : '')
+        + '</div>'
+      : '';
+    return '<div style="background:var(--inset);border:1px solid var(--border-subtle);border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:4px;height:100%">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">'
+      +   '<b style="color:' + farmEsc(t.color || 'var(--gold-light)') + '">' + farmEsc(t.short_vi || t.name_vi) + '</b>'
+      +   '<span>Lv.<b>' + Number(t.level || 0) + '</b>/' + Number(t.max_level || 30) + ' (+' + Number(t.current_bonus || 0) + farmEsc(t.unit || '') + ')</span>'
+      + '</div>'
+      + '<div style="height:4px;background:var(--panel);border-radius:999px;overflow:hidden"><div style="width:' + pct + '%;height:100%;background:' + farmEsc(t.color || '#38bdf8') + '"></div></div>'
+      + '<div style="font-size:10.5px;color:var(--muted)">' + (t.is_max ? '✨ Đã đạt cấp tối đa' : ('+1 Lv: ' + deltaParts.join(', '))) + '</div>'
+      + temperBtnsHtml
+      + '</div>';
+  }).join('');
+
+  const eqPerksHtml = perksEqArr.length
+    ? perksEqArr.map(pk =>
+        '<div style="background:rgba(167,139,250,.12);border:1px solid rgba(167,139,250,.4);border-radius:7px;padding:6px 9px;font-size:11.5px;display:flex;justify-content:space-between;align-items:center;gap:6px">'
+        + '<span><b>#' + Number(pk.slot_index || 1) + ' ' + farmEsc((pk.emoji || '💎') + ' ' + pk.name_vi) + '</b> Lv.' + Number(pk.perk_level || 1) + ' <span style="color:#6ee7b7">(' + farmEsc(pk.value_label || '') + ' ' + Number(pk.current_pct || 0) + '%)</span></span>'
+        + (typeof window.unequipDragonPerk === 'function'
+            ? '<button type="button" data-uid="' + farmEsc(d.dragon_uid) + '" data-slot="' + Number(pk.slot_index || 1) + '" onclick="uiUnequipDragonPerk(this)" style="background:rgba(248,113,113,.16);color:#fca5a5;border:1px solid rgba(248,113,113,.45);border-radius:5px;padding:2px 7px;cursor:pointer;font-size:10.5px;font-weight:700;white-space:nowrap">🔓 Tháo (' + Number(pk.unequip_gold_cost || 0).toLocaleString('en-US') + '🪙)</button>'
+            : '<span style="font-size:10.5px;color:var(--muted)">Gỡ: ' + Number(pk.unequip_gold_cost || 0).toLocaleString('en-US') + ' 🪙</span>')
+        + '</div>'
+      ).join('')
+    : '<div style="color:var(--muted);font-size:11.5px">Chưa khảm ngọc nào (tối đa ' + maxPerkSlots + ' ô).</div>';
+
+  const catPerksHtml = perkCatArr.map(pk => {
+    const canEquip = !!pk.can_act && typeof window.equipDragonPerk === 'function';
+    const actHtml = canEquip
+      ? '<button type="button" data-uid="' + farmEsc(d.dragon_uid) + '" data-perk="' + farmEsc(pk.perk_type) + '" onclick="uiEquipDragonPerk(this)" style="background:rgba(167,139,250,.22);color:#e9d5ff;border:1px solid rgba(167,139,250,.55);border-radius:5px;padding:3px 8px;cursor:pointer;font-size:10.5px;font-weight:700;white-space:nowrap">' + farmEsc(pk.action_label || 'Khảm') + (pk.gold_cost ? (' (' + Number(pk.gold_cost).toLocaleString('en-US') + '🪙)') : '') + '</button>'
+      : '<span style="color:var(--muted);font-weight:700">' + farmEsc(pk.action_label || '') + (pk.gold_cost ? (' (' + Number(pk.gold_cost).toLocaleString('en-US') + '🪙)') : '') + '</span>';
+    return '<div style="background:var(--inset);border:1px solid var(--border-subtle);border-radius:7px;padding:6px 8px;font-size:11px;display:flex;justify-content:space-between;align-items:center;gap:6px">'
+      + '<div><b>' + farmEsc((pk.emoji || '💎') + ' ' + pk.name_vi) + '</b> <span style="color:var(--muted)">• Túi: <b style="color:' + (Number(pk.bag_amount || 0) > 0 ? '#6ee7b7' : 'var(--muted)') + '">' + Number(pk.bag_amount || 0) + '</b></span></div>'
+      + actHtml
+      + '</div>';
+  }).join('');
+
+  const roadmapArr = Array.isArray(raw.rank_roadmap) ? raw.rank_roadmap : (Array.isArray(d.rank_roadmap) ? d.rank_roadmap : []);
+  const nextRk = rp.next_rank || {};
+  const ascTarget = rp.ascension_target || {};
+  const roadmapHtml = roadmapArr.length
+    ? '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">' + roadmapArr.map(r => {
+        const isCur = !!r.is_current;
+        const isUnl = !!r.unlocked;
+        const col = r.color_primary || '#94a3b8';
+        return '<span title="' + farmEsc(r.name_vi + ': ' + r.min_kills + '–' + r.max_kills + ' kills (+' + r.min_bonus_pct + '%–+' + r.max_bonus_pct + '%)') + '" style="font-size:10px;padding:2px 6px;border-radius:5px;border:1px solid ' + (isCur ? col : (isUnl ? 'rgba(255,255,255,.18)' : 'var(--border-subtle)')) + ';background:' + (isCur ? 'rgba(56,189,248,.16)' : (isUnl ? 'rgba(255,255,255,.04)' : 'transparent')) + ';color:' + (isUnl ? col : 'var(--muted)') + ';opacity:' + (isUnl ? '1' : '.6') + ';font-weight:' + (isCur ? '700' : '500') + '">'
+          + farmEsc((r.emoji ? r.emoji + ' ' : '') + r.name_vi) + (isCur ? ' ★' : '')
+          + '</span>';
+      }).join('') + '</div>'
+    : '';
+  const rankSectionHtml = '<div style="background:var(--inset);border:1px solid ' + (rp.ascension_ready ? 'rgba(251,191,36,.5)' : 'var(--border-subtle)') + ';border-radius:8px;padding:9px 11px;display:flex;flex-direction:column;gap:5px">'
+    + '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">'
+    +   '<span style="font-size:12.5px;font-weight:700;color:' + farmEsc(rk.color_primary || 'var(--gold-light)') + '">🏅 Rank: ' + farmEsc((rk.emoji ? rk.emoji + ' ' : '') + (rk.name_vi || 'Tân Binh')) + ' (+' + Math.round(Number(rk.stat_bonus_pct || 0) * 100) + '% chỉ số)</span>'
+    +   '<span style="font-size:11.5px;color:var(--muted)">⚔️ <b style="color:var(--text)">' + Number(rp.kills ?? d.kills ?? 0) + '</b> kills</span>'
+    + '</div>'
+    + (rp.is_max_rank
+        ? '<div style="font-size:11px;color:var(--green)">✨ Đã đạt Rank tối đa!</div>'
+        : '<div style="display:flex;flex-direction:column;gap:3px">'
+          + '<div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;font-size:11px;color:var(--muted)">'
+          +   '<span>Kế tiếp: <b style="color:' + farmEsc(nextRk.color_primary || 'var(--text)') + '">' + farmEsc((nextRk.emoji ? nextRk.emoji + ' ' : '') + (nextRk.name_vi || rp.next_rank_name || '?')) + '</b>' + (nextRk.stat_bonus_pct ? ' (+' + Math.round(Number(nextRk.stat_bonus_pct) * 100) + '%)' : '') + '</span>'
+          +   '<span>Còn <b style="color:var(--text)">' + Number(rp.kills_to_next || 0) + '</b> kills (' + Number(rp.progress_pct || 0) + '%)</span>'
+          + '</div>'
+          + '<div style="height:5px;background:var(--panel);border-radius:999px;overflow:hidden"><div style="width:' + Math.min(100, Math.max(0, Number(rp.progress_pct || 0))) + '%;height:100%;background:linear-gradient(90deg,#38bdf8,#a78bfa)"></div></div>'
+          + (ascTarget.name_vi
+              ? '<div style="font-size:10.5px;color:' + (rp.ascension_ready ? '#fcd34d;font-weight:700' : 'var(--muted)') + '">'
+                + (rp.ascension_ready ? '⬆️ Sẵn sàng thăng hạng: ' : '🎯 Mốc thăng hạng tiếp: ')
+                + farmEsc((ascTarget.emoji ? ascTarget.emoji + ' ' : '') + ascTarget.name_vi) + ' (' + Number(ascTarget.min_kills || 0) + ' kills • ' + Number(rp.ascension_gold_cost || ascTarget.ascension_gold_cost || 0).toLocaleString('en-US') + ' 🪙)'
+                + '</div>'
+              : '')
+          + '</div>')
+    + roadmapHtml
+    + '</div>';
+
+  const lbHtml = lb.next_stage
+    ? '<div style="font-size:11px;color:var(--muted);padding:6px 9px;background:var(--inset);border:1px solid var(--border-subtle);border-radius:7px">'
+      + '🔓 <b>' + farmEsc(lb.next_stage.title_vi || 'Đột Phá') + '</b> (Cap ' + Number(lb.level_cap || 40) + ' → ' + Number(lb.next_stage.to_cap || 45) + '): '
+      + Number(lb.next_stage.cost_gold || 0).toLocaleString('en-US') + ' 🪙 + ' + Number(lb.next_stage.cost_food || 0).toLocaleString('en-US') + ' 🍖'
+      + (lb.block_reason ? (' • <span style="color:#fcd34d">' + farmEsc(lb.block_reason) + '</span>') : '')
+      + '</div>'
+    : '';
+
+  modal.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border-strong);border-radius:12px;max-width:1120px;width:95vw;max-height:92vh;overflow-y:auto;padding:18px 22px;display:flex;flex-direction:column;gap:12px;color:var(--text)">'
+    + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--border-subtle);padding-bottom:10px">'
+    +   '<div style="display:flex;align-items:center;gap:10px;min-width:0">'
+    +     (sprite ? '<img src="' + farmEsc(sprite) + '" style="width:54px;height:54px;object-fit:contain;border-radius:8px;background:var(--inset);border:1.5px solid ' + farmEsc(d.rarity_color || 'var(--gold)') + '">' : '')
+    +     '<div style="min-width:0">'
+    +       '<div style="font-size:15px;font-weight:700">' + fmtDragonTitle(d, true) + (d.is_shiny ? ' ✨' : '') + '</div>'
+    +       '<div style="font-size:11.5px;color:var(--muted);margin-top:2px">Bậc <b style="color:' + farmEsc(d.rarity_color || 'var(--gold)') + '">' + farmEsc(d.rarity) + '</b> • Lv.' + Number(d.effective_level || d.level || 1) + '/' + Number(d.level_cap || 40) + ' • ' + Number(d.stars || 0) + '★ • <span style="color:' + farmEsc(rk.color_primary || '#94a3b8') + ';font-weight:700">' + farmEsc((rk.emoji ? rk.emoji + ' ' : '') + (rk.name_vi || 'Tân Binh')) + ' (+' + Math.round(Number(rk.stat_bonus_pct || 0) * 100) + '%)</span></div>'
+    +       '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px">' + elemsHtml + '</div>'
+    +     '</div>'
+    +   '</div>'
+    +   '<div style="display:flex;gap:6px;flex-shrink:0">'
+    +     '<button type="button" onclick="openDragonInspectModal(&quot;' + farmEsc(d.dragon_uid) + '&quot;,true)" style="background:var(--inset);color:#7dd3fc;border:1px solid var(--border);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:12px">🔄 Làm mới</button>'
+    +     '<button type="button" onclick="closeDragonInspectModal()" style="background:var(--inset);color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:12px">✕ Đóng</button>'
+    +   '</div>'
+    + '</div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px">'
+    +   '<span class="pbar-pill">⚔️ CP: <b>' + Number(d.power || 0).toLocaleString('en-US') + '</b> <span style="color:var(--muted)">(gốc ' + Number(d.base_power || 0).toLocaleString('en-US') + ')</span></span>'
+    +   '<span class="pbar-pill">❤️ HP: <b>' + Number(es.hp || 0).toLocaleString('en-US') + '</b> <span style="color:var(--muted)">(' + Number(bs.hp || 0).toLocaleString('en-US') + ')</span></span>'
+    +   '<span class="pbar-pill">⚔️ ATK: <b>' + Number(es.atk || 0).toLocaleString('en-US') + '</b> <span style="color:var(--muted)">(' + Number(bs.atk || 0).toLocaleString('en-US') + ')</span></span>'
+    +   '<span class="pbar-pill">⚡ SPD: <b>' + Number(es.spd || 0) + '</b> <span style="color:var(--muted)">(' + Number(bs.spd || 0) + ')</span></span>'
+    +   '<span class="pbar-pill">🎯 CRIT: <b>' + Number(d.crit_pct || 0) + '%</b></span>'
+    +   (d.shrine_bonus_pct ? '<span class="pbar-pill">⛩️ Bệ Thần: <b>+' + Number(d.shrine_bonus_pct) + '%</b></span>' : '')
+    + '</div>'
+    + (d.passive ? '<div style="background:rgba(167,139,250,.1);border:1px solid rgba(167,139,250,.35);border-radius:8px;padding:7px 10px;font-size:11.5px">🛡️ <b>Nội tại — ' + farmEsc(d.passive.name_vi || '') + ':</b> ' + farmEsc(d.passive.description_vi || '') + '</div>' : '')
+    + '<div id="inspect-action-msg" style="font-size:12px"></div>'
+    + '<div><div style="font-size:12.5px;font-weight:700;color:var(--gold-light);margin-bottom:6px">⚡ Bộ Skill</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px">' + skillsHtml + '</div></div>'
+    + '<div><div style="font-size:12.5px;font-weight:700;color:#fb923c;margin-bottom:6px">🔥 Huyết Mạch</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px">' + tpHtml + '</div></div>'
+    + '<div><div style="font-size:12.5px;font-weight:700;color:#7dd3fc;margin-bottom:6px">🏅 Bậc Rank &amp; Lộ Trình</div>' + rankSectionHtml + '</div>'
+    + '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">'
+    +   '<div style="display:flex;flex-direction:column;gap:5px"><div style="font-size:12.5px;font-weight:700;color:#c4b5fd">💎 Ngọc Đang Khảm (' + perksEqArr.length + '/' + maxPerkSlots + ')</div>' + eqPerksHtml + '</div>'
+    +   '<div style="display:flex;flex-direction:column;gap:5px"><div style="font-size:12.5px;font-weight:700;color:#c4b5fd">🎒 Túi Ngọc</div>' + catPerksHtml + '</div>'
+    + '</div>'
+    + lbHtml
+    + '</div>';
 };
 
 window.renderBreedTab = function() {

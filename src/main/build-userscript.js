@@ -916,6 +916,110 @@ function buildUserscript() {
     await liveSyncPortal(false);
     return { ok: errors.length === 0, done, errors };
   };
+  window.__PORTAL_INSPECT_CACHE__ = window.__PORTAL_INSPECT_CACHE__ || {};
+  window.inspectDragon = async function(dragonUid, forceRefresh) {
+    if (!dragonUid) return { ok: false, error: 'Thiếu dragon_uid.' };
+    const cached = window.__PORTAL_INSPECT_CACHE__[dragonUid];
+    if (!forceRefresh && cached && (Date.now() - cached.syncedAt) < 60000) {
+      return { ok: true, data: cached.data, cached: true };
+    }
+    try {
+      const res = await fetch('/api/portal/me/dragons/' + encodeURIComponent(dragonUid) + '/inspect', { credentials: 'include' });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false || !data.dragon) {
+        return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
+      }
+      window.__PORTAL_INSPECT_CACHE__[dragonUid] = { syncedAt: Date.now(), data };
+      return { ok: true, data };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  };
+  window.temperDragon = async function(dragonUid, statKey, steps) {
+    if (!dragonUid || !statKey) return { ok: false, error: 'Thiếu thông tin rèn Huyết Mạch.' };
+    if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
+    if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    const stSteps = Math.max(1, parseInt(steps, 10) || 1);
+    const send = async () => fetch('/api/portal/me/dragons/' + encodeURIComponent(dragonUid) + '/temper', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'accept': '*/*',
+        'content-type': 'application/json',
+        'x-csrf-token': window.__PORTAL_CSRF__,
+      },
+      body: JSON.stringify({ stat_key: String(statKey), steps: stSteps }),
+    });
+    try {
+      let res = await send();
+      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
+      }
+      if (window.__PORTAL_INSPECT_CACHE__) delete window.__PORTAL_INSPECT_CACHE__[dragonUid];
+      await liveSyncPortal(false);
+      return { ok: true, message: data.message || ('🔥 Đã rèn Huyết Mạch +' + stSteps + ' bậc!'), data };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  };
+  window.equipDragonPerk = async function(dragonUid, perkType) {
+    if (!dragonUid || !perkType) return { ok: false, error: 'Thiếu thông tin khảm/nâng Ngọc.' };
+    if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
+    if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    const send = async () => fetch('/api/portal/me/dragons/' + encodeURIComponent(dragonUid) + '/perk/equip', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'accept': '*/*',
+        'content-type': 'application/json',
+        'x-csrf-token': window.__PORTAL_CSRF__,
+      },
+      body: JSON.stringify({ perk_type: String(perkType) }),
+    });
+    try {
+      let res = await send();
+      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
+      }
+      if (window.__PORTAL_INSPECT_CACHE__) delete window.__PORTAL_INSPECT_CACHE__[dragonUid];
+      await liveSyncPortal(false);
+      return { ok: true, message: data.message || '💎 Đã khảm/nâng Ngọc thành công!', data };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  };
+  window.unequipDragonPerk = async function(dragonUid, slotIndex) {
+    if (!dragonUid || slotIndex == null) return { ok: false, error: 'Thiếu thông tin tháo Ngọc.' };
+    if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
+    if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    const send = async () => fetch('/api/portal/me/dragons/' + encodeURIComponent(dragonUid) + '/perk/unequip', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'accept': '*/*',
+        'content-type': 'application/json',
+        'x-csrf-token': window.__PORTAL_CSRF__,
+      },
+      body: JSON.stringify({ slot_index: Number(slotIndex) }),
+    });
+    try {
+      let res = await send();
+      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
+      }
+      if (window.__PORTAL_INSPECT_CACHE__) delete window.__PORTAL_INSPECT_CACHE__[dragonUid];
+      await liveSyncPortal(false);
+      return { ok: true, message: data.message || '🔓 Đã tháo Ngọc thành công!', data };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  };
   window.feedDragon = async function(dragonUid, levels) {
     if (!dragonUid) return { ok: false, error: 'Thiếu dragon_uid.' };
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
