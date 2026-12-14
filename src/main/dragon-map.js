@@ -1899,6 +1899,8 @@ function getBattleContextMeta(battleMode) {
   }
   const arenaRuleId = window.__PORTAL_COMBAT__?.arena?.rule_id || '';
   const noShieldHeal = mode === 'arena' && arenaRuleId === 'no_shield_blitz';
+  const noHeroics = mode === 'arena' && arenaRuleId === 'no_heroics';
+  const maxMythicPerTeam = noHeroics ? 1 : 99;
   const bannedSpeciesIds = new Set();
   if (mode === 'arena' && Array.isArray(window.__PORTAL_COMBAT__?.squad_dragons)) {
     const allowedBySpecies = {};
@@ -1913,7 +1915,12 @@ function getBattleContextMeta(battleMode) {
       if (allowedBySpecies[k].hasBanned && !allowedBySpecies[k].hasFree) bannedSpeciesIds.add(Number(k));
     });
   }
-  return { mode, campCounters, arenaRuleId, noShieldHeal, bannedSpeciesIds };
+  if (noHeroics && Array.isArray(DATA?.dragons)) {
+    DATA.dragons.forEach(d => {
+      if (d && String(d.rarity || d.tier || '').toUpperCase() === 'H') bannedSpeciesIds.add(d.id);
+    });
+  }
+  return { mode, campCounters, arenaRuleId, noShieldHeal, noHeroics, maxMythicPerTeam, bannedSpeciesIds };
 }
 
 function getAllowedSkillsForDragon(d) {
@@ -5291,7 +5298,12 @@ window.uiBuildStrongestSquads = function() {
   window._squadEditor.strat = strat;
   const { list, map } = getOwnedUidPool();
   const ctx = getBattleContextMeta(m);
-  const avail = list.filter(x => !(m === 'arena' && x.banned));
+  const avail = list.filter(x => !(m === 'arena' && (x.banned || (ctx.noHeroics && String(x.rarity || BY_ID[x.speciesId]?.tier || '').toUpperCase() === 'H'))));
+  const isMythicUid = (u) => {
+    const it = map.get(u);
+    return String(it?.rarity || BY_ID[it?.speciesId]?.tier || '').toUpperCase() === 'M';
+  };
+  const countMythicUids = (uids) => uids.reduce((c, u) => c + (isMythicUid(u) ? 1 : 0), 0);
   const numTeams = m === 'arena' ? 3 : Math.min(3, Math.max(1, Math.floor(avail.length / 3)));
   if (avail.length < 3) {
     window._squadEditor.compareBanner = '⚠️ Chưa đủ 3 rồng sở hữu để xếp đội hình.';
@@ -5315,6 +5327,7 @@ window.uiBuildStrongestSquads = function() {
     for (let i = 0; i < top.length; i++) {
       for (let j = i + 1; j < top.length; j++) {
         for (let k = j + 1; k < top.length; k++) {
+          if (ctx.maxMythicPerTeam < 99 && countMythicUids([top[i].dragon_uid, top[j].dragon_uid, top[k].dragon_uid]) > ctx.maxMythicPerTeam) continue;
           const an = analyzeSquadTrio([top[i].dragon_uid, top[j].dragon_uid, top[k].dragon_uid], map, ctx);
           if (an.score > bestSc) { bestSc = an.score; best = [top[i].dragon_uid, top[j].dragon_uid, top[k].dragon_uid]; }
         }
@@ -5340,6 +5353,7 @@ window.uiBuildStrongestSquads = function() {
       let bestIdx = 0, bestGain = -Infinity;
       const lim = Math.min(9, sorted.length);
       for (let r = 0; r < lim; r++) {
+        if (ctx.maxMythicPerTeam < 99 && isMythicUid(sorted[r].dragon_uid) && countMythicUids(tArr[ti]) >= ctx.maxMythicPerTeam) continue;
         const scBefore = analyzeSquadTrio(tArr[ti], map, ctx).score;
         const scAfter = analyzeSquadTrio(tArr[ti].concat([sorted[r].dragon_uid]), map, ctx).score;
         if (scAfter - scBefore > bestGain) { bestGain = scAfter - scBefore; bestIdx = r; }
@@ -5354,6 +5368,11 @@ window.uiBuildStrongestSquads = function() {
         for (let t2 = t1 + 1; t2 < 3; t2++) {
           for (let i = 0; i < tArr[t1].length; i++) {
             for (let j = 0; j < tArr[t2].length; j++) {
+              if (ctx.maxMythicPerTeam < 99) {
+                const nt1 = tArr[t1].map((u, idx) => idx === i ? tArr[t2][j] : u);
+                const nt2 = tArr[t2].map((u, idx) => idx === j ? tArr[t1][i] : u);
+                if (countMythicUids(nt1) > ctx.maxMythicPerTeam || countMythicUids(nt2) > ctx.maxMythicPerTeam) continue;
+              }
               const oldSum = analyzeSquadTrio(tArr[t1], map, ctx).score + analyzeSquadTrio(tArr[t2], map, ctx).score;
               const tmp = tArr[t1][i]; tArr[t1][i] = tArr[t2][j]; tArr[t2][j] = tmp;
               const newSum = analyzeSquadTrio(tArr[t1], map, ctx).score + analyzeSquadTrio(tArr[t2], map, ctx).score;
@@ -6554,9 +6573,14 @@ window.uiApplyRecommendedSkills = async function(btn) {
 };
 
 function solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly, ctx) {
-  let avail = pool.filter(d => !usedIds.has(d.id) && !(ctx && ctx.bannedSpeciesIds && ctx.bannedSpeciesIds.has(d.id)));
+  const isNotBanned = d => !(ctx && ctx.bannedSpeciesIds && ctx.bannedSpeciesIds.has(d.id));
+  let avail = pool.filter(d => !usedIds.has(d.id) && isNotBanned(d));
+  if (avail.length < 3) {
+    avail = DATA.dragons.filter(d => !usedIds.has(d.id) && isNotBanned(d) && (!ownedOnly || ownedSet.size === 0 || ownedSet.has(d.id)));
+  }
+  if (avail.length < 3) avail = DATA.dragons.filter(d => !usedIds.has(d.id) && isNotBanned(d));
   if (avail.length < 3) avail = pool.filter(d => !usedIds.has(d.id));
-  if (avail.length < 3) avail = pool.slice();
+  const maxM = ctx?.maxMythicPerTeam ?? 99;
   const rankedPerSlot = [0, 1, 2].map(si =>
     avail.map(d => scoreCandidateForSlot(d, enemies, si, mode, ownedOnly, ctx)).sort((a, b) => b.total - a.total)
   );
@@ -6565,10 +6589,15 @@ function solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly, ctx) {
   let bestSum = -Infinity;
   const synMult = mode === 'synergy' ? 2.4 : 1.0;
   for (let i = 0; i < topK[0].length; i++) {
+    const m0 = String(topK[0][i].dragon.rarity || topK[0][i].dragon.tier || '').toUpperCase() === 'M' ? 1 : 0;
     for (let j = 0; j < topK[1].length; j++) {
       if (topK[1][j].dragon.id === topK[0][i].dragon.id) continue;
+      const m1 = m0 + (String(topK[1][j].dragon.rarity || topK[1][j].dragon.tier || '').toUpperCase() === 'M' ? 1 : 0);
+      if (m1 > maxM) continue;
       for (let k = 0; k < topK[2].length; k++) {
         if (topK[2][k].dragon.id === topK[0][i].dragon.id || topK[2][k].dragon.id === topK[1][j].dragon.id) continue;
+        const m2 = m1 + (String(topK[2][k].dragon.rarity || topK[2][k].dragon.tier || '').toUpperCase() === 'M' ? 1 : 0);
+        if (m2 > maxM) continue;
         const syns = calcTeamSynergies([topK[0][i].dragon, topK[1][j].dragon, topK[2][k].dragon]);
         const s = topK[0][i].total + topK[1][j].total + topK[2][k].total + syns.totalWeight * synMult;
         if (s > bestSum) {
@@ -6890,16 +6919,18 @@ function renderCounter(keepOverrides) {
   const ctx = getBattleContextMeta(battleMode);
   const usedIds = new Set();
   for (let gi = 0; gi < neededCount; gi++) {
-    if (manualCounterOverrides[gi] && BY_ID[manualCounterOverrides[gi]]) {
-      usedIds.add(manualCounterOverrides[gi]);
+    const ovId = manualCounterOverrides[gi];
+    if (ovId && BY_ID[ovId] && !(ctx.bannedSpeciesIds && ctx.bannedSpeciesIds.has(ovId))) {
+      usedIds.add(ovId);
     }
   }
   const teamResults = enemyTeams.map((enemies, ti) => {
     const { bestCombo, rankedPerSlot } = solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly, ctx);
     const chosen = bestCombo.map((c, si) => {
       const gIdx = ti * 3 + si;
-      if (manualCounterOverrides[gIdx] && BY_ID[manualCounterOverrides[gIdx]]) {
-        return scoreCandidateForSlot(BY_ID[manualCounterOverrides[gIdx]], enemies, si, mode, ownedOnly, ctx);
+      const ovId = manualCounterOverrides[gIdx];
+      if (ovId && BY_ID[ovId] && !(ctx.bannedSpeciesIds && ctx.bannedSpeciesIds.has(ovId))) {
+        return scoreCandidateForSlot(BY_ID[ovId], enemies, si, mode, ownedOnly, ctx);
       }
       return c;
     });
@@ -6929,6 +6960,11 @@ function renderCounter(keepOverrides) {
               const cand2 = scoreCandidateForSlot(d1, r2.enemies, s2, mode, ownedOnly, ctx);
               const newTrio1 = r1.chosen.map((c, idx) => idx === s1 ? d2 : c.dragon);
               const newTrio2 = r2.chosen.map((c, idx) => idx === s2 ? d1 : c.dragon);
+              if (ctx.maxMythicPerTeam < 99) {
+                const m1c = newTrio1.filter(x => String(x.rarity || x.tier || '').toUpperCase() === 'M').length;
+                const m2c = newTrio2.filter(x => String(x.rarity || x.tier || '').toUpperCase() === 'M').length;
+                if (m1c > ctx.maxMythicPerTeam || m2c > ctx.maxMythicPerTeam) continue;
+              }
               const newSum = cand1.total + cand2.total + (calcTeamSynergies(newTrio1).totalWeight + calcTeamSynergies(newTrio2).totalWeight) * swapSynMult;
               if (newSum > oldSum + 0.5) {
                 r1.chosen[s1] = cand1;
