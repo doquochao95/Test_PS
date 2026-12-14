@@ -2113,28 +2113,49 @@ function buildUserscript() {
     let cache = {};
     try { cache = JSON.parse(localStorage.getItem(ARENA_CACHE_KEY) || '{}') || {}; } catch (e) { cache = {}; }
     let resolvedKey = String(targetUid || '').trim();
-    if (!resolvedKey && cleanName) {
-      const normName = cleanName.toLowerCase();
+    let resolvedElo = Number(eloVal || 0) || 0;
+    const normName = cleanName.toLowerCase();
+    const oppLists = [
+      ...(Array.isArray(window.__PORTAL_COMBAT__?.arena?.opponents) ? window.__PORTAL_COMBAT__.arena.opponents : []),
+      ...(Array.isArray(window.__PORTAL_COMBAT__?.arena?.elo_war?.bounty_targets) ? window.__PORTAL_COMBAT__.arena.elo_war.bounty_targets : []),
+    ];
+    if (!resolvedKey && normName) {
+      const matchedOpp = oppLists.find(o => o && String(o.username || '').trim().toLowerCase() === normName && (o.user_id_str || o.user_id));
+      if (matchedOpp) {
+        resolvedKey = String(matchedOpp.user_id_str || matchedOpp.user_id).trim();
+        if (!resolvedElo && matchedOpp.arena_elo) resolvedElo = Number(matchedOpp.arena_elo) || 0;
+      }
+    }
+    if (!resolvedKey && normName) {
+      let fallbackNameKey = '';
       for (const ck of Object.keys(cache)) {
         if (ck.startsWith('camp:')) continue;
         const c = cache[ck];
         if (c && String(c.name || '').trim().toLowerCase() === normName) {
-          resolvedKey = ck;
-          break;
+          if (!ck.startsWith('name:')) { resolvedKey = ck; break; }
+          if (!fallbackNameKey) fallbackNameKey = ck;
         }
       }
+      if (!resolvedKey && fallbackNameKey) resolvedKey = fallbackNameKey;
+    }
+    if (resolvedKey && !resolvedKey.startsWith('name:') && !resolvedElo) {
+      const matchedById = oppLists.find(o => o && String(o.user_id_str || o.user_id || '').trim() === resolvedKey);
+      if (matchedById && matchedById.arena_elo) resolvedElo = Number(matchedById.arena_elo) || 0;
     }
     const key = resolvedKey || (cleanName ? ('name:' + cleanName) : '');
     if (!key || !newRoundsObj || !Object.keys(newRoundsObj).length) return;
     const sig = key + '|' + JSON.stringify(newRoundsObj);
     if (_pushedArenaRoundSigs[key] === sig) return;
     _pushedArenaRoundSigs[key] = sig;
+    const staleNameKey = (!key.startsWith('name:') && cleanName) ? ('name:' + cleanName) : '';
+    const staleRounds = (staleNameKey && cache[staleNameKey] && typeof cache[staleNameKey].rounds === 'object') ? cache[staleNameKey].rounds : {};
+    if (staleNameKey && cache[staleNameKey]) delete cache[staleNameKey];
     const prev = (cache[key] && typeof cache[key] === 'object') ? cache[key] : {};
-    const roundsObj = Object.assign({}, prev.rounds || {}, newRoundsObj);
+    const roundsObj = Object.assign({}, staleRounds, prev.rounds || {}, newRoundsObj);
     cache[key] = {
       user_id: targetUid || prev.user_id || (resolvedKey && !resolvedKey.startsWith('name:') ? resolvedKey : ''),
       name: cleanName || prev.name || key,
-      elo: Number(eloVal || prev.elo || 0),
+      elo: Number(resolvedElo || prev.elo || 0),
       updatedAt: Date.now(),
       rounds: roundsObj,
     };
