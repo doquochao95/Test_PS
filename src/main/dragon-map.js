@@ -1043,6 +1043,59 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
 .alt-row:hover { background: var(--elevated); border-color: var(--border); }
 .alt-row img { width: 22px; height: 22px; border-radius: 50%; object-fit: cover; }
 
+/* Unified Matchup Strip + Alt Pills */
+.mx-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mx-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(13, 10, 21, 0.72);
+  border: 1px solid rgba(226, 216, 240, 0.09);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  transition: border-color 0.16s ease, background 0.16s ease;
+}
+.mx-box.is-good {
+  background: linear-gradient(155deg, rgba(16, 185, 129, 0.11) 0%, rgba(13, 10, 21, 0.76) 72%);
+  border-color: rgba(52, 211, 153, 0.28);
+}
+.mx-box.is-resist {
+  background: linear-gradient(155deg, rgba(56, 189, 248, 0.11) 0%, rgba(13, 10, 21, 0.76) 72%);
+  border-color: rgba(56, 189, 248, 0.28);
+}
+.mx-box.is-warn {
+  background: linear-gradient(155deg, rgba(248, 113, 113, 0.11) 0%, rgba(13, 10, 21, 0.76) 72%);
+  border-color: rgba(248, 113, 113, 0.30);
+}
+.mx-box.is-neutral {
+  background: linear-gradient(155deg, rgba(148, 163, 184, 0.07) 0%, rgba(13, 10, 21, 0.76) 72%);
+  border-color: rgba(148, 163, 184, 0.18);
+}
+.mx-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.mx-lbl { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: var(--muted); }
+.mx-flow { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 11px; color: #e2e8f0; line-height: 1.35; }
+.mx-flow .mx-arr { color: var(--dim); font-weight: 700; font-size: 10.5px; }
+.mx-pill {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1.5px 6px; border-radius: 5px;
+  font-size: 10px; font-weight: 700; line-height: 1.25;
+  white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.mx-pill.is-good { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.42); }
+.mx-pill.is-resist { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.42); }
+.mx-pill.is-warn { background: rgba(248, 113, 113, 0.16); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.44); }
+.mx-pill.is-neutral { background: rgba(148, 163, 184, 0.10); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.25); }
+.alt-meta { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0; }
+.alt-elem {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 6px; border-radius: 5px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--muted); font-size: 10px; font-weight: 600;
+  white-space: nowrap;
+}
+
 /* 12x12 Matrix */
 .matrix-box {
   background: var(--panel);
@@ -1321,13 +1374,13 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
         <option value="primary">Chỉ Hệ Chính</option>
         <option value="secondary">Chỉ Hệ Phụ</option>
       </select>
-      <select id="g-depth" onchange="renderGraphHighlight()">
+      <select id="g-depth" onchange="renderGraphHighlight();scheduleSaveUiState()">
         <option value="1" selected>Focus: 1 đời</option>
         <option value="2">Focus: 2 đời</option>
         <option value="99">Focus: Toàn bộ gốc</option>
       </select>
-      <label><input id="g-show-sig" type="checkbox" checked onchange="renderGraph()"> Signature</label>
-      <label><input id="g-show-sug" type="checkbox" onchange="renderGraph()"> Gợi ý dễ kiếm</label>
+      <label><input id="g-show-sig" type="checkbox" checked onchange="renderGraph();scheduleSaveUiState()"> Signature</label>
+      <label><input id="g-show-sug" type="checkbox" onchange="renderGraph();scheduleSaveUiState()"> Gợi ý dễ kiếm</label>
       <button onclick="clearSelection()">Bỏ chọn</button>
       <button onclick="resetZoom()">Reset Zoom</button>
     </div>
@@ -1350,20 +1403,20 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
     </div>
     <div id="table-sub-dragons" class="table-sub-view" style="flex:1;min-height:0;display:flex;flex-direction:column">
       <div class="toolbar">
-        <input id="tb-search" type="text" placeholder="Tìm tên / mã / nguyên tố..." oninput="renderTable()" style="width:220px">
-        <select id="tb-tier" onchange="renderTable()"><option value="">Tất cả Bậc</option></select>
-        <select id="tb-elem" onchange="renderTable()"><option value="">Tất cả Nguyên tố</option></select>
-        <select id="tb-elem-mode" onchange="renderTable()">
+        <input id="tb-search" type="text" placeholder="Tìm tên / mã / nguyên tố..." oninput="renderTable();scheduleSaveUiState()" style="width:220px">
+        <select id="tb-tier" onchange="renderTable();scheduleSaveUiState()"><option value="">Tất cả Bậc</option></select>
+        <select id="tb-elem" onchange="renderTable();scheduleSaveUiState()"><option value="">Tất cả Nguyên tố</option></select>
+        <select id="tb-elem-mode" onchange="renderTable();scheduleSaveUiState()">
           <option value="any">Hệ: Chính + Phụ</option>
           <option value="primary">Chỉ Hệ Chính</option>
           <option value="secondary">Chỉ Hệ Phụ</option>
         </select>
-        <select id="tb-owned" onchange="renderTable()">
+        <select id="tb-owned" onchange="renderTable();scheduleSaveUiState()">
           <option value="">Tất cả sở hữu</option>
           <option value="owned">✓ Đã có</option>
           <option value="missing">✗ Chưa có</option>
         </select>
-        <label><input id="tb-has-passive" type="checkbox" onchange="renderTable()"> Có Nội tại</label>
+        <label><input id="tb-has-passive" type="checkbox" onchange="renderTable();scheduleSaveUiState()"> Có Nội tại</label>
         <button onclick="exportCSV()">⬇ Xuất CSV</button>
         <button onclick="exportJSON()">⬇ Xuất JSON</button>
       </div>
@@ -1998,13 +2051,20 @@ function recommendCounterSkills(d, enemies, slotIdx, preferredUid) {
     const el = s.elemKey || getSkillElementKey(s);
     const mDirect = (el && target?.primaryElement) ? getMultiplier(el, target.primaryElement) : 1;
     let cover2 = 0;
+    const cover2Slots = [];
+    const cover2Names = [];
     let sc = 0;
     if (mDirect === 2) sc += 120;
     else if (mDirect === 0.5) sc -= 55;
     enemies.forEach((en, ei) => {
       if (ei === slotIdx || !en?.primaryElement || !el) return;
       const mx = getMultiplier(el, en.primaryElement);
-      if (mx === 2) { sc += 26; cover2++; }
+      if (mx === 2) {
+        sc += 26;
+        cover2++;
+        cover2Slots.push('#' + (ei + 1));
+        cover2Names.push('Địch #' + (ei + 1) + ' (' + (en.name || '') + ')');
+      }
       else if (mx === 0.5) sc -= 8;
     });
     if (s.isSignature) sc += 28;
@@ -2015,7 +2075,7 @@ function recommendCounterSkills(d, enemies, slotIdx, preferredUid) {
       const idx = ownedInfo.ids.indexOf(s.id);
       if (idx >= 0 && idx < unlockedSlots) sc += Math.max(0, (ownedInfo.levels[idx] || 1) - 1) * 6;
     }
-    return Object.assign({}, s, { elemKey: el, mDirect, cover2, isEquipped, recScore: sc });
+    return Object.assign({}, s, { elemKey: el, mDirect, cover2, cover2Slots, cover2Names, isEquipped, recScore: sc });
   }).sort((a, b) => b.recScore - a.recScore);
 
   const recommended = scored.slice(0, unlockedSlots);
@@ -2194,23 +2254,136 @@ let enemySkillOverrides = Array.from({ length: 9 }, () => null);
 let enemyLastSpeciesIds = new Array(9).fill(0);
 
 let _uiRestoring = false;
+let _saveUiTimer = null;
 const UI_STATE_KEY = 'dr_ui_state_v1';
+window.__DR_STORAGE_FILTER__ = window.__DR_STORAGE_FILTER__ || { q: '', loc: 'all', rar: '', status: '', empOnly: false, resOnly: false, ascOnly: false };
+window.__DR_RESTORED_SEL__ = window.__DR_RESTORED_SEL__ || { ctCampMap: '', ctCampNode: '', ctArenaOpp: '' };
+window.__DR_UI_DIRTY__ = window.__DR_UI_DIRTY__ || {};
+
+function scheduleSaveUiState() {
+  if (_uiRestoring) return;
+  if (_saveUiTimer) clearTimeout(_saveUiTimer);
+  _saveUiTimer = setTimeout(() => {
+    _saveUiTimer = null;
+    saveUiState();
+  }, 140);
+}
+
+window.setHtmlIfChanged = function(el, html) {
+  if (!el) return false;
+  if (el.__lastHtml === html) return false;
+  el.__lastHtml = html;
+  el.innerHTML = html;
+  return true;
+};
+
+window.withPreservedUi = function(fn) {
+  const scrollTargets = [
+    '.main', '#drawer', '#tree-body', '#calc-body', '.table-body', '.ai-body', '.counter-body',
+    '#view-farm > div', '#view-island > div', '#view-orbs > div',
+    '#storage-sub-list', '#storage-sub-resonance', '#breed-sub-slots', '#squads-sub-manage', '#table-sub-skills',
+    '#owned-modal .owned-grid', '#auto-log-modal-list'
+  ];
+  const scrolls = [];
+  scrollTargets.forEach(sel => {
+    const el = document.querySelector(sel);
+    if (el && (el.scrollTop > 0 || el.scrollLeft > 0)) {
+      scrolls.push([sel, el.scrollTop, el.scrollLeft]);
+    }
+  });
+  const ae = document.activeElement;
+  let focusInfo = null;
+  if (ae && ae.id && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT')) {
+    focusInfo = {
+      id: ae.id,
+      selStart: typeof ae.selectionStart === 'number' ? ae.selectionStart : null,
+      selEnd: typeof ae.selectionEnd === 'number' ? ae.selectionEnd : null,
+    };
+  }
+  try {
+    return typeof fn === 'function' ? fn() : undefined;
+  } finally {
+    scrolls.forEach(([sel, st, sl]) => {
+      const el = document.querySelector(sel);
+      if (el) {
+        el.scrollTop = st;
+        el.scrollLeft = sl;
+      }
+    });
+    if (focusInfo) {
+      const target = document.getElementById(focusInfo.id);
+      if (target && document.activeElement !== target) {
+        try {
+          target.focus({ preventScroll: true });
+          if (focusInfo.selStart != null && typeof target.setSelectionRange === 'function') {
+            target.setSelectionRange(focusInfo.selStart, focusInfo.selEnd);
+          }
+        } catch (e) {}
+      }
+    }
+  }
+};
+
 function getCurrentActiveTab() {
   const active = document.querySelector('.view.active');
   return active ? active.id.replace('view-', '') : 'graph';
+}
+function getOpenModalId() {
+  if (document.getElementById('dragon-inspect-modal')) return 'dragon-inspect-modal';
+  if (document.getElementById('owned-modal')?.classList.contains('open')) return 'owned-modal';
+  if (document.getElementById('auto-log-modal')?.classList.contains('open')) return 'auto-log-modal';
+  return '';
 }
 function saveUiState() {
   if (_uiRestoring) return;
   try {
     const val = id => document.getElementById(id)?.value ?? '';
     const chk = id => !!document.getElementById(id)?.checked;
+    const stFilter = window.__DR_STORAGE_FILTER__ || {};
+    const stSearchEl = document.getElementById('st-search');
+    const stLocEl = document.getElementById('st-loc');
+    const stRarEl = document.getElementById('st-rarity');
+    const stStatEl = document.getElementById('st-status');
+    const stEmpEl = document.getElementById('st-emp-only');
+    const stResEl = document.getElementById('st-res-only');
+    const stAscEl = document.getElementById('st-asc-only');
+    if (stSearchEl) stFilter.q = stSearchEl.value || '';
+    if (stLocEl) stFilter.loc = stLocEl.value || 'all';
+    if (stRarEl) stFilter.rar = stRarEl.value || '';
+    if (stStatEl) stFilter.status = stStatEl.value || '';
+    if (stEmpEl) stFilter.empOnly = !!stEmpEl.checked;
+    if (stResEl) stFilter.resOnly = !!stResEl.checked;
+    if (stAscEl) stFilter.ascOnly = !!stAscEl.checked;
+    window.__DR_STORAGE_FILTER__ = stFilter;
+
+    const campMapVal = val('ct-camp-map') || window.__DR_RESTORED_SEL__?.ctCampMap || '';
+    const campNodeVal = val('ct-camp-node') || window.__DR_RESTORED_SEL__?.ctCampNode || '';
+    const arenaOppVal = val('ct-arena-opp') || window.__DR_RESTORED_SEL__?.ctArenaOpp || '';
+    window.__DR_RESTORED_SEL__ = { ctCampMap: campMapVal, ctCampNode: campNodeVal, ctArenaOpp: arenaOppVal };
+
     const st = {
       activeTab: getCurrentActiveTab(),
+      tableSubTab: _curTableSubTab,
+      storageSubTab: _curStorageSubTab,
+      breedSubTab: _curBreedSubTab,
+      squadsSubTab: _curSquadsSubTab,
+      selectedId: selectedId || null,
+      graphScale, graphTx, graphTy,
+      gSearch: val('g-search'), gTier: val('g-tier'), gElem: val('g-elem'), gElemMode: val('g-elem-mode'),
+      gDepth: val('g-depth'), gShowSig: chk('g-show-sig'), gShowSug: chk('g-show-sug'),
+      tbSearch: val('tb-search'), tbTier: val('tb-tier'), tbElem: val('tb-elem'), tbElemMode: val('tb-elem-mode'),
+      tbOwned: val('tb-owned'), tbHasPassive: chk('tb-has-passive'),
+      tableSort: tableSort,
+      stSearch: stFilter.q, stLoc: stFilter.loc, stRarity: stFilter.rar, stStatus: stFilter.status, stEmpOnly: !!stFilter.empOnly, stResOnly: !!stFilter.resOnly, stAscOnly: !!stFilter.ascOnly,
       tSelect: val('t-select'), tDepth: val('t-depth'), tIncSug: chk('t-inc-sug'),
       cA: val('c-a'), cB: val('c-b'),
       ctBattleMode: val('ct-battle-mode'), ctMinTier: val('ct-mintier'), ctMode: val('ct-mode'), ctOwnedOnly: chk('ct-owned-only'),
+      ctCampMap: campMapVal, ctCampNode: campNodeVal, ctArenaOpp: arenaOppVal,
       enIds: [0,1,2,3,4,5,6,7,8].map(i => val('en-' + i)),
       aiTeamCount: val('ai-team-count'), aiTeamStrat: val('ai-team-strat'), aiMinTier: val('ai-mintier'), aiOwnedOnly: chk('ai-owned-only'), aiQuery: val('ai-query'),
+      openModal: getOpenModalId(),
+      inspectUid: document.getElementById('dragon-inspect-modal')?.dataset?.uid || '',
+      ownedSearch: val('owned-search'),
     };
     localStorage.setItem(UI_STATE_KEY, JSON.stringify(st));
   } catch (e) {}
@@ -2220,14 +2393,51 @@ function restoreUiState() {
     const st = JSON.parse(localStorage.getItem(UI_STATE_KEY) || 'null');
     if (!st || typeof st !== 'object') return;
     _uiRestoring = true;
-    const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== '') el.value = v; };
+    const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null && v !== '') el.value = v; };
+    const setValAllowEmpty = (id, v) => { const el = document.getElementById(id); if (el && typeof v === 'string') el.value = v; };
     const setChk = (id, v) => { const el = document.getElementById(id); if (el && typeof v === 'boolean') el.checked = v; };
+
+    if (st.tableSubTab) _curTableSubTab = st.tableSubTab;
+    if (st.storageSubTab) _curStorageSubTab = st.storageSubTab;
+    if (st.breedSubTab) _curBreedSubTab = st.breedSubTab;
+    if (st.squadsSubTab) _curSquadsSubTab = st.squadsSubTab;
+
+    if (typeof st.graphScale === 'number' && isFinite(st.graphScale)) graphScale = st.graphScale;
+    if (typeof st.graphTx === 'number' && isFinite(st.graphTx)) graphTx = st.graphTx;
+    if (typeof st.graphTy === 'number' && isFinite(st.graphTy)) graphTy = st.graphTy;
+
+    setValAllowEmpty('g-search', st.gSearch); setVal('g-tier', st.gTier); setVal('g-elem', st.gElem); setVal('g-elem-mode', st.gElemMode);
+    setVal('g-depth', st.gDepth); setChk('g-show-sig', st.gShowSig); setChk('g-show-sug', st.gShowSug);
+
+    setValAllowEmpty('tb-search', st.tbSearch); setVal('tb-tier', st.tbTier); setVal('tb-elem', st.tbElem); setVal('tb-elem-mode', st.tbElemMode);
+    setVal('tb-owned', st.tbOwned); setChk('tb-has-passive', st.tbHasPassive);
+    if (st.tableSort && typeof st.tableSort === 'object' && st.tableSort.key) {
+      tableSort = { key: String(st.tableSort.key), asc: !!st.tableSort.asc };
+    }
+
+    window.__DR_STORAGE_FILTER__ = {
+      q: typeof st.stSearch === 'string' ? st.stSearch : '',
+      loc: st.stLoc || 'all',
+      rar: st.stRarity || '',
+      status: st.stStatus || '',
+      empOnly: !!st.stEmpOnly,
+      resOnly: !!st.stResOnly,
+      ascOnly: !!st.stAscOnly,
+    };
+
+    window.__DR_RESTORED_SEL__ = {
+      ctCampMap: st.ctCampMap || '',
+      ctCampNode: st.ctCampNode || '',
+      ctArenaOpp: st.ctArenaOpp || '',
+    };
+
     setVal('t-select', st.tSelect); setVal('t-depth', st.tDepth); setChk('t-inc-sug', st.tIncSug);
     setVal('c-a', st.cA); setVal('c-b', st.cB);
     setVal('ct-battle-mode', st.ctBattleMode); setVal('ct-mintier', st.ctMinTier); setVal('ct-mode', st.ctMode); setChk('ct-owned-only', st.ctOwnedOnly);
     if (Array.isArray(st.enIds)) st.enIds.forEach((v, i) => setVal('en-' + i, v));
     setVal('ai-team-count', st.aiTeamCount); setVal('ai-team-strat', st.aiTeamStrat); setVal('ai-mintier', st.aiMinTier); setChk('ai-owned-only', st.aiOwnedOnly);
     if (typeof st.aiQuery === 'string') setVal('ai-query', st.aiQuery);
+    setValAllowEmpty('owned-search', st.ownedSearch);
     if (st.ctBattleMode === 'arena') {
       const t1 = document.getElementById('ct-enemy-team-1');
       const t2 = document.getElementById('ct-enemy-team-2');
@@ -2236,8 +2446,18 @@ function restoreUiState() {
       if (t2) t2.style.display = '';
       if (s0) s0.style.display = '';
     }
-    if (st.activeTab && (document.getElementById('view-' + st.activeTab) || st.activeTab === 'tree' || st.activeTab === 'calc' || st.activeTab === 'counter' || st.activeTab === 'skills')) {
+    if (st.activeTab && (document.getElementById('view-' + st.activeTab) || st.activeTab === 'tree' || st.activeTab === 'calc' || st.activeTab === 'counter' || st.activeTab === 'skills' || st.activeTab === 'resonance')) {
       switchTab(st.activeTab);
+    }
+    if (st.selectedId) {
+      window.__DR_RESTORE_SELECTED_ID__ = st.selectedId;
+    }
+    if (st.openModal === 'owned-modal') openOwnedModal();
+    else if (st.openModal === 'auto-log-modal') openAutoLogModal();
+    else if (st.openModal === 'dragon-inspect-modal' && st.inspectUid) {
+      setTimeout(() => {
+        if (typeof window.openDragonInspectModal === 'function') window.openDragonInspectModal(st.inspectUid, false);
+      }, 60);
     }
   } catch (e) {} finally {
     _uiRestoring = false;
@@ -2303,6 +2523,10 @@ function init() {
   renderCounter();
   renderTable();
   runAiAssistant();
+  if (window.__DR_RESTORE_SELECTED_ID__) {
+    selectDragon(window.__DR_RESTORE_SELECTED_ID__);
+    window.__DR_RESTORE_SELECTED_ID__ = null;
+  }
 }
 
 function normVN(s) {
@@ -2346,6 +2570,7 @@ function enhanceDragonSelect(selectId) {
     }
     const img = d.avatarPath ? '<img src="' + d.avatarPath + '" alt="">' : '';
     btn.innerHTML = img + '<span class="dsel-txt"><b>' + d.code + '</b> ' + d.name + ' <span style="color:var(--muted)">(' + (d.tier || '?') + ' • ' + elemLabel(d.primaryElement) + ')</span></span><span class="dsel-arr">▾</span>';
+    btn.title = (d.passive && d.passive.name) ? ('✨ Nội tại — ' + d.passive.name + (d.passive.description ? ': ' + d.passive.description : '')) : '';
   }
 
   function renderList() {
@@ -2361,7 +2586,8 @@ function enhanceDragonSelect(selectId) {
       : DATA.dragons;
     filtered = baseList.filter(d => {
       if (!q) return true;
-      const hay = normVN(d.code + ' ' + d.id + ' ' + d.name + ' ' + (d.englishName || '') + ' ' + (d.tier || '') + ' ' + (d.elementKeys || []).join(' '));
+      const pasHay = (d.passive && (d.passive.name || d.passive.description)) ? (' ' + (d.passive.name || '') + ' ' + (d.passive.description || '')) : '';
+      const hay = normVN(d.code + ' ' + d.id + ' ' + d.name + ' ' + (d.englishName || '') + ' ' + (d.tier || '') + ' ' + (d.elementKeys || []).join(' ') + pasHay);
       return hay.includes(q);
     });
     if (hiIdx >= filtered.length) hiIdx = 0;
@@ -2379,10 +2605,13 @@ function enhanceDragonSelect(selectId) {
       const usedBadge = usedInfo
         ? ' <span style="color:' + (usedInfo.gIdx === curPickGIdx ? '#6ee7b7' : '#fcd34d') + ';font-size:10.5px;font-weight:700">[' + (usedInfo.gIdx === curPickGIdx ? 'Đang chọn' : usedInfo.label) + ']</span>'
         : '';
+      const pasLine = (selectId.startsWith('ct-pick-') && d.passive && d.passive.name)
+        ? '<div class="dsel-opt-sub" style="color:#c4b5fd;margin-top:2px;white-space:normal;line-height:1.3" title="' + farmEsc(d.passive.name + (d.passive.description ? ': ' + d.passive.description : '')) + '">✨ <b>' + farmEsc(d.passive.name) + '</b>' + (d.passive.description ? ': <span style="color:var(--muted)">' + farmEsc(d.passive.description) + '</span>' : '') + '</div>'
+        : '';
       return '<div class="dsel-opt' + (idx === hiIdx ? ' active' : '') + '" data-id="' + d.id + '" data-idx="' + idx + '">' +
         img +
         '<div class="dsel-opt-main"><b>' + d.code + ' ' + d.name + '</b> <span class="badge tier-' + (d.tier || 'C') + '" style="margin:0">' + (d.tier || '?') + '</span>' + usedBadge +
-        '<div class="dsel-opt-sub">' + elemLabel(d.primaryElement) + ((d.secondaryElements || []).length ? ' + ' + d.secondaryElements.map(elemLabel).join(' ') : '') + ownSub + '</div></div></div>';
+        '<div class="dsel-opt-sub">' + elemLabel(d.primaryElement) + ((d.secondaryElements || []).length ? ' + ' + d.secondaryElements.map(elemLabel).join(' ') : '') + ownSub + '</div>' + pasLine + '</div></div>';
     }).join('');
     listEl.querySelectorAll('.dsel-opt').forEach(row => {
       row.addEventListener('mousedown', e => {
@@ -2450,9 +2679,20 @@ function switchBreedSubTab(sub) {
   document.querySelectorAll('.breed-sub-view').forEach(v => { v.style.display = 'none'; });
   const target = document.getElementById('breed-sub-' + _curBreedSubTab);
   if (target) target.style.display = 'flex';
-  if (_curBreedSubTab === 'slots') renderBreedTab();
-  if (_curBreedSubTab === 'tree') renderTree();
-  if (_curBreedSubTab === 'calc') renderCalc();
+  const d = window.__DR_UI_DIRTY__ || {};
+  if (_curBreedSubTab === 'slots' && (d['breed:slots'] || !document.getElementById('breed-body')?.children.length)) {
+    delete d['breed:slots'];
+    renderBreedTab();
+  }
+  if (_curBreedSubTab === 'tree' && (d['breed:tree'] || !document.getElementById('tree-body')?.children.length)) {
+    delete d['breed:tree'];
+    renderTree();
+  }
+  if (_curBreedSubTab === 'calc' && (d['breed:calc'] || !document.getElementById('calc-body')?.children.length)) {
+    delete d['breed:calc'];
+    renderCalc();
+  }
+  saveUiState();
 }
 
 let _curSquadsSubTab = 'manage';
@@ -2464,8 +2704,19 @@ function switchSquadsSubTab(sub) {
   document.querySelectorAll('.squads-sub-view').forEach(v => { v.style.display = 'none'; });
   const target = document.getElementById('squads-sub-' + _curSquadsSubTab);
   if (target) target.style.display = 'flex';
-  if (_curSquadsSubTab === 'manage') renderSquadsTab();
-  if (_curSquadsSubTab === 'counter') { updateCampaignBarVisibility(); renderCounter(true); }
+  const d = window.__DR_UI_DIRTY__ || {};
+  if (_curSquadsSubTab === 'manage' && (d['squads:manage'] || !document.getElementById('squads-body')?.children.length)) {
+    delete d['squads:manage'];
+    renderSquadsTab();
+  }
+  if (_curSquadsSubTab === 'counter') {
+    updateCampaignBarVisibility();
+    if (d['squads:counter'] || !document.getElementById('ct-matchups')?.children.length) {
+      delete d['squads:counter'];
+      renderCounter(true);
+    }
+  }
+  saveUiState();
 }
 
 let _curTableSubTab = 'dragons';
@@ -2477,8 +2728,16 @@ function switchTableSubTab(sub) {
   document.querySelectorAll('.table-sub-view').forEach(v => { v.style.display = 'none'; });
   const target = document.getElementById('table-sub-' + _curTableSubTab);
   if (target) target.style.display = 'flex';
-  if (_curTableSubTab === 'dragons') renderTable();
-  if (_curTableSubTab === 'skills') renderSkillsTab();
+  const d = window.__DR_UI_DIRTY__ || {};
+  if (_curTableSubTab === 'dragons' && (d['table:dragons'] || !document.getElementById('tb-rows')?.children.length)) {
+    delete d['table:dragons'];
+    renderTable();
+  }
+  if (_curTableSubTab === 'skills' && (d['table:skills'] || !document.getElementById('skills-body')?.children.length)) {
+    delete d['table:skills'];
+    renderSkillsTab();
+  }
+  saveUiState();
 }
 
 let _curStorageSubTab = 'list';
@@ -2490,8 +2749,16 @@ function switchStorageSubTab(sub) {
   document.querySelectorAll('.storage-sub-view').forEach(v => { v.style.display = 'none'; });
   const target = document.getElementById('storage-sub-' + _curStorageSubTab);
   if (target) target.style.display = 'flex';
-  if (_curStorageSubTab === 'list') renderStorageTab();
-  if (_curStorageSubTab === 'resonance' && typeof window.renderResonanceTab === 'function') window.renderResonanceTab();
+  const d = window.__DR_UI_DIRTY__ || {};
+  if (_curStorageSubTab === 'list' && (d['storage:list'] || !document.getElementById('storage-body')?.children.length)) {
+    delete d['storage:list'];
+    renderStorageTab();
+  }
+  if (_curStorageSubTab === 'resonance' && typeof window.renderResonanceTab === 'function' && (d['storage:resonance'] || !document.getElementById('resonance-body')?.children.length)) {
+    delete d['storage:resonance'];
+    window.renderResonanceTab();
+  }
+  saveUiState();
 }
 
 function switchTab(name) {
@@ -2520,12 +2787,14 @@ function switchTab(name) {
   if (tabBtns[idx]) tabBtns[idx].classList.add('active');
   const viewEl = document.getElementById('view-' + targetTab);
   if (viewEl) viewEl.classList.add('active');
+  const d = window.__DR_UI_DIRTY__ || {};
+  if (targetTab === 'graph' && d['graph']) { delete d['graph']; renderGraph(); }
   if (targetTab === 'table') switchTableSubTab(tbSub || _curTableSubTab);
-  if (targetTab === 'ai') runAiAssistant();
-  if (targetTab === 'farm') renderFarmTab();
-  if (targetTab === 'island') renderIslandTab();
+  if (targetTab === 'ai' && (d['ai'] || !document.getElementById('ai-results')?.children.length)) { delete d['ai']; runAiAssistant(); }
+  if (targetTab === 'farm' && (d['farm'] || !document.getElementById('farm-body')?.children.length)) { delete d['farm']; renderFarmTab(); }
+  if (targetTab === 'island' && (d['island'] || !document.getElementById('island-body')?.children.length)) { delete d['island']; renderIslandTab(); }
   if (targetTab === 'storage') switchStorageSubTab(stSub || _curStorageSubTab);
-  if (targetTab === 'orbs' && typeof window.renderOrbsSubTab === 'function') window.renderOrbsSubTab();
+  if (targetTab === 'orbs' && typeof window.renderOrbsSubTab === 'function' && (d['orbs'] || !document.getElementById('storage-orbs-body')?.children.length)) { delete d['orbs']; window.renderOrbsSubTab(); }
   if (targetTab === 'breed') switchBreedSubTab(sub || _curBreedSubTab);
   if (targetTab === 'squads') switchSquadsSubTab(sqSub || _curSquadsSubTab);
   saveUiState();
@@ -2556,6 +2825,7 @@ function getFilteredDragons() {
 
 function onGraphFilter() {
   renderGraph();
+  scheduleSaveUiState();
 }
 
 function renderGraph() {
@@ -2785,6 +3055,7 @@ function clearSelection() {
   const drawer = document.getElementById('drawer');
   drawer.className = 'empty';
   drawer.innerHTML = '<div><div style="font-size:28px;margin-bottom:6px">🐉</div><div>Click vào bất kỳ con rồng nào để xem ảnh thẻ, công thức lai tạo và các rồng liên quan.</div></div>';
+  saveUiState();
 }
 
 function dragonChip(id, fallbackName) {
@@ -2799,6 +3070,7 @@ function selectDragon(id) {
   if (!d) return;
   selectedId = id;
   renderGraphHighlight();
+  scheduleSaveUiState();
 
   const drawer = document.getElementById('drawer');
   drawer.className = '';
@@ -2950,7 +3222,11 @@ function setupPanZoom() {
     const root = document.getElementById('graph-root');
     if (root) root.setAttribute('transform', 'translate(' + graphTx + ',' + graphTy + ') scale(' + graphScale + ')');
   });
-  window.addEventListener('mouseup', () => { dragging = false; wrap.classList.remove('dragging'); });
+  window.addEventListener('mouseup', () => {
+    if (dragging) scheduleSaveUiState();
+    dragging = false;
+    wrap.classList.remove('dragging');
+  });
   wrap.addEventListener('wheel', e => {
     e.preventDefault();
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
@@ -2963,6 +3239,7 @@ function setupPanZoom() {
     graphScale = newScale;
     const root = document.getElementById('graph-root');
     if (root) root.setAttribute('transform', 'translate(' + graphTx + ',' + graphTy + ') scale(' + graphScale + ')');
+    scheduleSaveUiState();
   }, { passive: false });
 }
 
@@ -2970,6 +3247,7 @@ function resetZoom() {
   graphScale = 1; graphTx = 40; graphTy = 30;
   const root = document.getElementById('graph-root');
   if (root) root.setAttribute('transform', 'translate(' + graphTx + ',' + graphTy + ') scale(' + graphScale + ')');
+  saveUiState();
 }
 
 // TAB 2: TREE
@@ -3410,18 +3688,21 @@ window.renderAutoLogModal = function() {
       mk(modes.farmOn, '🌱 Vườn Cây', '#6ee7b7');
   }
   const logs = typeof window.getAutoBreedState === 'function' ? (window.getAutoBreedState()?.logs || []) : [];
-  listEl.innerHTML = logs.length
+  const nextListHtml = logs.length
     ? logs.map(l => '<div style="padding:3px 6px;border-bottom:1px solid rgba(255,255,255,0.04)">' + farmEsc(l) + '</div>').join('')
     : '<div style="color:var(--muted)">Chưa có nhật ký Auto nào.</div>';
+  window.setHtmlIfChanged(listEl, nextListHtml);
 };
 function openAutoLogModal() {
   window.renderAutoLogModal();
   const m = document.getElementById('auto-log-modal');
   if (m) m.classList.add('open');
+  saveUiState();
 }
 function closeAutoLogModal() {
   const m = document.getElementById('auto-log-modal');
   if (m) m.classList.remove('open');
+  saveUiState();
 }
 window.openCaptchaModal = function() {
   const cap = window.__PORTAL_CAPTCHA__;
@@ -4576,16 +4857,26 @@ window.renderStorageTab = function() {
   const onIslandCnt = allDragons.length - inStorageCnt;
 
   const stSearchEl = document.getElementById('st-search');
+  const stLocEl = document.getElementById('st-loc');
+  const stRarEl = document.getElementById('st-rarity');
+  const stStatEl = document.getElementById('st-status');
+  const stEmpEl = document.getElementById('st-emp-only');
+  const stResEl = document.getElementById('st-res-only');
+  const stAscEl = document.getElementById('st-asc-only');
+  const savedSt = window.__DR_STORAGE_FILTER__ || {};
   const stKeepFocus = !!(stSearchEl && document.activeElement === stSearchEl);
   const stSelStart = stKeepFocus ? stSearchEl.selectionStart : null;
   const stSelEnd = stKeepFocus ? stSearchEl.selectionEnd : null;
-  const q = (stSearchEl?.value || '').trim().toLowerCase();
-  const loc = document.getElementById('st-loc')?.value || 'all';
-  const rar = document.getElementById('st-rarity')?.value || '';
-  const stFilter = document.getElementById('st-status')?.value || '';
-  const empOnly = !!document.getElementById('st-emp-only')?.checked;
-  const resOnly = !!document.getElementById('st-res-only')?.checked;
-  const ascOnly = !!document.getElementById('st-asc-only')?.checked;
+  const rawQ = stSearchEl ? (stSearchEl.value || '') : (savedSt.q || '');
+  const q = rawQ.trim().toLowerCase();
+  const loc = stLocEl ? (stLocEl.value || 'all') : (savedSt.loc || 'all');
+  const rar = stRarEl ? (stRarEl.value || '') : (savedSt.rar || '');
+  const stFilter = stStatEl ? (stStatEl.value || '') : (savedSt.status || '');
+  const empOnly = stEmpEl ? !!stEmpEl.checked : !!savedSt.empOnly;
+  const resOnly = stResEl ? !!stResEl.checked : !!savedSt.resOnly;
+  const ascOnly = stAscEl ? !!stAscEl.checked : !!savedSt.ascOnly;
+  window.__DR_STORAGE_FILTER__ = { q: rawQ, loc, rar, status: stFilter, empOnly, resOnly, ascOnly };
+  if (stSearchEl) scheduleSaveUiState();
   const resonantCnt = allDragons.filter(d => d.is_resonant).length;
   const ascReadyCnt = allDragons.filter(d => d.rank_progress?.ascension_ready).length;
 
@@ -4926,6 +5217,7 @@ window.uiCardClickInspect = function(ev, uid) {
 window.closeDragonInspectModal = function() {
   const m = document.getElementById('dragon-inspect-modal');
   if (m) m.remove();
+  saveUiState();
 };
 
 window.uiInspectSwapSkill = async function(btn) {
@@ -5166,7 +5458,22 @@ window.openDragonInspectModal = async function(uid, forceRefresh) {
     modal.addEventListener('click', (e) => { if (e.target === modal) window.closeDragonInspectModal(); });
     document.body.appendChild(modal);
   }
-  modal.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:24px;max-width:1120px;width:95vw;color:var(--text);text-align:center">⏳ Đang tải thông tin chi tiết (/inspect)...</div>';
+  const existingCard = modal.querySelector('[data-inspect-card]');
+  const isSameRefresh = !!(existingCard && modal.dataset.uid === String(uid));
+  const prevScrollTop = existingCard ? existingCard.scrollTop : 0;
+  const prevScrollLeft = existingCard ? existingCard.scrollLeft : 0;
+  modal.dataset.uid = String(uid);
+  saveUiState();
+
+  if (isSameRefresh) {
+    const refBtn = modal.querySelector('[data-inspect-refresh]');
+    if (refBtn) {
+      refBtn.disabled = true;
+      refBtn.textContent = '⏳ Đang tải...';
+    }
+  } else {
+    modal.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:24px;max-width:1120px;width:95vw;color:var(--text);text-align:center">⏳ Đang tải thông tin chi tiết (/inspect)...</div>';
+  }
 
   if (typeof window.inspectDragon !== 'function') {
     modal.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:20px;max-width:460px;width:100%;color:var(--muted);text-align:center">Chức năng soi chi tiết chỉ hoạt động trên Portal qua Userscript.<br><button onclick="closeDragonInspectModal()" style="margin-top:10px;padding:5px 14px;border-radius:6px;cursor:pointer">Đóng</button></div>';
@@ -5176,6 +5483,14 @@ window.openDragonInspectModal = async function(uid, forceRefresh) {
   const res = await window.inspectDragon(uid, !!forceRefresh);
   if (!document.getElementById('dragon-inspect-modal')) return;
   if (!res || !res.ok || !res.data?.dragon) {
+    const refBtn = modal.querySelector('[data-inspect-refresh]');
+    if (isSameRefresh && refBtn) {
+      refBtn.disabled = false;
+      refBtn.textContent = '🔄 Làm mới';
+      const msgEl = document.getElementById('inspect-action-msg');
+      if (msgEl) msgEl.innerHTML = '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Không tải được dữ liệu /inspect') + '</span>';
+      return;
+    }
     modal.innerHTML = '<div style="background:var(--panel);border:1px solid var(--red);border-radius:12px;padding:20px;max-width:480px;width:100%;text-align:center">'
       + '<div style="color:var(--red);margin-bottom:10px">❌ ' + farmEsc(res?.error || 'Không tải được dữ liệu /inspect') + '</div>'
       + '<button onclick="closeDragonInspectModal()" style="padding:5px 14px;border-radius:6px;cursor:pointer">Đóng</button>'
@@ -5322,8 +5637,7 @@ window.openDragonInspectModal = async function(uid, forceRefresh) {
       + '</div>'
     : '';
 
-  modal.innerHTML = '<div style="background:var(--panel);border:1px solid var(--border-strong);border-radius:12px;max-width:1120px;width:95vw;max-height:92vh;overflow-y:auto;padding:18px 22px;display:flex;flex-direction:column;gap:12px;color:var(--text)">'
-    + '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--border-subtle);padding-bottom:10px">'
+  const cardInnerHtml = '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--border-subtle);padding-bottom:10px">'
     +   '<div style="display:flex;align-items:center;gap:10px;min-width:0">'
     +     (sprite ? '<img src="' + farmEsc(sprite) + '" style="width:54px;height:54px;object-fit:contain;border-radius:8px;background:var(--inset);border:1.5px solid ' + farmEsc(d.rarity_color || 'var(--gold)') + '">' : '')
     +     '<div style="min-width:0">'
@@ -5333,7 +5647,7 @@ window.openDragonInspectModal = async function(uid, forceRefresh) {
     +     '</div>'
     +   '</div>'
     +   '<div style="display:flex;gap:6px;flex-shrink:0">'
-    +     '<button type="button" onclick="openDragonInspectModal(&quot;' + farmEsc(d.dragon_uid) + '&quot;,true)" style="background:var(--inset);color:#7dd3fc;border:1px solid var(--border);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:12px">🔄 Làm mới</button>'
+    +     '<button type="button" data-inspect-refresh="1" onclick="openDragonInspectModal(&quot;' + farmEsc(d.dragon_uid) + '&quot;,true)" style="background:var(--inset);color:#7dd3fc;border:1px solid var(--border);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:12px">🔄 Làm mới</button>'
     +     '<button type="button" onclick="closeDragonInspectModal()" style="background:var(--inset);color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:12px">✕ Đóng</button>'
     +   '</div>'
     + '</div>'
@@ -5354,8 +5668,23 @@ window.openDragonInspectModal = async function(uid, forceRefresh) {
     +   '<div style="display:flex;flex-direction:column;gap:5px"><div style="font-size:12.5px;font-weight:700;color:#c4b5fd">💎 Ngọc Đang Khảm (' + perksEqArr.length + '/' + maxPerkSlots + ')</div>' + eqPerksHtml + '</div>'
     +   '<div style="display:flex;flex-direction:column;gap:5px"><div style="font-size:12.5px;font-weight:700;color:#c4b5fd">🎒 Túi Ngọc</div>' + catPerksHtml + '</div>'
     + '</div>'
-    + lbHtml
-    + '</div>';
+    + lbHtml;
+
+  let card = isSameRefresh ? modal.querySelector('[data-inspect-card]') : null;
+  if (!card) {
+    modal.innerHTML = '<div data-inspect-card="1" style="background:var(--panel);border:1px solid var(--border-strong);border-radius:12px;max-width:1120px;width:95vw;max-height:92vh;overflow-y:auto;padding:18px 22px;display:flex;flex-direction:column;gap:12px;color:var(--text)"></div>';
+    card = modal.querySelector('[data-inspect-card]');
+  }
+  window.setHtmlIfChanged(card, cardInnerHtml);
+  if (isSameRefresh) {
+    const refBtn = card.querySelector('[data-inspect-refresh]');
+    if (refBtn) {
+      refBtn.disabled = false;
+      refBtn.textContent = '🔄 Làm mới';
+    }
+    card.scrollTop = prevScrollTop;
+    card.scrollLeft = prevScrollLeft;
+  }
 };
 
 window.renderBreedTab = function() {
@@ -6529,10 +6858,12 @@ function renderMatrix() {
 function openOwnedModal() {
   document.getElementById('owned-modal').classList.add('open');
   renderOwnedGrid();
+  saveUiState();
 }
 function closeOwnedModal() {
   document.getElementById('owned-modal').classList.remove('open');
   renderCounter(true);
+  saveUiState();
 }
 
 function openPortalImportModal() {
@@ -6979,6 +7310,9 @@ function populateArenaOpponents(comb) {
   });
 
   if (curVal && seen.has(curVal)) sel.value = curVal;
+  else if (!curVal && window.__DR_RESTORED_SEL__?.ctArenaOpp && seen.has(window.__DR_RESTORED_SEL__.ctArenaOpp)) {
+    sel.value = window.__DR_RESTORED_SEL__.ctArenaOpp;
+  }
 }
 
 window.toggleArenaCloudConfig = function() {
@@ -7237,8 +7571,8 @@ window.onCampaignDataLoaded = function(camp) {
   if (!camp || !camp.ok) return;
   const mapSel = document.getElementById('ct-camp-map');
   const nodeSel = document.getElementById('ct-camp-node');
-  const prevMapId = _campaignUiInited && mapSel?.value ? parseInt(mapSel.value, 10) : 0;
-  const prevNodeNo = _campaignUiInited && nodeSel?.value ? parseInt(nodeSel.value, 10) : 0;
+  const prevMapId = _campaignUiInited && mapSel?.value ? parseInt(mapSel.value, 10) : (parseInt(window.__DR_RESTORED_SEL__?.ctCampMap || '0', 10) || 0);
+  const prevNodeNo = _campaignUiInited && nodeSel?.value ? parseInt(nodeSel.value, 10) : (parseInt(window.__DR_RESTORED_SEL__?.ctCampNode || '0', 10) || 0);
 
   window.__PORTAL_CAMPAIGN__ = camp;
   window.__PORTAL_CAMPAIGN_CACHE__ = window.__PORTAL_CAMPAIGN_CACHE__ || {};
@@ -7273,7 +7607,7 @@ window.onCampaignDataLoaded = function(camp) {
     return;
   }
   populateCampaignNodes(camp);
-  if (isResync && prevNodeNo && nodeSel && Array.isArray(camp.nodes) && camp.nodes.some(n => n.node_no === prevNodeNo)) {
+  if (prevNodeNo && nodeSel && Array.isArray(camp.nodes) && camp.nodes.some(n => n.node_no === prevNodeNo)) {
     nodeSel.value = prevNodeNo;
   }
   if ((document.getElementById('ct-battle-mode')?.value || 'campaign') === 'campaign') {
@@ -7577,17 +7911,57 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
   const d = c.dragon;
   const en = enemies[si] || enemies[0];
   const m = c.m1;
-  const offTag = m.bestOff === 2
-    ? '<span class="tag-2x">🔥 Công 2x (' + m.off2xBy.map(elemLabel).join(', ') + ')</span>'
-    : (m.bestOff === 0.5 ? '<span class="tag-warn">Công 0.5x</span>' : '<span class="tag-safe">Công 1x</span>');
-  const defTag = m.worstDef === 2
-    ? '<span class="tag-warn">⚠️ Thủ bị 2x (' + m.def2xBy.map(elemLabel).join(', ') + ')</span>'
-    : (m.worstDef === 0.5 ? '<span class="tag-safe">🛡️ Kháng 0.5x</span>' : '<span class="tag-safe">✅ Thủ an toàn (1x)</span>');
+  const offTone = m.bestOff === 2 ? 'is-good' : (m.bestOff === 0.5 ? 'is-warn' : 'is-neutral');
+  const offPillTxt = m.bestOff === 2 ? '2x' : (m.bestOff === 0.5 ? '0.5x' : '1x');
+  const offFlow = m.bestOff === 2
+    ? m.off2xBy.map(el =>
+        '<div class="mx-flow"><span>' + elemLabel(el) + '</span><span class="mx-arr">→</span><span style="color:#6ee7b7;font-weight:600">' + elemLabel(en.primaryElement) + '</span></div>'
+      ).join('')
+    : (m.bestOff === 0.5
+      ? '<div class="mx-flow"><span style="color:var(--muted)">Bị</span> <span>' + elemLabel(en.primaryElement) + '</span> <span style="color:var(--muted)">kháng</span></div>'
+      : '<div class="mx-flow"><span style="color:var(--muted)">Đánh thường</span> <span class="mx-arr">→</span> <span>' + elemLabel(en.primaryElement) + '</span></div>');
+
+  const defTone = m.worstDef === 2 ? 'is-warn' : (m.worstDef === 0.5 ? 'is-resist' : 'is-neutral');
+  const defPillTxt = m.worstDef === 2 ? '2x' : (m.worstDef === 0.5 ? '0.5x' : '1x');
+  const defFlow = m.worstDef === 2
+    ? m.def2xBy.map(el =>
+        '<div class="mx-flow"><span style="color:#fca5a5">' + elemLabel(el) + '</span><span class="mx-arr">→</span><span>' + elemLabel(d.primaryElement) + '</span></div>'
+      ).join('')
+    : (m.worstDef === 0.5
+      ? '<div class="mx-flow"><span>' + elemLabel(d.primaryElement) + '</span> <span style="color:#7dd3fc">kháng tốt</span></div>'
+      : '<div class="mx-flow"><span>' + elemLabel(d.primaryElement) + '</span> <span style="color:var(--muted)">không bị khắc</span></div>');
+
+  const matchupStripHtml = '<div class="mx-strip">'
+    + '<div class="mx-box ' + offTone + '" title="Sát thương hệ tốt nhất của rồng mình đánh vào hệ chính của địch">'
+    +   '<div class="mx-head"><span class="mx-lbl">⚔️ Mình đánh</span><span class="mx-pill ' + offTone + '">' + offPillTxt + '</span></div>'
+    +   offFlow
+    + '</div>'
+    + '<div class="mx-box ' + defTone + '" title="Sát thương hệ nguy hiểm nhất của địch đánh vào hệ chính của rồng mình">'
+    +   '<div class="mx-head"><span class="mx-lbl">🛡️ Địch đánh</span><span class="mx-pill ' + defTone + '">' + defPillTxt + '</span></div>'
+    +   defFlow
+    + '</div>'
+    + '</div>';
 
   const alts = rankedPerSlot[si].filter(x => x.dragon.id !== d.id).slice(0, 6);
   const altHtml = alts.map(a => {
     const ad = a.dragon;
-    const badge = a.m1.bestOff === 2 && a.m1.worstDef < 2 ? '🔥✅' : (a.m1.bestOff === 2 ? '🔥⚠️' : (a.m1.worstDef < 2 ? '🛡️' : '⚠️'));
+    const am = a.m1;
+    const aOffTone = am.bestOff === 2 ? 'is-good' : (am.bestOff === 0.5 ? 'is-warn' : 'is-neutral');
+    const aOffTxt = am.bestOff === 2 ? '⚔️ 2x' : (am.bestOff === 0.5 ? '⚔️ 0.5x' : '⚔️ 1x');
+    const aDefTone = am.worstDef === 2 ? 'is-warn' : (am.worstDef === 0.5 ? 'is-resist' : 'is-neutral');
+    const aDefTxt = am.worstDef === 2 ? '🛡️ 2x' : (am.worstDef === 0.5 ? '🛡️ 0.5x' : '🛡️ 1x');
+    const offPill = '<span class="mx-pill ' + aOffTone + '">' + aOffTxt + '</span>';
+    const defPill = '<span class="mx-pill ' + aDefTone + '">' + aDefTxt + '</span>';
+    const tipParts = [
+      'Hệ chính (Thủ): ' + elemLabel(ad.primaryElement),
+      'Mình đánh: ' + am.bestOff + 'x' + (am.off2xBy?.length ? ' (' + am.off2xBy.map(elemLabel).join(', ') + ')' : ''),
+      'Địch đánh: ' + (am.worstDef === 2 ? 'bị ' + (am.def2xBy || []).map(elemLabel).join(', ') + ' đánh 2x' : (am.worstDef === 0.5 ? 'kháng 0.5x' : 'an toàn 1x')),
+      ...(ad.passive && ad.passive.name ? ['Nội tại: ' + ad.passive.name + (ad.passive.description ? ' — ' + ad.passive.description : '')] : []),
+      'Bấm để thay vào Slot ' + (si + 1),
+    ];
+    const pasMini = (ad.passive && ad.passive.name)
+      ? '<div style="display:flex;align-items:center;gap:4px"><span style="color:#c4b5fd;font-size:10px;background:rgba(167,139,250,.10);border:1px solid rgba(167,139,250,.28);border-radius:4px;padding:1px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%" title="' + farmEsc(ad.passive.name + (ad.passive.description ? ': ' + ad.passive.description : '')) + '">✨ ' + farmEsc(ad.passive.name) + '</span></div>'
+      : '';
     const ownMini = ad.owned
       ? ' <span style="color:#6ee7b7;font-size:10px">Lv.' + (ad.owned.maxLevel || 1) + (ad.owned.bestCp ? '•' + ad.owned.bestCp.toLocaleString() : '') + '</span>'
       : '';
@@ -7595,12 +7969,17 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
     const usedTag = (usedInfo && usedInfo.gIdx !== globalSlotIdx)
       ? ' <span style="color:#fcd34d;font-size:9.5px;background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.35);border-radius:4px;padding:0 4px">' + usedInfo.label + '</span>'
       : '';
-    return '<div class="alt-row" onclick="overrideCounterSlot(' + globalSlotIdx + ',' + ad.id + ')" title="Bấm để thay vào Slot ' + (si + 1) + '">' +
-      '<div style="display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:wrap">' +
-        (ad.avatarPath ? '<img src="' + ad.avatarPath + '" alt="">' : '') +
-        '<b>' + ad.code + ' ' + ad.name + '</b> <span class="badge tier-' + (ad.tier || 'C') + '" style="margin:0">' + (ad.tier || '?') + '</span>' + ownMini + usedTag +
+    return '<div class="alt-row" onclick="overrideCounterSlot(' + globalSlotIdx + ',' + ad.id + ')" title="' + farmEsc(tipParts.join(' • ')) + '">' +
+      '<div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1">' +
+        (ad.avatarPath ? '<img src="' + ad.avatarPath + '" alt="" style="flex-shrink:0">' : '') +
+        '<div style="display:flex;flex-direction:column;gap:3px;min-width:0">' +
+          '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">' +
+            '<b>' + ad.code + ' ' + ad.name + '</b> <span class="badge tier-' + (ad.tier || 'C') + '" style="margin:0">' + (ad.tier || '?') + '</span> <span class="alt-elem" title="Hệ chính (Thủ)">' + elemLabel(ad.primaryElement) + '</span>' + ownMini + usedTag +
+          '</div>' +
+          pasMini +
+        '</div>' +
       '</div>' +
-      '<span style="white-space:nowrap">' + badge + ' ' + elemLabel(ad.primaryElement) + '</span>' +
+      '<span class="alt-meta">' + offPill + defPill + '</span>' +
     '</div>';
   }).join('');
 
@@ -7642,6 +8021,7 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
           + '<span style="color:var(--muted)">#' + (s.slotIndex + 1) + '</span> '
           + (s.locked ? '🔒 Lv.' + s.reqLv : (farmEsc((s.emoji || '⚡') + ' ' + (s.name || s.id))
             + (skInfo.isLiveOwned && s.skillLv ? ' <span style="color:var(--gold)">Lv.' + s.skillLv + '</span>' : '')
+            + ' • <span style="color:#94a3b8">CD ' + Number(s.cooldown || 0) + '</span>'
             + ' • ' + multBadge(s.mult)))
           + '</span>'
         ).join('')
@@ -7669,11 +8049,22 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
             : (s.isEquipped
                 ? '<span style="color:#6ee7b7;font-size:10px;font-weight:700">✓ Đã có</span>'
                 : '<span style="color:#fcd34d;font-size:10px;font-weight:700">🔄 Nên đổi</span>');
-          const reasonTag = (s.mDirect === 2 ? '2x Địch #' + (si + 1) : (s.cover2 > 0 ? '2x ' + s.cover2 + ' địch khác' : '1x'))
-            + (s.isSignature ? ' • Sig' : '')
-            + ' • P' + (Number(s.power) || 0);
-          return '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10.5px;border-top:1px solid rgba(255,255,255,.04);padding-top:2px">'
-            + '<span style="color:var(--text)">' + farmEsc((s.emoji || '⚡') + ' ' + (s.name || s.id)) + ' <span style="color:var(--muted)">(' + reasonTag + ')</span></span>'
+          const sigBadge = s.isSignature ? ' <span style="color:var(--gold-light);font-weight:700">Sig</span>' : '';
+          const extraCover = (s.cover2Slots && s.cover2Slots.length)
+            ? (s.mDirect === 2
+              ? ' <span style="color:#7dd3fc" title="Cũng khắc 2x vào ' + farmEsc((s.cover2Names || []).join(', ')) + '">(+2x Địch ' + s.cover2Slots.join(', ') + ')</span>'
+              : ' <span style="color:#7dd3fc" title="Đánh slot hiện tại ' + s.mDirect + 'x, nhưng khắc 2x vào ' + farmEsc((s.cover2Names || []).join(', ')) + '">(2x Địch ' + s.cover2Slots.join(', ') + ')</span>')
+            : '';
+          const recChip = '<span style="background:var(--panel);border:1px solid var(--border);border-radius:5px;padding:2px 7px;font-size:10.5px;display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap">'
+            + '<span style="color:var(--text);font-weight:600">' + farmEsc((s.emoji || '⚡') + ' ' + (s.name || s.id)) + '</span>'
+            + sigBadge
+            + ' <span style="color:var(--muted)">• P' + (Number(s.power) || 0) + '</span>'
+            + ' <span style="color:#94a3b8">• CD ' + (Number(s.cooldown) || 0) + '</span>'
+            + ' • ' + multBadge(s.mDirect)
+            + extraCover
+            + '</span>';
+          return '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:10.5px;border-top:1px solid rgba(255,255,255,.04);padding-top:3px">'
+            + recChip
             + swapBtn
             + '</div>';
         }).join('')
@@ -7706,6 +8097,16 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
       '</div>'
     : '';
 
+  const pasObj = d.passive;
+  const pasName = pasObj?.name || pasObj?.name_vi || '';
+  const pasDesc = pasObj?.description || pasObj?.description_vi || '';
+  const passiveCardHtml = pasName
+    ? '<div style="background:rgba(167,139,250,.09);border:1px solid rgba(167,139,250,.32);border-radius:7px;padding:5px 8px;font-size:10.5px;line-height:1.38">'
+      + '<span style="color:#c4b5fd;font-weight:700">✨ Nội tại — <span style="color:var(--gold-light)">' + farmEsc(pasName) + '</span>:</span> '
+      + '<span style="color:#e2e8f0">' + farmEsc(pasDesc) + '</span>'
+      + '</div>'
+    : '';
+
   return '<div class="matchup-card">' +
     '<div style="font-size:11px;color:var(--muted);display:flex;justify-content:space-between">' +
       '<span>Slot #' + (si + 1) + ' khắc <b style="color:#fff">' + en.name + '</b></span>' +
@@ -7722,9 +8123,10 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
       '</div>' +
     '</div>' +
     ownedInfoHtml +
-    '<div style="display:flex;flex-wrap:wrap;gap:5px">' + offTag + defTag + '</div>' +
+    matchupStripHtml +
     defWarnHtml +
     statsBlockHtml +
+    passiveCardHtml +
     curSkillsHtml +
     recSkillsHtml +
     '<div class="alt-list"><div style="font-size:10px;color:var(--muted);margin-bottom:2px">Phương án thay thế (bấm để đổi):</div>' + altHtml + '</div>' +
@@ -7831,7 +8233,10 @@ function renderCounter(keepOverrides) {
             const opts = allowedEnSkills.map(s => {
               const sid = s.id || s.name || '';
               const cSk = cachedSkillById.get(sid);
-              const lvTag = cSk ? (' Lv.' + (cSk.skill_level || 1) + '•P' + (cSk.power || s.power || 0) + (cSk.unlocked === false ? '🔒' : '')) : '';
+              const cdVal = cSk && cSk.cooldown != null ? Number(cSk.cooldown) : Number(s.cooldown || 0);
+              const lvTag = cSk
+                ? (' Lv.' + (cSk.skill_level || 1) + '•P' + (cSk.power || s.power || 0) + '•CD' + cdVal + (cSk.unlocked === false ? '🔒' : ''))
+                : (' • P' + (Number(s.power) || 0) + '•CD' + cdVal);
               return '<option value="' + farmEsc(sid) + '"' + (sid === curSkId ? ' selected' : '') + '>' +
                 farmEsc((s.emoji || '⚡') + ' ' + (s.name || sid) + (s.isSignature ? ' (Sig)' : '') + lvTag) +
               '</option>';
@@ -7856,8 +8261,13 @@ function renderCounter(keepOverrides) {
       const cachedNick = (cachedUnit && cachedUnit.name_vi && cachedUnit.name_vi !== en.name)
         ? ' <span style="color:#fcd34d;font-size:10.5px">(' + farmEsc(cachedUnit.name_vi) + ')</span>'
         : '';
-      const cachedPassive = (cachedUnit && cachedUnit.passive_name)
-        ? '<div style="font-size:10px;color:var(--muted);margin-top:1px">🔮 Nội tại: <b style="color:var(--text)">' + farmEsc(cachedUnit.passive_name) + '</b></div>'
+      const enPasName = (cachedUnit && cachedUnit.passive_name) || en.passive?.name || en.passive?.name_vi || '';
+      const enPasDesc = en.passive?.description || en.passive?.description_vi || '';
+      const cachedPassive = enPasName
+        ? '<div style="background:rgba(167,139,250,.08);border:1px solid rgba(167,139,250,.28);border-radius:6px;padding:4px 7px;font-size:10px;line-height:1.35;margin-top:4px">'
+          + '<span style="color:#c4b5fd;font-weight:700">✨ Nội tại — <span style="color:var(--gold-light)">' + farmEsc(enPasName) + '</span>' + (enPasDesc ? ':' : '') + '</span> '
+          + (enPasDesc ? '<span style="color:#e2e8f0">' + farmEsc(enPasDesc) + '</span>' : '')
+          + '</div>'
         : '';
       const infoEl = document.getElementById('en-info-' + idx);
       if (infoEl) infoEl.innerHTML =
@@ -8510,6 +8920,7 @@ function sortTable(key) {
   if (tableSort.key === key) tableSort.asc = !tableSort.asc;
   else { tableSort.key = key; tableSort.asc = (key === 'id' || key === 'name' || key === 'primaryElement'); }
   renderTable();
+  scheduleSaveUiState();
 }
 
 function getMetric(d, key) {

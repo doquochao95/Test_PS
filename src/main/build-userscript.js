@@ -190,7 +190,11 @@ function buildUserscript() {
 </div>
 <script>
 (function() {
+  let _liveSyncInFlight = null;
+  let _lastDragonCatalogSig = '';
   async function liveSyncPortal(manual) {
+    if (_liveSyncInFlight) return _liveSyncInFlight;
+    _liveSyncInFlight = (async () => {
     const btn = document.getElementById('btn-live-sync');
     if (btn) { btn.disabled = true; btn.textContent = '⏳ Đang sync...'; }
     try {
@@ -200,21 +204,25 @@ function buildUserscript() {
         if (rDrag.ok) {
           const pd = await rDrag.json();
           if (pd && Array.isArray(pd.dragons) && pd.dragons.length) {
+            const sig = pd.dragons.length + ':' + (pd.dragons[pd.dragons.length - 1]?.id || '');
             mergePortalDragonsClient(pd);
-            ['t-select', 'c-a', 'c-b', 'en-0', 'en-1', 'en-2', 'en-3', 'en-4', 'en-5', 'en-6', 'en-7', 'en-8'].forEach(sid => {
-              const sel = document.getElementById(sid);
-              if (!sel) return;
-              const curVal = sel.value;
-              sel.innerHTML = '';
-              DATA.dragons.forEach(d => {
-                const o = document.createElement('option');
-                o.value = d.id;
-                o.textContent = d.code + ' ' + d.name + ' (' + (d.tier || '?') + ')';
-                sel.appendChild(o);
+            if (sig !== _lastDragonCatalogSig) {
+              _lastDragonCatalogSig = sig;
+              ['t-select', 'c-a', 'c-b', 'en-0', 'en-1', 'en-2', 'en-3', 'en-4', 'en-5', 'en-6', 'en-7', 'en-8'].forEach(sid => {
+                const sel = document.getElementById(sid);
+                if (!sel) return;
+                const curVal = sel.value;
+                sel.innerHTML = '';
+                DATA.dragons.forEach(d => {
+                  const o = document.createElement('option');
+                  o.value = d.id;
+                  o.textContent = d.code + ' ' + d.name + ' (' + (d.tier || '?') + ')';
+                  sel.appendChild(o);
+                });
+                if (curVal) sel.value = curVal;
+                if (_dselRegistry[sid]) _dselRegistry[sid].sync();
               });
-              if (curVal) sel.value = curVal;
-              if (_dselRegistry[sid]) _dselRegistry[sid].sync();
-            });
+            }
           }
         }
       } catch (e) {}
@@ -481,25 +489,84 @@ function buildUserscript() {
       document.getElementById('hdr-meta').textContent =
         DATA.count + ' rồng • ' + sigEdges + ' Signature • ' + userTag;
       if (typeof window.clearDragonScoreCache === 'function') window.clearDragonScoreCache();
-      if (typeof window.renderPortalPlayerBar === 'function') window.renderPortalPlayerBar();
-      if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
-      if (typeof window.renderIslandTab === 'function') window.renderIslandTab();
-      if (typeof window.renderStorageTab === 'function') window.renderStorageTab();
-      if (typeof window.renderResonanceTab === 'function') window.renderResonanceTab();
-      if (typeof window.renderBreedTab === 'function') window.renderBreedTab();
-      if (typeof window.renderOrbsSubTab === 'function') window.renderOrbsSubTab();
-      if (typeof window.renderSkillsTab === 'function') window.renderSkillsTab();
-      if (typeof window.renderSquadsTab === 'function') window.renderSquadsTab();
 
-      renderGraph();
-      renderTree();
-      renderCalc();
-      const ctEl = document.getElementById('squads-sub-counter');
-      const isPickingCounter = ctEl && (ctEl.contains(document.activeElement) || ctEl.querySelector('.dsel-wrap.open'));
-      if (!isPickingCounter) renderCounter(true);
-      renderTable();
-      runAiAssistant();
-      if (selectedId) selectDragon(selectedId);
+      const runSyncRender = () => {
+        if (typeof window.renderPortalPlayerBar === 'function') window.renderPortalPlayerBar();
+
+        const activeTab = (typeof getCurrentActiveTab === 'function') ? getCurrentActiveTab() : 'graph';
+        const d = window.__DR_UI_DIRTY__ = window.__DR_UI_DIRTY__ || {};
+        ['graph', 'table:dragons', 'table:skills', 'ai', 'farm', 'island', 'storage:list', 'storage:resonance', 'orbs', 'breed:slots', 'breed:tree', 'breed:calc', 'squads:manage', 'squads:counter'].forEach(k => {
+          d[k] = true;
+        });
+
+        const isVis = (el) => !!(el && el.style.display !== 'none');
+        if (activeTab === 'graph') {
+          delete d['graph'];
+          renderGraph();
+        } else if (activeTab === 'table') {
+          if (isVis(document.getElementById('table-sub-skills'))) {
+            delete d['table:skills'];
+            if (typeof window.renderSkillsTab === 'function') window.renderSkillsTab();
+          } else {
+            delete d['table:dragons'];
+            renderTable();
+          }
+        } else if (activeTab === 'ai') {
+          delete d['ai'];
+          runAiAssistant();
+        } else if (activeTab === 'farm') {
+          delete d['farm'];
+          if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
+        } else if (activeTab === 'island') {
+          delete d['island'];
+          if (typeof window.renderIslandTab === 'function') window.renderIslandTab();
+        } else if (activeTab === 'storage') {
+          if (isVis(document.getElementById('storage-sub-resonance'))) {
+            delete d['storage:resonance'];
+            if (typeof window.renderResonanceTab === 'function') window.renderResonanceTab();
+          } else {
+            delete d['storage:list'];
+            if (typeof window.renderStorageTab === 'function') window.renderStorageTab();
+          }
+        } else if (activeTab === 'orbs') {
+          delete d['orbs'];
+          if (typeof window.renderOrbsSubTab === 'function') window.renderOrbsSubTab();
+        } else if (activeTab === 'breed') {
+          if (isVis(document.getElementById('breed-sub-tree'))) {
+            delete d['breed:tree'];
+            renderTree();
+          } else if (isVis(document.getElementById('breed-sub-calc'))) {
+            delete d['breed:calc'];
+            renderCalc();
+          } else {
+            delete d['breed:slots'];
+            if (typeof window.renderBreedTab === 'function') window.renderBreedTab();
+          }
+        } else if (activeTab === 'squads') {
+          if (isVis(document.getElementById('squads-sub-counter'))) {
+            delete d['squads:counter'];
+            const ctEl = document.getElementById('squads-sub-counter');
+            const isPickingCounter = ctEl && (ctEl.contains(document.activeElement) || ctEl.querySelector('.dsel-wrap.open'));
+            if (!isPickingCounter) renderCounter(true);
+          } else {
+            delete d['squads:manage'];
+            if (typeof window.renderSquadsTab === 'function') window.renderSquadsTab();
+          }
+        }
+
+        if (selectedId && !document.getElementById('drawer')?.classList.contains('empty')) {
+          selectDragon(selectedId);
+        }
+        if (document.getElementById('owned-modal')?.classList.contains('open') && typeof renderOwnedGrid === 'function') {
+          renderOwnedGrid();
+        }
+        if (document.getElementById('auto-log-modal')?.classList.contains('open') && typeof window.renderAutoLogModal === 'function') {
+          window.renderAutoLogModal();
+        }
+      };
+
+      if (typeof window.withPreservedUi === 'function') window.withPreservedUi(runSyncRender);
+      else runSyncRender();
 
       if (btn) {
         btn.textContent = '✅ Đã sync';
@@ -512,7 +579,10 @@ function buildUserscript() {
       }
     } finally {
       if (btn) btn.disabled = false;
+      _liveSyncInFlight = null;
     }
+    })();
+    return _liveSyncInFlight;
   }
 
   // On-demand lookup for brand-new species (#127+) that don't have embedded sources/recipes yet
@@ -1079,9 +1149,27 @@ function buildUserscript() {
     } catch (e) {
       window.__PORTAL_RESONANCE_ERR__ = e?.message || String(e);
     }
-    if (typeof window.renderPortalPlayerBar === 'function') window.renderPortalPlayerBar();
-    if (typeof window.renderResonanceTab === 'function') window.renderResonanceTab();
-    if (typeof window.renderStorageTab === 'function') window.renderStorageTab();
+    const runResRender = () => {
+      if (typeof window.renderPortalPlayerBar === 'function') window.renderPortalPlayerBar();
+      const activeTab = (typeof getCurrentActiveTab === 'function') ? getCurrentActiveTab() : '';
+      const d = window.__DR_UI_DIRTY__ = window.__DR_UI_DIRTY__ || {};
+      const resEl = document.getElementById('storage-sub-resonance');
+      const listEl = document.getElementById('storage-sub-list');
+      if (activeTab === 'storage' && resEl && resEl.style.display !== 'none') {
+        delete d['storage:resonance'];
+        if (typeof window.renderResonanceTab === 'function') window.renderResonanceTab();
+      } else {
+        d['storage:resonance'] = true;
+      }
+      if (activeTab === 'storage' && listEl && listEl.style.display !== 'none') {
+        delete d['storage:list'];
+        if (typeof window.renderStorageTab === 'function') window.renderStorageTab();
+      } else {
+        d['storage:list'] = true;
+      }
+    };
+    if (typeof window.withPreservedUi === 'function') window.withPreservedUi(runResRender);
+    else runResRender();
   };
   window.swapDragonSkill = async function(dragonUid, slotIndex, newSkillId, skipSync) {
     if (!dragonUid || slotIndex == null || !newSkillId) return { ok: false, error: 'Thiếu thông tin đổi skill.' };
@@ -1328,10 +1416,23 @@ function buildUserscript() {
   const notifyAutoUi = () => {
     const modes = getActiveAutoModes();
     try { window.parent.postMessage({ type: 'DR_AUTO_STATUS', enabled: modes.any, modes }, '*'); } catch (e) {}
-    if (typeof window.onAutoBreedUpdate === 'function') window.onAutoBreedUpdate();
-    if (typeof window.renderPortalPlayerBar === 'function') window.renderPortalPlayerBar();
-    if (typeof window.renderStorageTab === 'function') window.renderStorageTab();
-    if (typeof window.renderAutoLogModal === 'function') window.renderAutoLogModal();
+    const runNotify = () => {
+      if (typeof window.onAutoBreedUpdate === 'function') window.onAutoBreedUpdate();
+      if (typeof window.renderPortalPlayerBar === 'function') window.renderPortalPlayerBar();
+      const activeTab = (typeof getCurrentActiveTab === 'function') ? getCurrentActiveTab() : '';
+      const stListEl = document.getElementById('storage-sub-list');
+      if (activeTab === 'storage' && stListEl && stListEl.style.display !== 'none') {
+        if (typeof window.renderStorageTab === 'function') window.renderStorageTab();
+      } else {
+        window.__DR_UI_DIRTY__ = window.__DR_UI_DIRTY__ || {};
+        window.__DR_UI_DIRTY__['storage:list'] = true;
+      }
+      if (document.getElementById('auto-log-modal')?.classList.contains('open') && typeof window.renderAutoLogModal === 'function') {
+        window.renderAutoLogModal();
+      }
+    };
+    if (typeof window.withPreservedUi === 'function') window.withPreservedUi(runNotify);
+    else runNotify();
   };
   const pushAutoLog = (msg) => {
     const t = new Date().toLocaleTimeString('vi-VN', { hour12: false });
