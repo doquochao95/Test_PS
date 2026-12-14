@@ -1072,10 +1072,14 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
   background: linear-gradient(155deg, rgba(148, 163, 184, 0.07) 0%, rgba(13, 10, 21, 0.76) 72%);
   border-color: rgba(148, 163, 184, 0.18);
 }
-.mx-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.mx-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-bottom: 3px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
 .mx-lbl { font-size: 10px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; color: var(--muted); }
 .mx-flow { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 11px; color: #e2e8f0; line-height: 1.35; }
 .mx-flow .mx-arr { color: var(--dim); font-weight: 700; font-size: 10.5px; }
+.mx-rows { display: flex; flex-direction: column; gap: 3px; }
+.mx-sk-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; line-height: 1.3; }
+.mx-sk-row.is-locked { opacity: 0.45; }
+.mx-sk-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #e2e8f0; }
 .mx-pill {
   display: inline-flex; align-items: center; gap: 3px;
   padding: 1.5px 6px; border-radius: 5px;
@@ -1086,7 +1090,19 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
 .mx-pill.is-resist { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.42); }
 .mx-pill.is-warn { background: rgba(248, 113, 113, 0.16); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.44); }
 .mx-pill.is-neutral { background: rgba(148, 163, 184, 0.10); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.25); }
-.alt-meta { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex-shrink: 0; }
+.mx-cnt { font-size: 9.5px; font-weight: 600; opacity: 0.78; margin-left: 1px; }
+.alt-meta {
+  display: grid;
+  grid-template-columns: 15px 1fr;
+  align-items: center;
+  gap: 4px 5px;
+  min-width: 122px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.alt-meta-ico { text-align: center; font-size: 10.5px; opacity: 0.88; line-height: 1; }
+.alt-meta-pills { display: inline-flex; align-items: center; gap: 3px; }
+.alt-meta-pills .mx-pill { min-width: 46px; justify-content: center; }
 .alt-elem {
   display: inline-flex; align-items: center; gap: 3px;
   padding: 1px 6px; border-radius: 5px;
@@ -7030,11 +7046,39 @@ function renderOwnedGrid() {
   }).join('');
 }
 
+function calcSkillUptimeStats(skillItems, targetPrimaryEl) {
+  let wSum = 0;
+  let mWSum = 0;
+  let w2 = 0;
+  let w05 = 0;
+  let best = 0.5;
+  const arr = Array.isArray(skillItems) ? skillItems : [];
+  arr.forEach(s => {
+    const el = s.elemKey || getSkillElementKey(s);
+    const mult = (el && targetPrimaryEl) ? getMultiplier(el, targetPrimaryEl) : 1;
+    const cd = Math.max(0, Number(s.cooldown || 0));
+    const w = 1 / (cd + 1);
+    wSum += w;
+    mWSum += mult * w;
+    if (mult === 2) w2 += w;
+    else if (mult === 0.5) w05 += w;
+    if (mult > best) best = mult;
+  });
+  if (wSum <= 0) return { avgMult: 1, best: 1, ratio2x: 0, ratio05x: 0 };
+  return {
+    avgMult: mWSum / wSum,
+    best,
+    ratio2x: w2 / wSum,
+    ratio05x: w05 / wSum,
+  };
+}
+
 function analyze1v1(my, enemy) {
   const myElems = getDragonAttackElements(my);
   const enElems = getDragonAttackElements(enemy);
   const enPrim = enemy.primaryElement || '';
   const myPrim = my.primaryElement || '';
+  const cat = getSkillCatalog();
 
   let bestOff = 0.5;
   const off2xBy = [];
@@ -7044,6 +7088,23 @@ function analyze1v1(my, enemy) {
     if (m === 2) off2xBy.push(el);
   });
   if (!myElems.length) bestOff = 1;
+
+  // Actual equipped & unlocked skills of my (weighted by 1/(CD+1))
+  let myActualSkills = [];
+  if (my.owned) {
+    const ownedSk = getDragonOwnedSkillsInfo(my, '');
+    if (ownedSk && Array.isArray(ownedSk.ids) && ownedSk.ids.length) {
+      const unlocked = ownedSk.level >= 25 ? 4 : (ownedSk.level >= 10 ? 3 : 2);
+      myActualSkills = ownedSk.ids.slice(0, unlocked).map(sid => {
+        const meta = cat.byId.get(sid) || (my.skills || []).find(s => s.id === sid) || { id: sid, cooldown: 0 };
+        return meta;
+      });
+    }
+  }
+  if (!myActualSkills.length) myActualSkills = (my.skills || []).slice(0, 4);
+  const myActualStats = myActualSkills.length
+    ? calcSkillUptimeStats(myActualSkills, enPrim)
+    : { avgMult: bestOff, best: bestOff, ratio2x: bestOff === 2 ? 1 : 0, ratio05x: bestOff === 0.5 ? 1 : 0 };
 
   let worstDef = 0.5;
   const def2xBy = [];
@@ -7058,6 +7119,16 @@ function analyze1v1(my, enemy) {
   });
   if (!defElems.length) worstDef = 1;
 
+  const enActualSkills = Array.isArray(enemy.skills) && enemy.skills.length
+    ? enemy.skills.slice(0, 4)
+    : defElems.map(el => ({ elemKey: el, cooldown: 1 }));
+  const enActualStats = calcSkillUptimeStats(enActualSkills, myPrim);
+  const enWorstActual = enActualSkills.reduce((mx, s) => {
+    const el = s.elemKey || getSkillElementKey(s);
+    const m = (el && myPrim) ? getMultiplier(el, myPrim) : 1;
+    return m > mx ? m : mx;
+  }, 0.5);
+
   const off2xSkills = enPrim
     ? getAllowedSkillsForDragon(my).filter(s => getMultiplier(getSkillElementKey(s), enPrim) === 2)
     : [];
@@ -7065,7 +7136,20 @@ function analyze1v1(my, enemy) {
     ? (enemy.skills || []).filter(s => getMultiplier(getSkillElementKey(s), myPrim) === 2)
     : [];
 
-  return { bestOff, off2xBy, worstDef, def2xBy, off2xSkills, def2xSkills };
+  return {
+    bestOff,
+    off2xBy,
+    worstDef,
+    def2xBy,
+    off2xSkills,
+    def2xSkills,
+    actualBestOff: myActualStats.best,
+    offAvgMult: myActualStats.avgMult,
+    off2xRatio: myActualStats.ratio2x,
+    actualWorstDef: enActualSkills.length ? enWorstActual : worstDef,
+    defAvgMult: enActualStats.avgMult,
+    def2xRatio: enActualStats.ratio2x,
+  };
 }
 
 function scorePassiveForContext(my, enemies, m1, effMatched, ctx) {
@@ -7154,32 +7238,46 @@ function scoreCandidateForSlot(my, enemies, slotIdx, mode, ownedOnly, ctx) {
   const target = enemies[slotIdx] || enemies[0];
   const m1 = analyze1v1(my, target);
 
-  // Element score against direct target
+  // Element + CD-uptime score against direct target
   let elScore = 0;
-  if (m1.bestOff === 2) {
-    elScore += 100 + (m1.off2xBy.length > 1 ? 12 : 0) + (m1.off2xBy[0] === my.primaryElement ? 6 : 0);
+  if (m1.actualBestOff === 2) {
+    elScore += 78 + Math.round((m1.offAvgMult - 1) * 44) + Math.round(m1.off2xRatio * 22);
     if (m1.off2xSkills && m1.off2xSkills.some(s => s.isSignature)) elScore += 10;
     else if (m1.off2xSkills && m1.off2xSkills.some(s => (Number(s.power) || 0) >= 100)) elScore += 5;
-  } else if (m1.bestOff === 1) elScore += 20;
-  else elScore -= 40;
+  } else if (m1.bestOff === 2) {
+    // Potential 2x if player swaps skills, scored lower than already-equipped 2x
+    elScore += 54 + (m1.off2xBy.length > 1 ? 8 : 0);
+    if (m1.off2xSkills && m1.off2xSkills.some(s => s.isSignature)) elScore += 6;
+  } else if (m1.actualBestOff === 1 || m1.bestOff === 1) {
+    elScore += 18 + Math.round((m1.offAvgMult - 1) * 32);
+  } else {
+    elScore -= 42;
+  }
 
   const mySpd = my.owned?.bestSpd || my.stats?.spd || 0;
   const enSpd = target?.stats?.spd || 0;
   const fasterOrStrong = (mySpd > 0 && enSpd > 0 && mySpd >= enSpd) || (Number(my.owned?.bestCp || 0) >= 6500);
 
-  if (m1.worstDef === 2) elScore -= (fasterOrStrong ? 36 : 75);
-  else if (m1.worstDef === 0.5) elScore += 30;
-  else elScore += 10;
+  if (m1.actualWorstDef === 2) {
+    const basePen = fasterOrStrong ? 22 : 48;
+    const freqPen = Math.round(m1.def2xRatio * (fasterOrStrong ? 24 : 42));
+    elScore -= (basePen + freqPen);
+  } else if (m1.actualWorstDef === 0.5) {
+    elScore += 32;
+  } else {
+    elScore += 10 + Math.round((1 - m1.defAvgMult) * 24);
+  }
 
   // Cross-team coverage bonus against the other 2 enemies
-  let cover2x = m1.bestOff === 2 ? 1 : 0;
-  let safeCount = m1.worstDef < 2 ? 1 : 0;
+  let cover2x = m1.actualBestOff === 2 ? 1 : 0;
+  let safeCount = m1.actualWorstDef < 2 ? 1 : 0;
   enemies.forEach((en, idx) => {
     if (idx === slotIdx) return;
     const mx = analyze1v1(my, en);
-    if (mx.bestOff === 2) { elScore += 16; cover2x++; }
-    if (mx.worstDef < 2) { elScore += 8; safeCount++; }
-    else elScore -= 12;
+    if (mx.actualBestOff === 2) { elScore += 14 + Math.round(mx.off2xRatio * 8); cover2x++; }
+    else if (mx.bestOff === 2) { elScore += 8; }
+    if (mx.actualWorstDef < 2) { elScore += 8; safeCount++; }
+    else elScore -= (6 + Math.round(mx.def2xRatio * 10));
   });
 
   // Campaign terrain bonus & Arena rule / SPD / Passive
@@ -7911,51 +8009,115 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
   const d = c.dragon;
   const en = enemies[si] || enemies[0];
   const m = c.m1;
-  const offTone = m.bestOff === 2 ? 'is-good' : (m.bestOff === 0.5 ? 'is-warn' : 'is-neutral');
-  const offPillTxt = m.bestOff === 2 ? '2x' : (m.bestOff === 0.5 ? '0.5x' : '1x');
-  const offFlow = m.bestOff === 2
-    ? m.off2xBy.map(el =>
-        '<div class="mx-flow"><span>' + elemLabel(el) + '</span><span class="mx-arr">→</span><span style="color:#6ee7b7;font-weight:600">' + elemLabel(en.primaryElement) + '</span></div>'
-      ).join('')
-    : (m.bestOff === 0.5
-      ? '<div class="mx-flow"><span style="color:var(--muted)">Bị</span> <span>' + elemLabel(en.primaryElement) + '</span> <span style="color:var(--muted)">kháng</span></div>'
-      : '<div class="mx-flow"><span style="color:var(--muted)">Đánh thường</span> <span class="mx-arr">→</span> <span>' + elemLabel(en.primaryElement) + '</span></div>');
 
-  const defTone = m.worstDef === 2 ? 'is-warn' : (m.worstDef === 0.5 ? 'is-resist' : 'is-neutral');
-  const defPillTxt = m.worstDef === 2 ? '2x' : (m.worstDef === 0.5 ? '0.5x' : '1x');
-  const defFlow = m.worstDef === 2
-    ? m.def2xBy.map(el =>
-        '<div class="mx-flow"><span style="color:#fca5a5">' + elemLabel(el) + '</span><span class="mx-arr">→</span><span>' + elemLabel(d.primaryElement) + '</span></div>'
-      ).join('')
-    : (m.worstDef === 0.5
-      ? '<div class="mx-flow"><span>' + elemLabel(d.primaryElement) + '</span> <span style="color:#7dd3fc">kháng tốt</span></div>'
-      : '<div class="mx-flow"><span>' + elemLabel(d.primaryElement) + '</span> <span style="color:var(--muted)">không bị khắc</span></div>');
+  const uidCandidates = getOwnedUidPool().list
+    .filter(x => x.speciesId === d.id)
+    .sort((a, b) => (b.cp - a.cp) || (b.level - a.level) || (b.stars - a.stars));
+  const selectedUid = (manualCounterUidOverrides[globalSlotIdx] && uidCandidates.some(x => x.dragon_uid === manualCounterUidOverrides[globalSlotIdx]))
+    ? manualCounterUidOverrides[globalSlotIdx]
+    : '';
+  const activeUnit = selectedUid ? uidCandidates.find(x => x.dragon_uid === selectedUid) : null;
+  const displayUnit = activeUnit || uidCandidates[0] || null;
+  const skInfo = recommendCounterSkills(d, enemies, si, selectedUid);
+
+  const mkSkillRow = (emoji, name, mult, isOff, locked, elemKey) => {
+    const tone = mult === 2
+      ? (isOff ? 'is-good' : 'is-warn')
+      : (mult === 0.5 ? (isOff ? 'is-warn' : 'is-resist') : 'is-neutral');
+    const txt = mult === 2 ? '2x' : (mult === 0.5 ? '0.5x' : '1x');
+    const tip = (elemKey ? elemLabel(elemKey) + ' • ' : '') + name + ': ' + txt;
+    return '<div class="mx-sk-row' + (locked ? ' is-locked' : '') + '" title="' + farmEsc(tip) + '">'
+      + '<span class="mx-sk-name">' + farmEsc((emoji || '⚡') + ' ' + name) + (locked ? ' 🔒' : '') + '</span>'
+      + '<span class="mx-pill ' + tone + '">' + txt + '</span>'
+      + '</div>';
+  };
+
+  const mySkList = skInfo.currentSkills || [];
+  const myUnlocked = mySkList.filter(s => !s.locked);
+  const actualBestOff = myUnlocked.length
+    ? Math.max(...myUnlocked.map(s => Number(s.mult) || 1))
+    : m.bestOff;
+  const offTone = actualBestOff === 2 ? 'is-good' : (actualBestOff === 0.5 ? 'is-warn' : 'is-neutral');
+  const offPillTxt = actualBestOff === 2 ? '2x' : (actualBestOff === 0.5 ? '0.5x' : '1x');
+  const offRowsHtml = mySkList.length
+    ? mySkList.map(s => mkSkillRow(s.emoji || ELEM_BY_KEY[s.elemKey]?.emoji, s.name || s.id, s.mult, true, !!s.locked, s.elemKey)).join('')
+    : (d.elementKeys || []).map(el => mkSkillRow(ELEM_BY_KEY[el]?.emoji, el, getMultiplier(el, en.primaryElement), true, false, el)).join('');
+
+  const enSkList = Array.isArray(en.skills) ? en.skills.slice(0, 4) : [];
+  const enMults = enSkList.length
+    ? enSkList.map(s => {
+        const el = getSkillElementKey(s);
+        return (el && d.primaryElement) ? getMultiplier(el, d.primaryElement) : 1;
+      })
+    : [];
+  const actualWorstDef = enMults.length ? Math.max(...enMults) : m.worstDef;
+  const defTone = actualWorstDef === 2 ? 'is-warn' : (actualWorstDef === 0.5 ? 'is-resist' : 'is-neutral');
+  const defPillTxt = actualWorstDef === 2 ? '2x' : (actualWorstDef === 0.5 ? '0.5x' : '1x');
+  const defRowsHtml = enSkList.length
+    ? enSkList.map((s, idx) => {
+        const el = getSkillElementKey(s);
+        return mkSkillRow(s.emoji || ELEM_BY_KEY[el]?.emoji, s.name || s.id || el, enMults[idx], false, false, el);
+      }).join('')
+    : getDragonAttackElements(en).map(el => mkSkillRow(ELEM_BY_KEY[el]?.emoji, el, getMultiplier(el, d.primaryElement), false, false, el)).join('');
 
   const matchupStripHtml = '<div class="mx-strip">'
-    + '<div class="mx-box ' + offTone + '" title="Sát thương hệ tốt nhất của rồng mình đánh vào hệ chính của địch">'
-    +   '<div class="mx-head"><span class="mx-lbl">⚔️ Mình đánh</span><span class="mx-pill ' + offTone + '">' + offPillTxt + '</span></div>'
-    +   offFlow
+    + '<div class="mx-box ' + offTone + '" title="Chi tiết từng chiêu của rồng mình đánh vào Hệ Chính địch (' + farmEsc(elemLabel(en.primaryElement)) + ')">'
+    +   '<div class="mx-head"><span class="mx-lbl">⚔️ Mình → ' + farmEsc(ELEM_BY_KEY[en.primaryElement]?.emoji || '') + ' ' + farmEsc(en.primaryElement || '?') + '</span></div>'
+    +   '<div class="mx-rows">' + offRowsHtml + '</div>'
     + '</div>'
-    + '<div class="mx-box ' + defTone + '" title="Sát thương hệ nguy hiểm nhất của địch đánh vào hệ chính của rồng mình">'
-    +   '<div class="mx-head"><span class="mx-lbl">🛡️ Địch đánh</span><span class="mx-pill ' + defTone + '">' + defPillTxt + '</span></div>'
-    +   defFlow
+    + '<div class="mx-box ' + defTone + '" title="Chi tiết từng chiêu của địch đánh vào Hệ Chính mình (' + farmEsc(elemLabel(d.primaryElement)) + ')">'
+    +   '<div class="mx-head"><span class="mx-lbl">🛡️ Địch → ' + farmEsc(ELEM_BY_KEY[d.primaryElement]?.emoji || '') + ' ' + farmEsc(d.primaryElement || '?') + '</span></div>'
+    +   '<div class="mx-rows">' + defRowsHtml + '</div>'
     + '</div>'
     + '</div>';
+
+  const countMultBuckets = (mults) => {
+    let c2 = 0, c1 = 0, c05 = 0;
+    mults.forEach(v => {
+      if (v === 2) c2++;
+      else if (v === 0.5) c05++;
+      else c1++;
+    });
+    return { c2, c1, c05 };
+  };
+  const renderCountGroup = (ico, b, isOff) => {
+    const pills = [];
+    if (b.c2 > 0) pills.push('<span class="mx-pill ' + (isOff ? 'is-good' : 'is-warn') + '">2x<span class="mx-cnt">(' + b.c2 + ')</span></span>');
+    if (b.c1 > 0) pills.push('<span class="mx-pill is-neutral">1x<span class="mx-cnt">(' + b.c1 + ')</span></span>');
+    if (b.c05 > 0) pills.push('<span class="mx-pill ' + (isOff ? 'is-warn' : 'is-resist') + '">0.5x<span class="mx-cnt">(' + b.c05 + ')</span></span>');
+    if (!pills.length) pills.push('<span class="mx-pill is-neutral">—</span>');
+    return '<span class="alt-meta-ico">' + ico + '</span><span class="alt-meta-pills">' + pills.join('') + '</span>';
+  };
 
   const alts = rankedPerSlot[si].filter(x => x.dragon.id !== d.id).slice(0, 6);
   const altHtml = alts.map(a => {
     const ad = a.dragon;
-    const am = a.m1;
-    const aOffTone = am.bestOff === 2 ? 'is-good' : (am.bestOff === 0.5 ? 'is-warn' : 'is-neutral');
-    const aOffTxt = am.bestOff === 2 ? '⚔️ 2x' : (am.bestOff === 0.5 ? '⚔️ 0.5x' : '⚔️ 1x');
-    const aDefTone = am.worstDef === 2 ? 'is-warn' : (am.worstDef === 0.5 ? 'is-resist' : 'is-neutral');
-    const aDefTxt = am.worstDef === 2 ? '🛡️ 2x' : (am.worstDef === 0.5 ? '🛡️ 0.5x' : '🛡️ 1x');
-    const offPill = '<span class="mx-pill ' + aOffTone + '">' + aOffTxt + '</span>';
-    const defPill = '<span class="mx-pill ' + aDefTone + '">' + aDefTxt + '</span>';
+    const adSkInfo = recommendCounterSkills(ad, enemies, si, '');
+    const adUnlocked = (adSkInfo.currentSkills || []).filter(s => !s.locked);
+    const adOffMults = adUnlocked.length
+      ? adUnlocked.map(s => Number(s.mult) || 1)
+      : (ad.elementKeys || []).map(el => getMultiplier(el, en.primaryElement));
+    const adDefMults = enSkList.length
+      ? enSkList.map(s => {
+          const el = getSkillElementKey(s);
+          return (el && ad.primaryElement) ? getMultiplier(el, ad.primaryElement) : 1;
+        })
+      : getDragonAttackElements(en).map(el => getMultiplier(el, ad.primaryElement));
+    const offB = countMultBuckets(adOffMults);
+    const defB = countMultBuckets(adDefMults);
+    const offPill = renderCountGroup('⚔️', offB, true);
+    const defPill = renderCountGroup('🛡️', defB, false);
+    const fmtBucketTip = (b) => {
+      const parts = [];
+      if (b.c2) parts.push(b.c2 + ' chiêu 2x');
+      if (b.c1) parts.push(b.c1 + ' chiêu 1x');
+      if (b.c05) parts.push(b.c05 + ' chiêu 0.5x');
+      return parts.join(', ') || '—';
+    };
     const tipParts = [
       'Hệ chính (Thủ): ' + elemLabel(ad.primaryElement),
-      'Mình đánh: ' + am.bestOff + 'x' + (am.off2xBy?.length ? ' (' + am.off2xBy.map(elemLabel).join(', ') + ')' : ''),
-      'Địch đánh: ' + (am.worstDef === 2 ? 'bị ' + (am.def2xBy || []).map(elemLabel).join(', ') + ' đánh 2x' : (am.worstDef === 0.5 ? 'kháng 0.5x' : 'an toàn 1x')),
+      'Mình đánh: ' + fmtBucketTip(offB),
+      'Địch đánh: ' + fmtBucketTip(defB),
       ...(ad.passive && ad.passive.name ? ['Nội tại: ' + ad.passive.name + (ad.passive.description ? ' — ' + ad.passive.description : '')] : []),
       'Bấm để thay vào Slot ' + (si + 1),
     ];
@@ -7983,14 +8145,6 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
     '</div>';
   }).join('');
 
-  const uidCandidates = getOwnedUidPool().list
-    .filter(x => x.speciesId === d.id)
-    .sort((a, b) => (b.cp - a.cp) || (b.level - a.level) || (b.stars - a.stars));
-  const selectedUid = (manualCounterUidOverrides[globalSlotIdx] && uidCandidates.some(x => x.dragon_uid === manualCounterUidOverrides[globalSlotIdx]))
-    ? manualCounterUidOverrides[globalSlotIdx]
-    : '';
-  const activeUnit = selectedUid ? uidCandidates.find(x => x.dragon_uid === selectedUid) : null;
-  const displayUnit = activeUnit || uidCandidates[0] || null;
   const dispLv = activeUnit ? activeUnit.level : (d.owned?.maxLevel || 1);
   const dispStars = activeUnit ? activeUnit.stars : (d.owned?.maxStars || 0);
   const dispCp = activeUnit ? activeUnit.cp : (d.owned?.bestCp || 0);
@@ -8008,7 +8162,6 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
       '<div style="font-size:10.5px;color:var(--muted)">Max Lv.40: ❤️ ' + (d.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (d.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (d.stats?.spd || 0) + '</div>'
     : '<div style="font-size:11px;color:var(--muted)">❤️ ' + (d.stats?.hp5 || 0).toLocaleString() + ' • ⚔️ ' + (d.stats?.atk5 || 0).toLocaleString() + ' • ⚡ ' + (d.stats?.spd || 0) + '</div>';
 
-  const skInfo = recommendCounterSkills(d, enemies, si, selectedUid);
   const multBadge = (mult) => mult === 2
     ? '<span style="color:#6ee7b7;font-weight:700">2x</span>'
     : (mult === 0.5 ? '<span style="color:#fca5a5">0.5x</span>' : '<span style="color:var(--muted)">1x</span>');
