@@ -859,6 +859,49 @@ function buildUserscript() {
       return { ok: false, error: err?.message || String(err) };
     }
   };
+  window.setDragonHabitat = async function(dragonUid, habitatId, skipSync) {
+    if (!dragonUid) return { ok: false, error: 'Thiếu dragon_uid.' };
+    if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
+    if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    const payload = { habitat_id: (habitatId == null || habitatId === '') ? null : Number(habitatId) };
+    const send = async () => fetch('/api/portal/me/dragons/' + encodeURIComponent(dragonUid) + '/habitat', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'accept': '*/*',
+        'content-type': 'application/json',
+        'x-csrf-token': window.__PORTAL_CSRF__,
+      },
+      body: JSON.stringify(payload),
+    });
+    try {
+      let res = await send();
+      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
+      }
+      if (!skipSync) await liveSyncPortal(false);
+      return { ok: true, message: data.message || (payload.habitat_id == null ? 'Đã cất rồng về kho!' : 'Đã đưa rồng lên đảo!'), data };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  };
+  window.applyIslandOptimizePlan = async function(steps, onProgress) {
+    if (!Array.isArray(steps) || !steps.length) return { ok: true, done: 0, errors: [] };
+    let done = 0;
+    const errors = [];
+    for (let i = 0; i < steps.length; i++) {
+      const st = steps[i];
+      if (typeof onProgress === 'function') onProgress(i + 1, steps.length, st);
+      const res = await window.setDragonHabitat(st.dragon_uid, st.habitat_id, true);
+      if (res && res.ok) done++;
+      else errors.push((st.label || st.dragon_uid) + ': ' + (res?.error || 'Lỗi'));
+      if (i < steps.length - 1) await sleepMs(350);
+    }
+    await liveSyncPortal(false);
+    return { ok: errors.length === 0, done, errors };
+  };
   window.feedDragon = async function(dragonUid, levels) {
     if (!dragonUid) return { ok: false, error: 'Thiếu dragon_uid.' };
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);

@@ -3185,10 +3185,10 @@ function renderBreedStateHtml(bm, extraStyle) {
           '<div style="display:flex;align-items:center;gap:6px;font-size:12px">' +
             '<span class="badge" style="margin:0">Ô #' + (sl.slot_index || idx) + '</span>' +
             (sl.parent1_sprite ? '<img src="' + sl.parent1_sprite + '" style="width:20px;height:20px;border-radius:50%;object-fit:cover" alt="">' : '') +
-            '<b>' + p1Code + (sl.parent1_name || '') + '</b> <span style="color:var(--muted)">Lv.' + (sl.parent1_level || 1) + '</span>' +
+            '<b>' + (p1IdNum ? fmtDragonTitle({ id: p1IdNum, name_vi: sl.parent1_name }, true) : farmEsc(sl.parent1_name || '')) + '</b> <span style="color:var(--muted)">Lv.' + (sl.parent1_level || 1) + '</span>' +
             '<span style="color:var(--gold)">+</span>' +
             (sl.parent2_sprite ? '<img src="' + sl.parent2_sprite + '" style="width:20px;height:20px;border-radius:50%;object-fit:cover" alt="">' : '') +
-            '<b>' + p2Code + (sl.parent2_name || '') + '</b> <span style="color:var(--muted)">Lv.' + (sl.parent2_level || 1) + '</span>' +
+            '<b>' + (p2IdNum ? fmtDragonTitle({ id: p2IdNum, name_vi: sl.parent2_name }, true) : farmEsc(sl.parent2_name || '')) + '</b> <span style="color:var(--muted)">Lv.' + (sl.parent2_level || 1) + '</span>' +
           '</div>' +
           '<div style="display:flex;align-items:center;gap:6px;font-size:11.5px">' +
             (sl.egg_sprite ? '<img src="' + sl.egg_sprite + '" style="width:18px;height:18px;object-fit:contain" alt="">' : '') +
@@ -3542,6 +3542,19 @@ if (!window.__BREED_TICKER__) {
 }
 
 const farmEsc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const fmtDragonTitle = (d, isHtml) => {
+  const rawId = d?.species_id ?? d?.speciesId ?? d?.id ?? '';
+  const idNum = typeof rawId === 'number' ? rawId : parseInt(String(rawId).replace(/[^\\d]/g, ''), 10);
+  const sid = idNum ? String(idNum).padStart(3, '0') : String(rawId || '000').padStart(3, '0');
+  const sp = idNum ? BY_ID[idNum] : null;
+  const speciesName = (sp && sp.name) || d?.species_name || d?.name || d?.name_vi || ('Rồng #' + sid);
+  const rawNick = d?.nickname || d?.name_display || d?.name_vi || d?.dragon_name || '';
+  const nick = (rawNick && String(rawNick).trim() && String(rawNick).trim() !== String(speciesName).trim()) ? String(rawNick).trim() : '';
+  if (isHtml) {
+    return '#' + farmEsc(sid) + ' ' + farmEsc(speciesName) + (nick ? ' <span style="color:var(--gold-light)">(' + farmEsc(nick) + ')</span>' : '');
+  }
+  return '#' + sid + ' ' + speciesName + (nick ? ' (' + nick + ')' : '');
+};
 
 window.uiHarvestFarm = async function() {
   const msgEl = document.getElementById('farm-action-msg');
@@ -3682,6 +3695,9 @@ window.renderIslandTab = function() {
       + '</div>'
       + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
         + '<button type="button" onclick="uiCollectIslandGold(this)" style="background:rgba(245,158,11,.22);color:#fcd34d;border:1px solid rgba(251,191,36,.55);border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700">🪙 Thu Vàng Ngay</button>'
+        + (typeof window.setDragonHabitat === 'function'
+            ? '<button type="button" onclick="uiPreviewIslandOptimize()" style="background:rgba(16,185,129,.2);color:#6ee7b7;border:1px solid rgba(52,211,153,.55);border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700">✨ Tối Ưu Đảo</button>'
+            : '')
         + (canAuto
             ? '<label style="display:inline-flex;align-items:center;gap:6px;background:var(--inset);border:1px solid ' + (islandState.enabled ? 'rgba(52,211,153,.6)' : 'var(--border)') + ';border-radius:6px;padding:4px 10px;cursor:pointer;font-size:12px;font-weight:700;color:' + (islandState.enabled ? '#6ee7b7' : 'var(--text)') + '">'
               + '<input type="checkbox" ' + (islandState.enabled ? 'checked' : '') + ' onchange="window.updateIslandAutoCfg({enabled:this.checked})"> 🤖 Auto Thu Vàng'
@@ -3716,7 +3732,7 @@ window.renderIslandTab = function() {
             return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 6px;background:var(--panel);border:1px solid var(--border-subtle);border-radius:6px;font-size:11.5px">'
               + '<div style="display:flex;align-items:center;gap:6px;min-width:0">'
                 + (d.sprite ? '<img src="' + farmEsc(d.sprite) + '" style="width:24px;height:24px;border-radius:5px;object-fit:cover">' : '')
-                + '<span style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + farmEsc(d.name_display || d.name_vi || ('#' + d.species_id)) + '</span>'
+                + '<span style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + farmEsc(fmtDragonTitle(d, false)) + '">' + fmtDragonTitle(d, true) + '</span>'
                 + '<span style="color:var(--muted);font-size:10.5px">Lv.' + Number(d.effective_level || d.level || 1) + '</span>'
               + '</div>'
               + '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0">'
@@ -3743,7 +3759,261 @@ window.renderIslandTab = function() {
       }).join('')
     : '<div style="background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:18px;text-align:center;color:var(--muted)">Chưa có rồng nào được đặt trên đảo.</div>';
 
-  body.innerHTML = controlsHtml + islandsHtml;
+  let optPanelHtml = '';
+  if (window._islandOptOpen && typeof window.computeIslandOptimizePlan === 'function') {
+    const plan = window.computeIslandOptimizePlan(df, window.__PORTAL_WORLD__);
+    window._islandOptPlan = plan;
+    const gain = plan.optGpm - plan.curGpm;
+    const stepRows = plan.steps.length
+      ? plan.steps.map((st, idx) => {
+          const isOut = st.habitat_id == null;
+          const badge = isOut
+            ? '<span style="color:#fca5a5;font-weight:700">📦 Cất về kho</span>'
+            : '<span style="color:#6ee7b7;font-weight:700">🏝️ Đảo ' + st.island_slot + ' • Ô #' + st.grid_slot + ' (' + farmEsc(st.element_emoji || '') + ' ' + farmEsc(st.element_name || st.element || '') + ')</span>';
+          return '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 8px;background:var(--inset);border:1px solid var(--border-subtle);border-radius:6px;font-size:11.5px">'
+            + '<span><b style="color:var(--muted)">#' + (idx + 1) + '</b> ' + fmtDragonTitle(st.dragon, true) + ' <span style="color:#fcd34d">(🪙 ' + Number(st.dragon.gold_per_min || 0) + '/p)</span></span>'
+            + badge
+            + '</div>';
+        }).join('')
+      : '<div style="color:#6ee7b7;font-size:12px;padding:4px 0">✅ Đảo Rồng của bạn đã tối ưu sản lượng vàng tối đa hiện tại!</div>';
+    optPanelHtml = '<div id="island-optimize-panel" style="background:var(--panel);border:1px solid rgba(52,211,153,.5);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px">'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">'
+        + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
+          + '<b style="font-size:13.5px;color:#6ee7b7">✨ Kế Hoạch Tối Ưu Vàng Trên Đảo</b>'
+          + '<span class="pbar-pill" style="font-size:11px">Hiện tại: <b>' + plan.curGpm.toLocaleString() + '</b> 🪙/p</span>'
+          + '<span class="pbar-pill" style="font-size:11px;border-color:rgba(52,211,153,.5);color:#6ee7b7">Tối ưu: <b>' + plan.optGpm.toLocaleString() + '</b> 🪙/p (' + (gain >= 0 ? '+' : '') + gain.toLocaleString() + '/p • ' + (gain >= 0 ? '+' : '') + (gain * 60).toLocaleString() + '/giờ)</span>'
+        + '</div>'
+        + '<div style="display:flex;align-items:center;gap:6px">'
+          + (plan.steps.length ? '<button type="button" onclick="uiApplyIslandOptimize(this)" style="background:#1a5a3e;color:#fff;border:1px solid #34d399;border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700">🚀 Áp dụng (' + plan.steps.length + ' lệnh)</button>' : '')
+          + '<button type="button" onclick="uiCloseIslandOptimize()" style="background:var(--inset);color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:12px">✕ Đóng</button>'
+        + '</div>'
+      + '</div>'
+      + '<div style="display:flex;flex-direction:column;gap:4px;max-height:240px;overflow-y:auto">' + stepRows + '</div>'
+      + '</div>';
+  }
+
+  body.innerHTML = controlsHtml + optPanelHtml + islandsHtml;
+};
+
+window.computeIslandOptimizePlan = function(df, wd) {
+  const dragons = (df?.dragons || []).slice();
+  const habMap = new Map();
+  const upsertHab = (raw, fromDragon) => {
+    if (!raw) return;
+    const hid = Number(raw.habitat_id ?? raw.id ?? 0);
+    if (!hid) return;
+    const cur = habMap.get(hid) || {
+      habitat_id: hid,
+      island_slot: Number(raw.island_slot || 1),
+      grid_slot: Number(raw.grid_slot || 0),
+      element: String(raw.element || '').toUpperCase(),
+      element_emoji: raw.element_emoji || '',
+      element_name: raw.element_name || raw.element || '',
+      level: Number(raw.level || 1),
+      capacity: 0,
+      curCount: 0,
+    };
+    const cap = Number(raw.capacity ?? raw.max_dragons ?? raw.max_slots ?? raw.slots ?? 0);
+    if (cap > cur.capacity) cur.capacity = cap;
+    if (raw.island_slot) cur.island_slot = Number(raw.island_slot);
+    if (raw.grid_slot != null) cur.grid_slot = Number(raw.grid_slot);
+    if (raw.element) cur.element = String(raw.element).toUpperCase();
+    if (raw.element_emoji) cur.element_emoji = raw.element_emoji;
+    if (raw.element_name) cur.element_name = raw.element_name;
+    if (raw.level) cur.level = Math.max(cur.level, Number(raw.level));
+    if (fromDragon) cur.curCount++;
+    habMap.set(hid, cur);
+  };
+  if (Array.isArray(wd?.habitats)) wd.habitats.forEach(h => upsertHab(h, false));
+  if (Array.isArray(wd?.islands)) {
+    wd.islands.forEach(isl => {
+      if (Array.isArray(isl?.habitats)) {
+        isl.habitats.forEach(h => upsertHab(Object.assign({ island_slot: isl.slot ?? isl.island_slot }, h), false));
+      }
+    });
+  }
+  dragons.forEach(d => {
+    if (d && (d.habitat_info || d.habitat_id != null)) {
+      upsertHab(Object.assign({ habitat_id: d.habitat_id }, d.habitat_info || {}), true);
+    }
+  });
+  const habitats = Array.from(habMap.values()).filter(h => h.element);
+  habitats.forEach(h => {
+    if (!h.capacity) {
+      h.capacity = Math.max(h.curCount, h.level >= 3 ? 4 : (h.level === 2 ? 3 : 2));
+    }
+  });
+
+  const curGpm = dragons.reduce((s, d) => s + ((d.habitat_id != null || d.habitat_info != null) ? Number(d.gold_per_min || 0) : 0), 0);
+  if (!habitats.length) return { curGpm, optGpm: curGpm, steps: [] };
+
+  const habById = new Map();
+  habitats.forEach(h => habById.set(h.habitat_id, h));
+  const habSlots = new Map();
+  habitats.forEach(h => habSlots.set(h.habitat_id, []));
+  const assignedHab = new Map();
+
+  const sortedDragons = dragons.slice().sort((a, b) =>
+    (Number(b.gold_per_min || 0) - Number(a.gold_per_min || 0))
+    || (Number(b.power || 0) - Number(a.power || 0))
+  );
+  const compatCountByHab = new Map();
+  habitats.forEach(h => {
+    compatCountByHab.set(h.habitat_id, sortedDragons.filter(d => (d.elements || []).map(e => String(e).toUpperCase()).includes(h.element)).length);
+  });
+
+  const getCompatHabs = (d) => {
+    const els = (d.elements || []).map(e => String(e).toUpperCase());
+    return habitats.filter(h => els.includes(h.element));
+  };
+
+  const tryAugment = (dragon, maxDepth) => {
+    const queue = [{ d: dragon, path: [] }];
+    const visitedHabs = new Set();
+    while (queue.length) {
+      const cur = queue.shift();
+      if (cur.path.length >= maxDepth) continue;
+      const cHabs = getCompatHabs(cur.d).sort((a, b) => {
+        const aCur = a.habitat_id === Number(cur.d.habitat_id || 0) ? 0 : 1;
+        const bCur = b.habitat_id === Number(cur.d.habitat_id || 0) ? 0 : 1;
+        return aCur - bCur || ((compatCountByHab.get(a.habitat_id) || 0) - (compatCountByHab.get(b.habitat_id) || 0));
+      });
+      for (let i = 0; i < cHabs.length; i++) {
+        const h = cHabs[i];
+        const arr = habSlots.get(h.habitat_id);
+        if (arr.length < h.capacity) {
+          const fullPath = cur.path.concat([{ d: cur.d, toHab: h.habitat_id }]);
+          fullPath.forEach(step => {
+            const oldH = assignedHab.get(step.d.dragon_uid);
+            if (oldH != null) {
+              const oldArr = habSlots.get(oldH);
+              const idx = oldArr.findIndex(x => x.dragon_uid === step.d.dragon_uid);
+              if (idx >= 0) oldArr.splice(idx, 1);
+            }
+            habSlots.get(step.toHab).push(step.d);
+            assignedHab.set(step.d.dragon_uid, step.toHab);
+          });
+          return true;
+        }
+        if (!visitedHabs.has(h.habitat_id)) {
+          visitedHabs.add(h.habitat_id);
+          arr.forEach(occ => {
+            queue.push({ d: occ, path: cur.path.concat([{ d: cur.d, toHab: h.habitat_id }]) });
+          });
+        }
+      }
+    }
+    return false;
+  };
+
+  sortedDragons.forEach(d => {
+    if (Number(d.gold_per_min || 0) <= 0) return;
+    if (!getCompatHabs(d).length) return;
+    tryAugment(d, 3);
+  });
+
+  let optGpm = 0;
+  assignedHab.forEach((hid, uid) => {
+    const dr = dragons.find(x => x.dragon_uid === uid);
+    if (dr) optGpm += Number(dr.gold_per_min || 0);
+  });
+
+  // Build minimal ordered steps without exceeding habitat capacity mid-transfer
+  const simCount = new Map();
+  habitats.forEach(h => simCount.set(h.habitat_id, 0));
+  const curHabOf = new Map();
+  dragons.forEach(d => {
+    const ch = d.habitat_id != null ? Number(d.habitat_id) : (d.habitat_info?.habitat_id != null ? Number(d.habitat_info.habitat_id) : null);
+    curHabOf.set(d.dragon_uid, ch);
+    if (ch != null && simCount.has(ch)) simCount.set(ch, simCount.get(ch) + 1);
+  });
+
+  const steps = [];
+  const pendingMoves = [];
+  dragons.forEach(d => {
+    const ch = curHabOf.get(d.dragon_uid) ?? null;
+    const th = assignedHab.get(d.dragon_uid) ?? null;
+    if (ch === th) return;
+    if (ch != null && th == null) {
+      steps.push({ dragon_uid: d.dragon_uid, habitat_id: null, dragon: d });
+      if (simCount.has(ch)) simCount.set(ch, Math.max(0, simCount.get(ch) - 1));
+      curHabOf.set(d.dragon_uid, null);
+    } else if (th != null) {
+      pendingMoves.push({ d, th });
+    }
+  });
+
+  let guard = 0;
+  while (pendingMoves.length && guard++ < 500) {
+    let idx = pendingMoves.findIndex(m => {
+      const h = habById.get(m.th);
+      return h && (simCount.get(m.th) || 0) < h.capacity;
+    });
+    if (idx < 0) {
+      // Break cycle: temporarily park first pending dragon that is currently on an island into storage
+      const cycIdx = pendingMoves.findIndex(m => curHabOf.get(m.d.dragon_uid) != null);
+      if (cycIdx < 0) break;
+      const cyc = pendingMoves[cycIdx];
+      const oldH = curHabOf.get(cyc.d.dragon_uid);
+      steps.push({ dragon_uid: cyc.d.dragon_uid, habitat_id: null, dragon: cyc.d });
+      if (oldH != null && simCount.has(oldH)) simCount.set(oldH, Math.max(0, simCount.get(oldH) - 1));
+      curHabOf.set(cyc.d.dragon_uid, null);
+      continue;
+    }
+    const mv = pendingMoves.splice(idx, 1)[0];
+    const oldH = curHabOf.get(mv.d.dragon_uid);
+    const hMeta = habById.get(mv.th);
+    steps.push({
+      dragon_uid: mv.d.dragon_uid,
+      habitat_id: mv.th,
+      island_slot: hMeta?.island_slot || 1,
+      grid_slot: hMeta?.grid_slot ?? '?',
+      element: hMeta?.element || '',
+      element_emoji: hMeta?.element_emoji || '',
+      element_name: hMeta?.element_name || '',
+      dragon: mv.d,
+    });
+    if (oldH != null && simCount.has(oldH)) simCount.set(oldH, Math.max(0, simCount.get(oldH) - 1));
+    simCount.set(mv.th, (simCount.get(mv.th) || 0) + 1);
+    curHabOf.set(mv.d.dragon_uid, mv.th);
+  }
+
+  return { curGpm, optGpm, steps };
+};
+
+window.uiPreviewIslandOptimize = function() {
+  window._islandOptOpen = true;
+  renderIslandTab();
+};
+
+window.uiCloseIslandOptimize = function() {
+  window._islandOptOpen = false;
+  renderIslandTab();
+};
+
+window.uiApplyIslandOptimize = async function(btn) {
+  const plan = window._islandOptPlan;
+  if (!plan || !plan.steps.length || typeof window.applyIslandOptimizePlan !== 'function') return;
+  const msgEl = document.getElementById('island-action-msg');
+  const orig = btn.textContent;
+  btn.disabled = true;
+  try {
+    const res = await window.applyIslandOptimizePlan(plan.steps, (cur, total, st) => {
+      btn.textContent = '⏳ ' + cur + '/' + total;
+      if (msgEl) msgEl.innerHTML = '<span style="color:var(--muted)">⏳ Đang xếp ' + cur + '/' + total + ': ' + fmtDragonTitle(st.dragon, true) + '...</span>';
+    });
+    window._islandOptOpen = false;
+    renderIslandTab();
+    const msg2 = document.getElementById('island-action-msg');
+    if (msg2) {
+      msg2.innerHTML = res.ok
+        ? '<span style="color:var(--green)">✅ Đã tối ưu xong ' + res.done + ' bước!</span>'
+        : '<span style="color:#fcd34d">⚠️ Hoàn thành ' + res.done + ' bước, lỗi ' + res.errors.length + ': ' + farmEsc(res.errors[0] || '') + '</span>';
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
 };
 
 window.renderFarmTab = function() {
@@ -4114,11 +4384,11 @@ window.renderResonanceTab = function() {
       +     '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap">'
       +       '<span style="font-size:10px;font-weight:800;padding:1px 5px;border-radius:5px;' + rankBadgeBg + '">#' + (idx + 1) + '</span>'
       +       '<span style="font-size:10px;font-weight:800;padding:1px 5px;border-radius:5px;background:rgba(255,255,255,0.06);border:1px solid ' + farmEsc(rarColor) + ';color:' + farmEsc(rarColor) + '">' + farmEsc(a.rarity || '?') + '</span>'
-      +       '<b style="font-size:12.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:130px" title="' + farmEsc(a.name_vi) + '">' + farmEsc(a.name_vi) + '</b>'
+      +       '<b style="font-size:12.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px" title="' + farmEsc(fmtDragonTitle(a, false)) + '">' + fmtDragonTitle(a, true) + '</b>'
       +       starTxt + shinyTxt
       +     '</div>'
       +     '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:3px;font-size:11px">'
-      +       '<span style="color:var(--muted)">#' + farmEsc(a.species_id) + ' • ' + elemsHtml + '</span>'
+      +       '<span style="color:var(--muted)">' + elemsHtml + '</span>'
       +       (isBottleneck ? '<span style="font-size:10px;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(246,213,142,0.16);color:#f6d58e;border:1px solid rgba(246,213,142,0.45)">⚡ Giữ mốc</span>' : '')
       +     '</div>'
       +   '</div>'
@@ -4167,10 +4437,10 @@ window.renderResonanceTab = function() {
       + '<div style="display:flex;align-items:center;gap:8px">'
       +   (sprite ? '<img src="' + farmEsc(sprite) + '" style="width:42px;height:42px;object-fit:contain;border-radius:8px;background:var(--inset);border:1.5px solid ' + farmEsc(rarColor) + ';flex-shrink:0">' : '')
       +   '<div style="flex:1;min-width:0">'
-      +     '<div style="font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + farmEsc(dr.name_vi) + '">'
-      +       '<span style="color:' + farmEsc(rarColor) + '">[' + farmEsc(dr.rarity || '?') + ']</span> ' + farmEsc(dr.name_vi) + starTxt + shinyTxt
+      +     '<div style="font-size:12px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + farmEsc(fmtDragonTitle(dr, false)) + '">'
+      +       '<span style="color:' + farmEsc(rarColor) + '">[' + farmEsc(dr.rarity || '?') + ']</span> ' + fmtDragonTitle(dr, true) + starTxt + shinyTxt
       +     '</div>'
-      +     '<div style="font-size:11px;color:var(--muted);margin-top:2px">#' + farmEsc(dr.species_id) + ' • ' + elemsHtml + '</div>'
+      +     '<div style="font-size:11px;color:var(--muted);margin-top:2px">' + elemsHtml + '</div>'
       +     '<div style="font-size:11.5px;margin-top:3px">Lv.' + ownLv + ' → <b style="color:#6ee7b7">⚡ Lv.' + effLv + '</b> <span style="font-size:10.5px;color:var(--muted)">(Cap ' + Number(dr.level_cap || 40) + ')</span></div>'
       +   '</div>'
       + '</div>'
@@ -4471,7 +4741,7 @@ window.renderStorageTab = function() {
       + '<div style="display:flex;align-items:center;gap:8px">'
       +   (sprite ? '<img src="' + farmEsc(sprite) + '" style="width:42px;height:42px;object-fit:contain;border-radius:6px;background:rgba(255,255,255,.04)">' : '')
       +   '<div style="min-width:0;flex:1">'
-      +     '<div style="font-size:12.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">#' + farmEsc(d.species_id) + ' ' + farmEsc(d.name_display || d.name_vi) + (d.is_shiny ? ' ✨' : '') + '</div>'
+      +     '<div style="font-size:12.5px;font-weight:700;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + farmEsc(fmtDragonTitle(d, false)) + '">' + fmtDragonTitle(d, true) + (d.is_shiny ? ' ✨' : '') + '</div>'
       +     '<div style="font-size:11px;color:var(--muted)">Bậc <b style="color:' + farmEsc(d.rarity_color || 'var(--gold)') + '">' + farmEsc(d.rarity) + '</b> • Lv.' + Number(d.level || 1) + (d.stars ? ' • ' + Number(d.stars) + '★' : '') + '</div>'
       +     '<div style="font-size:11px;color:var(--accent)">⚔️ CP: <b>' + Number(d.power || 0).toLocaleString() + '</b></div>'
       +   '</div>'
@@ -5556,7 +5826,7 @@ window.renderSquadsTab = function() {
         const tag = w && x.dragon_uid !== curUid ? ' [' + w + ']' : '';
         const ban = (m === 'arena' && x.banned) ? ' [CẤM]' : '';
         return '<option value="' + farmEsc(x.dragon_uid) + '"' + (x.dragon_uid === curUid ? ' selected' : '') + '>'
-          + '#' + String(x.speciesId).padStart(3, '0') + ' ' + farmEsc(x.name_vi) + ' • Lv.' + x.level + ' • ⚡' + x.cp.toLocaleString() + ban + tag
+          + farmEsc(fmtDragonTitle(x, false)) + ' • Lv.' + x.level + ' • ⚡' + x.cp.toLocaleString() + ban + tag
           + '</option>';
       }).join('');
 
@@ -5589,7 +5859,7 @@ window.renderSquadsTab = function() {
         detailHtml = '<div style="display:flex;align-items:center;gap:8px;margin-top:6px">'
           + (sprite ? '<img src="' + farmEsc(sprite) + '" onclick="selectDragon(' + sp.id + ')" style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);cursor:pointer;flex-shrink:0">' : '')
           + '<div style="min-width:0;flex:1">'
-          +   '<div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + sp.code + ' ' + farmEsc(inst.name_vi) + ' <span class="badge tier-' + (sp.tier || 'C') + '">' + (sp.tier || '?') + '</span>' + (m === 'arena' && inst.banned ? ' <span style="color:var(--red);font-size:10px">[BỊ CẤM]</span>' : '') + '</div>'
+          +   '<div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + farmEsc(fmtDragonTitle(inst, false)) + '">' + fmtDragonTitle(inst, true) + ' <span class="badge tier-' + (sp.tier || 'C') + '">' + (sp.tier || '?') + '</span>' + (m === 'arena' && inst.banned ? ' <span style="color:var(--red);font-size:10px">[BỊ CẤM]</span>' : '') + '</div>'
           +   '<div style="font-size:11px;color:var(--gold-light)">Lv.' + inst.level + (inst.stars ? ' ' + inst.stars + '★' : '') + ' • ⚡ CP <b>' + inst.cp.toLocaleString() + '</b></div>'
           +   '<div style="margin-top:2px">' + elemBadge(sp.primaryElement, true) + (sp.secondaryElements || []).map(k => elemBadge(k, false)).join('') + '</div>'
           + '</div>'
@@ -6651,6 +6921,7 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
     ? manualCounterUidOverrides[globalSlotIdx]
     : '';
   const activeUnit = selectedUid ? uidCandidates.find(x => x.dragon_uid === selectedUid) : null;
+  const displayUnit = activeUnit || uidCandidates[0] || null;
   const dispLv = activeUnit ? activeUnit.level : (d.owned?.maxLevel || 1);
   const dispStars = activeUnit ? activeUnit.stars : (d.owned?.maxStars || 0);
   const dispCp = activeUnit ? activeUnit.cp : (d.owned?.bestCp || 0);
@@ -6738,7 +7009,7 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
           '<option value="">✨ Tự động (mạnh nhất)</option>' +
           uidCandidates.map(u =>
             '<option value="' + farmEsc(u.dragon_uid) + '"' + (u.dragon_uid === selectedUid ? ' selected' : '') + '>' +
-              (u.banned ? '🚫 ' : '') + 'Lv.' + u.level + ' • ' + u.stars + '★ • ⚡' + (u.cp || 0).toLocaleString() + ' (#' + u.dragon_uid.slice(0, 6) + ')' +
+              (u.banned ? '🚫 ' : '') + farmEsc(fmtDragonTitle({ speciesId: d.id, name_vi: u.name_vi }, false)) + ' • Lv.' + u.level + ' • ' + u.stars + '★ • ⚡' + (u.cp || 0).toLocaleString() +
             '</option>'
           ).join('') +
         '</select>' +
@@ -6753,7 +7024,7 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
     '<div class="matchup-top" onclick="selectDragon(' + d.id + ')">' +
       (d.avatarPath ? '<img src="' + d.avatarPath + '" alt="">' : '') +
       '<div>' +
-        '<div style="font-size:14px;font-weight:700">' + d.code + ' ' + d.name + ' <span class="badge tier-' + (d.tier || 'C') + '">' + (d.tier || '?') + '</span></div>' +
+        '<div style="font-size:14px;font-weight:700">' + fmtDragonTitle({ id: d.id, name: d.name, name_vi: displayUnit?.name_vi }, true) + ' <span class="badge tier-' + (d.tier || 'C') + '">' + (d.tier || '?') + '</span></div>' +
         '<div style="margin-top:3px">' +
           elemBadge(d.primaryElement, true) +
           (d.secondaryElements || []).map(k => elemBadge(k, false)).join('') +
