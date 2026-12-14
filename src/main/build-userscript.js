@@ -406,6 +406,20 @@ function buildUserscript() {
         }
       } catch (e) {}
 
+      // 4.5. Live Abyss state (/api/portal/me/abyss)
+      try {
+        const abRes = await fetch('/api/portal/me/abyss', { credentials: 'include' });
+        if (abRes.ok) {
+          const abData = await abRes.json();
+          if (abData && abData.ok) {
+            window.__PORTAL_ABYSS__ = abData;
+            if (typeof window.onAbyssDataLoaded === 'function') {
+              window.onAbyssDataLoaded(abData);
+            }
+          }
+        }
+      } catch (e) {}
+
       // 5. Đồng bộ Vườn Cây & Thế Giới (/api/portal/me/world)
       try {
         window.__PORTAL_WORLD_ERR__ = '';

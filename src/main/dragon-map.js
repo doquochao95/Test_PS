@@ -1534,6 +1534,7 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
         <select id="ct-battle-mode" onchange="onCounterBattleModeChange()">
           <option value="campaign" selected>🗺️ Campaign</option>
           <option value="arena">🏟️ Arena</option>
+          <option value="abyss">🗼 Abyss</option>
           <option value="boss">👹 Boss</option>
         </select>
         <span style="color:var(--muted)">Bậc tối thiểu:</span>
@@ -1579,6 +1580,13 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
             <span id="ct-arena-cloud-status" style="font-size:11px;color:var(--muted)"></span>
           </div>
           <div id="ct-arena-opp-info" style="font-size:11.5px;color:var(--muted)"></div>
+        </div>
+        <div id="ct-abyss-bar" style="display:none;background:var(--panel);border:1px solid rgba(167,139,250,.45);border-radius:10px;padding:10px 12px;flex-direction:column;gap:6px">
+          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between">
+            <span id="ct-abyss-title" style="font-size:12px;font-weight:700;color:#c4b5fd">🗼 Vực Thẳm Vô Tận (Abyss)</span>
+            <button type="button" onclick="applyAbyssFloorToCounter(true)" style="background:rgba(167,139,250,.18);color:#e9d5ff;border:1px solid rgba(167,139,250,.45);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11.5px;font-weight:700">🔄 Nạp địch tầng hiện tại</button>
+          </div>
+          <div id="ct-abyss-info" style="font-size:11.5px;color:var(--muted);line-height:1.45"></div>
         </div>
         <div id="matrix-wrap" class="matrix-box" style="display:none"></div>
         <div>
@@ -6545,6 +6553,7 @@ function updateCampaignBarVisibility() {
   const mode = document.getElementById('ct-battle-mode')?.value || 'campaign';
   const isCamp = mode === 'campaign';
   const isArena = mode === 'arena';
+  const isAbyss = mode === 'abyss';
   const bar = document.getElementById('ct-campaign-bar');
   if (bar) {
     bar.style.display = (isCamp && window.__PORTAL_CAMPAIGN__ && window.__PORTAL_CAMPAIGN__.ok) ? 'flex' : 'none';
@@ -6554,7 +6563,60 @@ function updateCampaignBarVisibility() {
     const hasOpps = !!(window.__PORTAL_COMBAT__?.arena?.opponents?.length || Object.keys(getArenaOpponentCache()).length);
     aBar.style.display = (isArena && hasOpps) ? 'flex' : 'none';
   }
+  const abBar = document.getElementById('ct-abyss-bar');
+  if (abBar) {
+    abBar.style.display = isAbyss ? 'flex' : 'none';
+  }
 }
+
+function renderAbyssBarInfo() {
+  const ab = window.__PORTAL_ABYSS__?.abyss;
+  const titleEl = document.getElementById('ct-abyss-title');
+  const infoEl = document.getElementById('ct-abyss-info');
+  if (!titleEl || !infoEl) return;
+  if (!ab) {
+    titleEl.textContent = '🗼 Vực Thẳm Vô Tận (Abyss)';
+    infoEl.innerHTML = '⏳ Chưa có dữ liệu Abyss. Bấm <b>🔄 Đồng bộ Portal</b> để tải tầng hiện tại.';
+    return;
+  }
+  const spec = ab.next_floor_spec || {};
+  titleEl.innerHTML = farmEsc(spec.title_vi || ('🗼 Tầng #' + (ab.next_floor || 1)))
+    + ' <span style="color:var(--muted);font-weight:500">(' + Number(ab.highest_floor || 0) + '/' + Number(ab.max_floor || 150) + ' • Lượt: <b style="color:' + (ab.attempts_left > 0 ? '#6ee7b7' : '#fca5a5') + '">' + Number(ab.attempts_left || 0) + '/' + Number(ab.attempts_max || 5) + '</b>)</span>';
+  const rw = spec.first_clear_reward || {};
+  const rwParts = [];
+  if (rw.gold) rwParts.push('🪙 ' + Number(rw.gold).toLocaleString());
+  if (rw.food) rwParts.push('🍖 ' + Number(rw.food).toLocaleString());
+  if (rw.arena_coins) rwParts.push('🏅 ' + rw.arena_coins + ' Xu');
+  if (rw.gems) rwParts.push('💎 ' + rw.gems);
+  if (rw.joker_qty) rwParts.push('🃏 ' + rw.joker_qty + ' (' + (rw.joker_rarity || '') + ')');
+  infoEl.innerHTML = (rwParts.length ? ('🎁 Thưởng vượt tầng đầu: <b style="color:var(--gold-light)">' + rwParts.join(' • ') + '</b>') : '')
+    + (ab.reset_info_vi ? (' <span style="margin-left:8px">• ' + farmEsc(ab.reset_info_vi) + '</span>') : '');
+}
+
+window.applyAbyssFloorToCounter = function(doRender) {
+  renderAbyssBarInfo();
+  const ab = window.__PORTAL_ABYSS__?.abyss;
+  const enemies = ab?.next_floor_spec?.enemies || [];
+  if (enemies.length) {
+    for (let i = 0; i < 3; i++) {
+      const enObj = enemies[i] || enemies[0];
+      const sid = parseInt(String(enObj?.species_id || '').replace(/[^\\d]/g, ''), 10);
+      const sel = document.getElementById('en-' + i);
+      if (sid && sel && BY_ID[sid]) {
+        sel.value = String(sid);
+        if (_dselRegistry['en-' + i]) _dselRegistry['en-' + i].sync();
+      }
+    }
+  }
+  if (doRender) renderCounter();
+};
+
+window.onAbyssDataLoaded = function() {
+  renderAbyssBarInfo();
+  if ((document.getElementById('ct-battle-mode')?.value || 'campaign') === 'abyss') {
+    window.applyAbyssFloorToCounter(true);
+  }
+};
 
 function setEnemyLaneSlots(lanes) {
   const laneCount = Math.min(3, Math.max(1, lanes.length || 1));
@@ -6749,6 +6811,7 @@ function onCounterBattleModeChange() {
   const mode = document.getElementById('ct-battle-mode')?.value || 'campaign';
   const isArena = mode === 'arena';
   const isBoss = mode === 'boss';
+  const isAbyss = mode === 'abyss';
   updateCampaignBarVisibility();
   const t1 = document.getElementById('ct-enemy-team-1');
   const t2 = document.getElementById('ct-enemy-team-2');
@@ -6756,12 +6819,15 @@ function onCounterBattleModeChange() {
   if (t1) t1.style.display = isArena ? '' : 'none';
   if (t2) t2.style.display = isArena ? '' : 'none';
   if (s0) s0.style.display = isArena ? '' : 'none';
+  const abLen = (isAbyss && Array.isArray(window.__PORTAL_ABYSS__?.abyss?.next_floor_spec?.enemies))
+    ? window.__PORTAL_ABYSS__.abyss.next_floor_spec.enemies.length
+    : 3;
   const slots0 = document.querySelectorAll('#ct-enemy-team-0 .enemy-slot');
-  slots0.forEach((el, idx) => { el.style.display = (isBoss && idx > 0) ? 'none' : ''; });
+  slots0.forEach((el, idx) => { el.style.display = ((isBoss && idx > 0) || (isAbyss && idx >= abLen)) ? 'none' : ''; });
   const eh = document.getElementById('ct-enemy-heading');
   const mh = document.getElementById('ct-matchup-heading');
-  if (eh) eh.textContent = isBoss ? '👹 Chọn 1 Boss Đối Phương' : (isArena ? '🎯 Chọn 3 Đội Hình Đối Phương (3 × 3 = 9 Rồng)' : '🎯 Chọn Đội Hình Đối Phương (3 Rồng)');
-  if (mh) mh.textContent = isBoss ? '⚔️ Đội Hình Đánh Boss Tối Ưu (3 Slot — Khắc 1 Boss)' : (isArena ? '⚔️ 3 Đội Hình Khắc Chế Tối Ưu (Không trùng rồng — 9 Slot)' : '⚔️ Đội Hình Khắc Chế Tối Ưu (3 Rồng)');
+  if (eh) eh.textContent = isBoss ? '👹 Chọn 1 Boss Đối Phương' : (isAbyss ? '🗼 Đội Hình Địch Tầng Abyss' : (isArena ? '🎯 Chọn 3 Đội Hình Đối Phương (3 × 3 = 9 Rồng)' : '🎯 Chọn Đội Hình Đối Phương (3 Rồng)'));
+  if (mh) mh.textContent = isBoss ? '⚔️ Đội Hình Đánh Boss Tối Ưu (3 Slot — Khắc 1 Boss)' : (isAbyss ? '⚔️ Đội Hình Vượt Tầng Abyss Tối Ưu (3 Slot)' : (isArena ? '⚔️ 3 Đội Hình Khắc Chế Tối Ưu (Không trùng rồng — 9 Slot)' : '⚔️ Đội Hình Khắc Chế Tối Ưu (3 Rồng)'));
   if (isBoss) {
     const bossSid = parseInt(String(window.__PORTAL_COMBAT__?.world_boss?.species_id || '').replace(/[^\\d]/g, ''), 10);
     const en0 = document.getElementById('en-0');
@@ -6769,6 +6835,10 @@ function onCounterBattleModeChange() {
       en0.value = String(bossSid);
       if (_dselRegistry['en-0']) _dselRegistry['en-0'].sync();
     }
+  }
+  if (isAbyss) {
+    window.applyAbyssFloorToCounter(true);
+    return;
   }
   if (mode === 'campaign' && window.__PORTAL_CAMPAIGN__?.ok) {
     onCampaignNodeChange();
@@ -7112,9 +7182,12 @@ function renderCounter(keepOverrides) {
   }
   const battleMode = document.getElementById('ct-battle-mode')?.value || 'campaign';
   const isBossMode = battleMode === 'boss';
-  const enemyCount = isBossMode ? 1 : 3;
+  const isAbyssMode = battleMode === 'abyss';
+  if (isAbyssMode) renderAbyssBarInfo();
+  const abEnemies = isAbyssMode ? (window.__PORTAL_ABYSS__?.abyss?.next_floor_spec?.enemies || []) : [];
+  const enemyCount = isBossMode ? 1 : (isAbyssMode && abEnemies.length ? Math.min(3, abEnemies.length) : 3);
   const slots0 = document.querySelectorAll('#ct-enemy-team-0 .enemy-slot');
-  slots0.forEach((el, idx) => { el.style.display = (isBossMode && idx > 0) ? 'none' : ''; });
+  slots0.forEach((el, idx) => { el.style.display = ((isBossMode && idx > 0) || (isAbyssMode && idx >= enemyCount)) ? 'none' : ''; });
   let numTeams = battleMode === 'arena' ? 3 : 1;
   if (battleMode === 'campaign' && window.__PORTAL_CAMPAIGN__?.ok) {
     const mId = Number(document.getElementById('ct-camp-map')?.value || window.__PORTAL_CAMPAIGN__?.active_map?.map_id || 1);
@@ -7146,6 +7219,20 @@ function renderCounter(keepOverrides) {
         const oppCache = oppUid ? getArenaOpponentCache()[oppUid] : null;
         const cu = oppCache?.rounds?.[String(ti + 1)]?.[si];
         if (cu && Number(cu.speciesId || 0) === en.id) cachedUnit = cu;
+      } else if (battleMode === 'abyss') {
+        const abEn = abEnemies[si];
+        const abSid = abEn ? parseInt(String(abEn.species_id || '').replace(/[^\\d]/g, ''), 10) : 0;
+        if (abEn && abSid === en.id) {
+          cachedUnit = {
+            speciesId: abSid,
+            name_vi: abEn.name_vi || en.name,
+            level: Number(abEn.level || 1),
+            stars: Number(abEn.stars || 0),
+            max_hp: Number(abEn.hp_preview || 0),
+            atk: Number(abEn.atk_preview || 0),
+            spd: Number(en.stats?.spd || 100),
+          };
+        }
       } else if (battleMode === 'campaign') {
         const mId = document.getElementById('ct-camp-map')?.value || window.__PORTAL_CAMPAIGN__?.active_map?.map_id || 1;
         const nNo = document.getElementById('ct-camp-node')?.value || 0;
@@ -7331,7 +7418,7 @@ function renderCounter(keepOverrides) {
   const ctSaveHtml = canSave
     ? ' <span style="margin-left:8px;display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">' +
         '<button type="button" class="save-arena-btn" style="padding:4px 11px;font-size:11.5px" onclick="handleSaveCounterTeam(this)">' +
-          (battleMode === 'arena' ? '💾 Lưu 3 Đội lên Arena Portal' : (battleMode === 'boss' ? '💾 Lưu Đội Boss lên Arena Portal' : (numTeams > 1 ? '💾 Lưu ' + numTeams + ' Đội lên Campaign Portal' : '💾 Lưu Đội lên Campaign Portal'))) +
+          (battleMode === 'arena' ? '💾 Lưu 3 Đội lên Arena Portal' : (battleMode === 'boss' ? '💾 Lưu Đội Boss lên Arena Portal' : (battleMode === 'abyss' ? '💾 Lưu Đội Abyss lên Arena Portal' : (numTeams > 1 ? '💾 Lưu ' + numTeams + ' Đội lên Campaign Portal' : '💾 Lưu Đội lên Campaign Portal')))) +
         '</button>' +
         '<span id="ct-save-status" style="font-size:11.5px"></span>' +
       '</span>'
@@ -8302,11 +8389,11 @@ function handleSaveAiTeams(btn) {
 async function handleSaveCounterTeam(btn) {
   const teams = window._lastCounterTeams || [];
   const mode = document.getElementById('ct-battle-mode')?.value || 'campaign';
-  const saveApiMode = (mode === 'arena' || mode === 'boss') ? 'arena' : 'campaign';
+  const saveApiMode = (mode === 'arena' || mode === 'boss' || mode === 'abyss') ? 'arena' : 'campaign';
   const statusEl = document.getElementById('ct-save-status');
   const { list } = getOwnedUidPool();
   if (typeof window.saveExactSquadsToPortal === 'function' && list.length > 0) {
-    const numTeams = mode === 'boss' ? 1 : Math.min(3, Math.max(1, teams.length || (mode === 'arena' ? 3 : 1)));
+    const numTeams = (mode === 'boss' || mode === 'abyss') ? 1 : Math.min(3, Math.max(1, teams.length || (mode === 'arena' ? 3 : 1)));
     const squadsObj = { '1': {}, '2': {}, '3': {} };
     const used = new Set();
     const sortedPool = list.slice().sort((a, b) => (b.cp - a.cp) || (b.level - a.level) || (b.stars - a.stars));
@@ -8337,7 +8424,7 @@ async function handleSaveCounterTeam(btn) {
         }
       });
     });
-    if (mode === 'boss') {
+    if (mode === 'boss' || mode === 'abyss') {
       const prevArena = getServerSquadsForMode('arena');
       ['2', '3'].forEach(tk => {
         if (prevArena && prevArena[tk]) {
