@@ -3830,6 +3830,8 @@ if (!window.__BREED_TICKER__) {
         if (rem <= 0) {
           el.textContent = '✅ Đã luyện xong!';
           el.style.color = 'var(--green)';
+          const cBtn = document.getElementById('btn-claim-training');
+          if (cBtn) cBtn.style.display = 'inline-block';
         } else {
           el.textContent = fmtRemainSec(rem);
         }
@@ -4552,6 +4554,31 @@ window.uiRefreshResonance = async function(btn) {
   }
 };
 
+window.uiAssignResonanceSlot = async function(btn) {
+  if (typeof window.assignResonanceSlot !== 'function') return;
+  const slotIdx = parseInt(btn.getAttribute('data-slot') || '0', 10);
+  const sel = btn.parentElement?.querySelector('.res-assign-sel');
+  const uid = sel ? sel.value : '';
+  const msgEl = document.getElementById('resonance-action-msg');
+  if (!slotIdx || !uid) {
+    if (msgEl) msgEl.innerHTML = '<span style="color:var(--red)">❌ Vui lòng chọn rồng để đặt vào ô!</span>';
+    return;
+  }
+  const orig = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '⏳';
+  try {
+    const res = await window.assignResonanceSlot(slotIdx, uid);
+    const html = res && res.ok
+      ? '<span style="color:var(--green)">✅ ' + farmEsc(String(res.message || '').replace(/\\*\\*/g, '')) + '</span>'
+      : '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi đặt rồng cộng hưởng') + '</span>';
+    window._lastResonanceMsgHtml = html;
+    const newMsgEl = document.getElementById('resonance-action-msg');
+    if (newMsgEl) newMsgEl.innerHTML = html;
+  } finally {
+    if (document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = orig; }
+  }
+};
+
 function fmtCompactFood(n) {
   const v = Number(n || 0);
   if (v >= 1000000) return (v / 1000000).toFixed(v >= 10000000 ? 1 : 2).replace(/\\.0+$/, '') + 'M';
@@ -4717,6 +4744,18 @@ window.renderResonanceTab = function() {
       + '</div>';
   }).join('');
 
+  const anchorUids = new Set(anchors.map(a => a.dragon_uid).filter(Boolean));
+  const slottedUids = new Set(slots.filter(s => s?.dragon?.dragon_uid).map(s => s.dragon.dragon_uid));
+  const rarRank = { H: 7, M: 6, L: 5, E: 4, VR: 3, R: 2, C: 1 };
+  const resAssignCands = (df?.dragons || []).filter(d =>
+    d && d.dragon_uid && !anchorUids.has(d.dragon_uid) && !slottedUids.has(d.dragon_uid)
+  ).sort((a, b) => {
+    const aUnder = Number(a.own_level ?? a.level ?? 1) < crystalLv ? 1 : 0;
+    const bUnder = Number(b.own_level ?? b.level ?? 1) < crystalLv ? 1 : 0;
+    if (aUnder !== bUnder) return bUnder - aUnder;
+    return (rarRank[b.rarity] || 0) - (rarRank[a.rarity] || 0) || (Number(b.power || 0) - Number(a.power || 0));
+  });
+
   const slotCardsHtml = slots.map(sl => {
     const dr = sl?.dragon;
     const slotTag = sl?.is_free_slot
@@ -4725,11 +4764,20 @@ window.renderResonanceTab = function() {
     if (!dr) {
       const elapsed = Math.floor((Date.now() - syncAt) / 1000);
       const rem = Math.max(0, Number(sl?.cooldown_left_sec || 0) - elapsed);
+      const assignOpts = resAssignCands.map(d =>
+        '<option value="' + farmEsc(d.dragon_uid) + '">[' + farmEsc(d.rarity || '?') + '] #' + farmEsc(d.species_id) + ' ' + farmEsc(d.name_display || d.name_vi) + ' (Lv.' + Number(d.own_level ?? d.level ?? 1) + ' • ' + Number(d.stars || 0) + '★)</option>'
+      ).join('');
       return '<div style="background:var(--inset);border:1px dashed var(--border);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;justify-content:center">'
         + '<div style="display:flex;align-items:center;justify-content:space-between"><b style="font-size:12px;color:var(--muted)">Ô #' + Number(sl?.slot_index || 0) + '</b>' + slotTag + '</div>'
-        + '<div style="font-size:11.5px;color:' + (rem > 0 ? '#fbbf24' : 'var(--muted)') + ';text-align:center;padding:8px 0">'
+        + '<div style="font-size:11.5px;color:' + (rem > 0 ? '#fbbf24' : 'var(--muted)') + ';text-align:center;padding:4px 0">'
         +   (rem > 0 ? ('⏳ Đang hồi: <b>' + fmtRemainSec(rem) + '</b>') : '🟢 Ô trống — sẵn sàng đặt rồng')
         + '</div>'
+        + (rem <= 0 && typeof window.assignResonanceSlot === 'function' && resAssignCands.length
+            ? '<div style="display:flex;gap:5px;align-items:center">'
+              + '<select class="res-assign-sel" style="flex:1;min-width:0;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:5px;padding:4px 6px;font-size:11px">' + assignOpts + '</select>'
+              + '<button type="button" data-slot="' + Number(sl?.slot_index || 0) + '" onclick="uiAssignResonanceSlot(this)" style="background:rgba(56,189,248,.2);color:#7dd3fc;border:1px solid rgba(56,189,248,.55);border-radius:5px;padding:4px 9px;cursor:pointer;font-size:11px;font-weight:700;white-space:nowrap">✨ Đặt</button>'
+              + '</div>'
+            : '')
         + '</div>';
     }
     const rarColor = dr.rarity_color || '#f6d58e';
@@ -5161,7 +5209,10 @@ window.renderStorageTab = function() {
     trainingBannerHtml = '<div style="padding:8px 10px;border-radius:8px;background:rgba(56,189,248,.1);border:1px solid rgba(56,189,248,.4);display:flex;flex-direction:column;gap:4px;font-size:12px">'
       + '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px">'
       +   '<span>🏋️ <b>Đang luyện Skill:</b> <b style="color:var(--gold-light)">#' + farmEsc(tr.species_id) + ' ' + farmEsc(tr.dragon_name) + '</b> • ' + farmEsc((tr.element_emoji || '⚡') + ' ' + tr.skill_name) + ' (Ô #' + (Number(tr.slot_index || 0) + 1) + ': Lv.' + Number(tr.from_level || 1) + ' → <b style="color:var(--green)">Lv.' + Number(tr.target_level || 2) + '</b> • P' + Number(tr.from_power || 0) + '→' + Number(tr.target_power || 0) + ')</span>'
-      +   '<span style="color:var(--accent);font-weight:700" data-train-rem="' + Number(tr.remaining_sec || 0) + '" data-train-sync="' + syncAt + '">' + (rem <= 0 ? '✅ Đã luyện xong!' : fmtRemainSec(rem)) + '</span>'
+      +   '<div style="display:flex;align-items:center;gap:8px">'
+      +     '<span style="color:' + (rem <= 0 ? 'var(--green)' : 'var(--accent)') + ';font-weight:700" data-train-rem="' + Number(tr.remaining_sec || 0) + '" data-train-sync="' + syncAt + '">' + (rem <= 0 ? '✅ Đã luyện xong!' : fmtRemainSec(rem)) + '</span>'
+      +     (typeof window.claimTrainingSkill === 'function' ? '<button type="button" id="btn-claim-training" onclick="uiClaimTrainingSkill(this, false)" style="display:' + (rem <= 0 ? 'inline-block' : 'none') + ';background:rgba(16,185,129,.22);color:#6ee7b7;border:1px solid rgba(52,211,153,.6);border-radius:6px;padding:3px 10px;cursor:pointer;font-size:11.5px;font-weight:700">🎓 Nhận Skill</button>' : '')
+      +   '</div>'
       + '</div>'
       + '<div style="height:4px;background:var(--inset);border-radius:999px;overflow:hidden"><div style="width:' + pct + '%;height:100%;background:linear-gradient(90deg,#38bdf8,#34d399)"></div></div>'
       + '</div>';
@@ -5311,6 +5362,55 @@ window.uiAscendDragonRank = async function(btn, fromInspect) {
   }
 };
 
+window.uiClaimTrainingSkill = async function(btn, fromInspect) {
+  if (typeof window.claimTrainingSkill !== 'function') return;
+  const uid = btn.getAttribute('data-uid') || '';
+  const orig = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '⏳';
+  try {
+    const res = await window.claimTrainingSkill();
+    if (fromInspect && uid) {
+      if (res && res.ok) await window.openDragonInspectModal(uid, true);
+      const msgEl = document.getElementById('inspect-action-msg');
+      if (msgEl) {
+        msgEl.innerHTML = res && res.ok
+          ? '<span style="color:var(--green)">' + farmEsc(res.message) + '</span>'
+          : '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi nhận Skill') + '</span>';
+      }
+    } else {
+      const msgEl = document.getElementById('storage-action-msg');
+      if (msgEl) {
+        msgEl.innerHTML = res && res.ok
+          ? '<span style="color:var(--green)">' + farmEsc(res.message) + '</span>'
+          : '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi nhận Skill') + '</span>';
+      }
+    }
+  } finally {
+    if (document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = orig; }
+  }
+};
+
+window.uiTrainDragonSkill = async function(btn) {
+  if (typeof window.trainDragonSkill !== 'function') return;
+  const uid = btn.getAttribute('data-uid') || '';
+  const slot = parseInt(btn.getAttribute('data-slot') || '0', 10);
+  if (!uid) return;
+  const orig = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '⏳';
+  try {
+    const res = await window.trainDragonSkill(uid, slot);
+    if (res && res.ok) await window.openDragonInspectModal(uid, true);
+    const msgEl = document.getElementById('inspect-action-msg');
+    if (msgEl) {
+      msgEl.innerHTML = res && res.ok
+        ? '<span style="color:var(--green)">' + farmEsc(res.message) + '</span>'
+        : '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi bắt đầu luyện Skill') + '</span>';
+    }
+  } finally {
+    if (document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = orig; }
+  }
+};
+
 window.uiUnequipDragonPerk = async function(btn) {
   if (typeof window.unequipDragonPerk !== 'function') return;
   const uid = btn.getAttribute('data-uid');
@@ -5407,6 +5507,55 @@ window.uiAscendDragonRank = async function(btn, fromInspect) {
           ? '<span style="color:var(--green)">' + farmEsc(res.message) + '</span>'
           : '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi thăng hạng Rank') + '</span>';
       }
+    }
+  } finally {
+    if (document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = orig; }
+  }
+};
+
+window.uiClaimTrainingSkill = async function(btn, fromInspect) {
+  if (typeof window.claimTrainingSkill !== 'function') return;
+  const uid = btn.getAttribute('data-uid') || '';
+  const orig = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '⏳';
+  try {
+    const res = await window.claimTrainingSkill();
+    if (fromInspect && uid) {
+      if (res && res.ok) await window.openDragonInspectModal(uid, true);
+      const msgEl = document.getElementById('inspect-action-msg');
+      if (msgEl) {
+        msgEl.innerHTML = res && res.ok
+          ? '<span style="color:var(--green)">' + farmEsc(res.message) + '</span>'
+          : '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi nhận Skill') + '</span>';
+      }
+    } else {
+      const msgEl = document.getElementById('storage-action-msg');
+      if (msgEl) {
+        msgEl.innerHTML = res && res.ok
+          ? '<span style="color:var(--green)">' + farmEsc(res.message) + '</span>'
+          : '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi nhận Skill') + '</span>';
+      }
+    }
+  } finally {
+    if (document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = orig; }
+  }
+};
+
+window.uiTrainDragonSkill = async function(btn) {
+  if (typeof window.trainDragonSkill !== 'function') return;
+  const uid = btn.getAttribute('data-uid') || '';
+  const slot = parseInt(btn.getAttribute('data-slot') || '0', 10);
+  if (!uid) return;
+  const orig = btn.innerHTML;
+  btn.disabled = true; btn.innerHTML = '⏳';
+  try {
+    const res = await window.trainDragonSkill(uid, slot);
+    if (res && res.ok) await window.openDragonInspectModal(uid, true);
+    const msgEl = document.getElementById('inspect-action-msg');
+    if (msgEl) {
+      msgEl.innerHTML = res && res.ok
+        ? '<span style="color:var(--green)">' + farmEsc(res.message) + '</span>'
+        : '<span style="color:var(--red)">❌ ' + farmEsc(res?.error || 'Lỗi bắt đầu luyện Skill') + '</span>';
     }
   } finally {
     if (document.body.contains(btn)) { btn.disabled = false; btn.innerHTML = orig; }
@@ -5534,6 +5683,8 @@ window.openDragonInspectModal = async function(uid, forceRefresh) {
   const skillsHtml = skillsArr.map(sk => {
     const unlocked = !!sk.unlocked;
     const isTraining = !!(activeTr && activeTr.dragon_uid === d.dragon_uid && Number(activeTr.slot_index) === Number(sk.slot_index));
+    const trSyncAt = window.__PORTAL_DRAGONS_FULL__?.syncedAt || Date.now();
+    const trRem = isTraining ? Math.max(0, Number(activeTr.remaining_sec || 0) - Math.floor((Date.now() - trSyncAt) / 1000)) : -1;
     const opts = (sk.swap_options || []).map(o =>
       '<option value="' + farmEsc(o.skill_id) + '"' + (o.skill_id === sk.skill_id ? ' selected' : '') + '>' + farmEsc((o.element_emoji || '⚡') + ' ' + o.name_vi) + ' (P' + Number(o.power || 0) + ' • CD' + Number(o.cooldown || 0) + ')</option>'
     ).join('');
@@ -5551,7 +5702,15 @@ window.openDragonInspectModal = async function(uid, forceRefresh) {
             + '</div>'
           : (!unlocked ? '<div style="font-size:10.5px;color:#fca5a5">🔒 Mở khóa ở Lv.' + Number(sk.unlock_lv || 10) + '</div>' : ''))
       + (sk.next_cost_gold && Number(sk.skill_level || 1) < Number(sk.max_skill_level || 5)
-          ? '<div style="font-size:10px;color:var(--muted)">⬆️ Lên Lv.' + (Number(sk.skill_level || 1) + 1) + ': P' + Number(sk.next_power || 0) + ' • ' + Number(sk.next_cost_gold).toLocaleString('en-US') + ' 🪙 • ' + fmtRemainSec(Number(sk.next_duration_sec || 0)) + '</div>'
+          ? '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap">'
+            + '<span style="font-size:10px;color:var(--muted)">⬆️ Lên Lv.' + (Number(sk.skill_level || 1) + 1) + ': P' + Number(sk.next_power || 0) + ' • ' + Number(sk.next_cost_gold).toLocaleString('en-US') + ' 🪙 • ' + fmtRemainSec(Number(sk.next_duration_sec || 0)) + '</span>'
+            + (unlocked && !isTraining && !activeTr && typeof window.trainDragonSkill === 'function'
+                ? '<button type="button" data-uid="' + farmEsc(d.dragon_uid) + '" data-slot="' + Number(sk.slot_index || 0) + '" onclick="uiTrainDragonSkill(this)" style="background:rgba(56,189,248,.18);color:#7dd3fc;border:1px solid rgba(56,189,248,.5);border-radius:5px;padding:2px 8px;cursor:pointer;font-size:10.5px;font-weight:700;white-space:nowrap">🏋️ Luyện Lv.' + (Number(sk.skill_level || 1) + 1) + '</button>'
+                : '')
+            + '</div>'
+          : '')
+      + (isTraining && trRem <= 0 && typeof window.claimTrainingSkill === 'function'
+          ? '<button type="button" data-uid="' + farmEsc(d.dragon_uid) + '" onclick="uiClaimTrainingSkill(this, true)" style="background:rgba(16,185,129,.22);color:#6ee7b7;border:1px solid rgba(52,211,153,.6);border-radius:5px;padding:3px 8px;cursor:pointer;font-size:11px;font-weight:700;margin-top:2px">🎓 Nhận Skill (Lv.' + Number(activeTr.target_level || 2) + ')</button>'
           : '')
       + '</div>'
       + '</div>';

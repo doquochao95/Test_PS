@@ -1099,6 +1099,38 @@ function buildUserscript() {
     }
     return res;
   };
+  window.claimTrainingSkill = async function() {
+    const res = await postPortalEmptyAction('/api/portal/me/training/claim', '🎓 Hoàn tất rèn kỹ năng!', true);
+    if (res && res.ok) {
+      if (window.__PORTAL_INSPECT_CACHE__ && res.data?.dragon_uid) delete window.__PORTAL_INSPECT_CACHE__[res.data.dragon_uid];
+      await liveSyncPortal(false);
+    }
+    return res;
+  };
+  window.trainDragonSkill = async function(dragonUid, slotIndex) {
+    if (!dragonUid || slotIndex == null) return { ok: false, error: 'Thiếu thông tin luyện skill.' };
+    if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
+    if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    const send = async () => fetch('/api/portal/me/dragons/' + encodeURIComponent(dragonUid) + '/skill/train', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': window.__PORTAL_CSRF__ },
+      body: JSON.stringify({ slot_index: Number(slotIndex) }),
+    });
+    try {
+      let res = await send();
+      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
+      }
+      if (window.__PORTAL_INSPECT_CACHE__) delete window.__PORTAL_INSPECT_CACHE__[dragonUid];
+      await liveSyncPortal(false);
+      return { ok: true, message: data.message || '🏋️ Đã bắt đầu rèn kỹ năng!', data };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  };
   window.feedDragon = async function(dragonUid, levels) {
     if (!dragonUid) return { ok: false, error: 'Thiếu dragon_uid.' };
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
@@ -1170,6 +1202,29 @@ function buildUserscript() {
     };
     if (typeof window.withPreservedUi === 'function') window.withPreservedUi(runResRender);
     else runResRender();
+  };
+  window.assignResonanceSlot = async function(slotIndex, dragonUid) {
+    if (slotIndex == null || !dragonUid) return { ok: false, error: 'Thiếu thông tin ô hoặc rồng cộng hưởng.' };
+    if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
+    if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
+    const send = async () => fetch('/api/portal/me/resonance/assign', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': window.__PORTAL_CSRF__ },
+      body: JSON.stringify({ slot_index: Number(slotIndex), dragon_uid: String(dragonUid) }),
+    });
+    try {
+      let res = await send();
+      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.ok === false) {
+        return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
+      }
+      await window.refreshResonance();
+      return { ok: true, message: data.message || ('✨ Đã đặt rồng vào Ô #' + slotIndex + '!'), data };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
   };
   window.swapDragonSkill = async function(dragonUid, slotIndex, newSkillId, skipSync) {
     if (!dragonUid || slotIndex == null || !newSkillId) return { ok: false, error: 'Thiếu thông tin đổi skill.' };
