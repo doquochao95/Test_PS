@@ -8060,7 +8060,8 @@ window.onArenaOpponentChange = function(keepOverrides) {
     infoEl.innerHTML = '<span style="color:#6ee7b7">✅ Đã nạp <b>' + rKeys.length + '/3 đội</b> (' + loadedCount + ' rồng kèm skill thực chiến) của <b>' + farmEsc(c.name || uid) + '</b>' + (ts ? ' • Cập nhật: ' + farmEsc(ts) : '') + '</span>'
       + (rKeys.length < 3 ? ' <span style="color:var(--muted)">(Trận trước kết thúc sớm nên chưa lộ Đội #' + [1,2,3].filter(n => !rKeys.includes(String(n))).join(', #') + ')</span>' : '');
   }
-  renderCounter(!!keepOverrides);
+  window._ctOptimizedTeams = null;
+  renderCounter(true);
 };
 
 function updateCampaignBarVisibility() {
@@ -8314,10 +8315,12 @@ function onCampaignNodeChange(keepOverrides) {
         });
       });
     }
-    renderCounter(!!keepOverrides);
+    window._ctOptimizedTeams = null;
+    renderCounter(true);
   } else if (node && Array.isArray(node.lanes) && node.lanes.length && (document.getElementById('ct-battle-mode')?.value || 'campaign') === 'campaign') {
     if (!keepOverrides) setEnemyLaneSlots(node.lanes);
-    renderCounter(!!keepOverrides);
+    window._ctOptimizedTeams = null;
+    renderCounter(true);
   }
 }
 
@@ -9039,7 +9042,9 @@ function renderCounter(keepOverrides) {
 
   const srvMode = battleMode === 'campaign' ? 'campaign' : 'arena';
   const srvSquads = (!showOptState && typeof getServerSquadsForMode === 'function') ? getServerSquadsForMode(srvMode) : {};
-  const uidPoolMap = !showOptState ? getOwnedUidPool().map : null;
+  const uidPool = !showOptState ? getOwnedUidPool() : null;
+  const uidPoolMap = uidPool ? uidPool.map : null;
+  const uidPoolList = uidPool ? uidPool.list : [];
 
   const teamResults = enemyTeams.map((enemies, ti) => {
     let bestCombo, rankedPerSlot;
@@ -9049,17 +9054,22 @@ function renderCounter(keepOverrides) {
       rankedPerSlot = [0, 1, 2].map(si =>
         pool.map(d => scoreCandidateForSlot(d, enemies, si, mode, ownedOnly, ctx)).sort((a, b) => b.total - a.total)
       );
+      const localUsed = new Set(usedIds);
       bestCombo = [0, 1, 2].map(si => {
         if (hasOptSnapshot) {
           const snapId = window._ctOptimizedTeams[ti]?.[si];
           const snapD = snapId ? BY_ID[snapId] : null;
-          if (snapD) return scoreCandidateForSlot(snapD, enemies, si, mode, ownedOnly, ctx);
+          if (snapD) { localUsed.add(snapD.id); return scoreCandidateForSlot(snapD, enemies, si, mode, ownedOnly, ctx); }
         }
         const uid = srvSquads[String(ti + 1)]?.[String(si + 1)] || '';
         const inst = (uid && uidPoolMap) ? uidPoolMap.get(uid) : null;
         const sp = inst ? BY_ID[inst.speciesId] : null;
-        if (sp) return scoreCandidateForSlot(sp, enemies, si, mode, ownedOnly, ctx);
-        return rankedPerSlot[si].find(c => !usedIds.has(c.dragon.id)) || rankedPerSlot[si][0];
+        if (sp) { localUsed.add(sp.id); return scoreCandidateForSlot(sp, enemies, si, mode, ownedOnly, ctx); }
+        const ownedFallback = uidPoolList.find(x => BY_ID[x.speciesId] && !localUsed.has(x.speciesId));
+        if (ownedFallback) { localUsed.add(ownedFallback.speciesId); return scoreCandidateForSlot(BY_ID[ownedFallback.speciesId], enemies, si, mode, ownedOnly, ctx); }
+        const staticFallback = pool.find(d => !localUsed.has(d.id)) || pool[0];
+        if (staticFallback) localUsed.add(staticFallback.id);
+        return scoreCandidateForSlot(staticFallback, enemies, si, mode, ownedOnly, ctx);
       });
     }
     const chosen = bestCombo.map((c, si) => {
@@ -9281,6 +9291,23 @@ function renderCounter(keepOverrides) {
       const onKillHealM = /hạ\\s*gục\\s*1\\s*địch/i.test(pasText) ? pasText.match(/hồi\\s*(\\d+)%\\s*HP/i) : null;
       const onKillAtkM = /hạ\\s*gục\\s*1\\s*địch/i.test(pasText) ? pasText.match(/\\+(\\d+)%\\s*ATK/i) : null;
       const deathShieldM = pasText.match(/bị\\s*hạ\\s*gục\\s*tặng\\s*khiên\\s*(\\d+)%/i);
+      const deathReviveM = pasText.match(/ngã\\s*xuống\\s*lần\\s*đầu[^.]*hồi\\s*sinh[^.]*(\\d+)%/i);
+
+      return {
+        hp: effHp,
+        maxHp: effHp,
+        atk: effAtk,
+        spd: effSpd,
+        crit: effCrit,
+        primElem: d.primaryElement,
+        shield: (ctx && ctx.noShieldHeal) ? 0 : Math.round(effHp * startShieldPct),
+        endHealPct: (ctx && ctx.noShieldHeal) ? 0 : (endHealPct + pasHealPct),
+        skillDmgMult,
+        superEffMult,
+        dmgTakenMult,
+        startBurn,
+        lifesteal: lsM ? Number(lsM[1]) / 100 : (/huyết tộc/i.test(pasText) ? 0.18 : 0),
+        entrySpd: entrySpdM ? Number(entrySpdM[1]) : 0,
         entryAtkPct: entryAtkM ? Number(entryAtkM[1]) / 100 : 0,
         lowHpDmgPct: lowHpM ? Number(lowHpM[1]) / 100 : 0,
         rebirthHealPct: rebirthM ? Number(rebirthM[1]) / 100 : (/tái sinh tro tàn/i.test(pasText) ? 0.25 : 0),
