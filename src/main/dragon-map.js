@@ -8926,8 +8926,7 @@ function renderCounter(keepOverrides) {
     });
   };
 
-  const simulateTrioMatch = (myDragons, enDragons, teamIdx, trials, returnBossDmg) => {
-    const baseMy = buildSimSide(myDragons, true, teamIdx, null);
+  const calcPlayerAvgStats = (baseMy, myDragons) => {
     const topAvgRatio = (arr, refArr, getter) => {
       const ratios = arr.map((u, i) => {
         const ref = getter(refArr[i]);
@@ -8937,11 +8936,16 @@ function renderCounter(keepOverrides) {
       const avg = top.length ? (top.reduce((a, b) => a + b, 0) / top.length) : 1;
       return Math.max(0.72, avg);
     };
-    const playerAvgStats = {
+    return {
       hpScale: topAvgRatio(baseMy.map(u => u.maxHp), myDragons, d => Number(d.stats?.hp5 || d.stats?.hp0 || 1)),
       atkScale: topAvgRatio(baseMy.map(u => u.atk), myDragons, d => Number(d.stats?.atk5 || d.stats?.atk0 || 1)),
       spdScale: topAvgRatio(baseMy.map(u => u.spd), myDragons, d => Number(d.stats?.spd || 1)),
     };
+  };
+
+  const simulateTrioMatch = (myDragons, enDragons, teamIdx, trials, returnBossDmg) => {
+    const baseMy = buildSimSide(myDragons, true, teamIdx, null);
+    const playerAvgStats = calcPlayerAvgStats(baseMy, myDragons);
     const baseEn = buildSimSide(enDragons, false, teamIdx, playerAvgStats);
     const dmgRuleMult = (ctx && ctx.noShieldHeal) ? 1.2 : 1.0;
     const noSH = !!(ctx && ctx.noShieldHeal);
@@ -9201,12 +9205,63 @@ function renderCounter(keepOverrides) {
     });
   }
 
+  const explainTeamLowWinrate = (r, teamIdx, winPct) => {
+    if (isBossMode || winPct >= 75) return '';
+    const myDragons = r.chosen.map(c => c.dragon);
+    const enDragons = r.enemies;
+    const baseMy = buildSimSide(myDragons, true, teamIdx, null);
+    const baseEn = buildSimSide(enDragons, false, teamIdx, calcPlayerAvgStats(baseMy, myDragons));
+    const reasons = [];
+
+    const no2x = r.chosen.filter(c => c.m1.bestOff < 2).length;
+    const weakDef = r.chosen.filter(c => c.m1.worstDef >= 2).length;
+    if (no2x > 0) reasons.push('Thiếu chiêu 2x ở ' + no2x + '/' + r.chosen.length + ' slot');
+    if (weakDef > 0) reasons.push('Bị địch khắc 2x ở ' + weakDef + '/' + r.chosen.length + ' slot');
+
+    const myHp = baseMy.reduce((s, u) => s + u.maxHp, 0);
+    const enHp = baseEn.reduce((s, u) => s + u.maxHp, 0);
+    if (enHp > 0 && myHp < enHp * 0.90) {
+      reasons.push('HP tổng thua ' + Math.round((1 - myHp / enHp) * 100) + '% (' + myHp.toLocaleString() + ' vs ' + enHp.toLocaleString() + ')');
+    }
+    const myAtk = baseMy.reduce((s, u) => s + u.atk, 0);
+    const enAtk = baseEn.reduce((s, u) => s + u.atk, 0);
+    if (enAtk > 0 && myAtk < enAtk * 0.90) {
+      reasons.push('ATK tổng thua ' + Math.round((1 - myAtk / enAtk) * 100) + '% (' + myAtk.toLocaleString() + ' vs ' + enAtk.toLocaleString() + ')');
+    }
+    const mySpd = baseMy.length ? baseMy.reduce((s, u) => s + u.spd, 0) / baseMy.length : 0;
+    const enSpd = baseEn.length ? baseEn.reduce((s, u) => s + u.spd, 0) / baseEn.length : 0;
+    if (enSpd > 0 && mySpd + 3 < enSpd) {
+      reasons.push('SPD chậm hơn địch (TB ' + Math.round(mySpd) + ' vs ' + Math.round(enSpd) + ' → dễ bị đánh trước)');
+    }
+
+    const mySynCnt = (r.syns?.list || []).length;
+    const enSynCnt = (calcTeamSynergies(enDragons).list || []).length;
+    if (enSynCnt > mySynCnt) reasons.push('Địch hơn cộng hưởng (' + mySynCnt + ' vs ' + enSynCnt + ')');
+    else if (mySynCnt === 0 && r.chosen.length >= 2) reasons.push('Chưa kích cộng hưởng đội');
+
+    const enPhoenix = baseEn.filter(u => u.phoenixPct > 0 || u.revivePct > 0).length;
+    if (enPhoenix > 0) reasons.push('Địch có ' + enPhoenix + ' rồng hồi sinh');
+    const enDodge = baseEn.filter(u => u.dodgePct > 0).length;
+    if (enDodge > 0) reasons.push('Địch có né đòn');
+    const enShield = baseEn.filter(u => u.titanShield || u.startShield > 0).length;
+    if (enShield > 0 && baseMy.every(u => !u.titanShield && u.startShield === 0)) reasons.push('Địch có khiên đầu trận');
+
+    const unowned = r.chosen.filter(c => !c.dragon.owned).length;
+    if (unowned > 0) reasons.push('Chưa sở hữu ' + unowned + '/' + r.chosen.length + ' rồng');
+    const lowLv = r.chosen.filter(c => c.dragon.owned && (c.dragon.owned.maxLevel || 0) < 25).length;
+    if (lowLv > 0) reasons.push(lowLv + ' rồng dưới Lv.25 (chưa mở đủ 4 skill)');
+
+    if (!reasons.length) reasons.push('Chênh lệch nhỏ, dễ dao động bởi Crit/Choáng/Thứ tự lượt');
+    return '<div style="font-size:11px;color:#fca5a5;margin-top:3px;line-height:1.4">⚠️ <b>Lý do Win thấp:</b> ' + reasons.slice(0, 4).join(' • ') + '</div>';
+  };
+
   const bossEstDmg = isBossMode ? simulateTrioMatch(teamResults[0].chosen.map(c => c.dragon), teamResults[0].enemies, 0, 120, true) : 0;
   const teamWinProbs = isBossMode ? [1] : teamResults.map((r, ti) => simulateTrioMatch(r.chosen.map(c => c.dragon), r.enemies, ti, 160));
   const totalWinProb = calcTotalWinFromTeamProbs(teamWinProbs);
   const totalWinPct = Math.round((totalWinProb || 0) * 100);
   const winColor = (pct) => pct >= 65 ? 'var(--green)' : (pct >= 45 ? 'var(--gold-light)' : 'var(--red)');
   const hasRealEnemyStats = enemyTeams.some(t => t.some(e => e._cachedUnit && e._cachedUnit.max_hp > 0));
+  const singleLowWinHtml = numTeams === 1 ? explainTeamLowWinrate(teamResults[0], 0, Math.round((teamWinProbs[0] || 0) * 100)) : '';
 
   document.getElementById('ct-summary').innerHTML =
     'Khắc hoàn hảo: <b style="color:var(--green)">' + perfectCount + '/' + totalSlots + '</b> • Có chiêu 2x: <b style="color:var(--gold)">' + off2xCount + '/' + totalSlots + '</b>' +
@@ -9215,7 +9270,7 @@ function renderCounter(keepOverrides) {
       ? (' • 💥 Sát thương Boss ước tính: <b style="color:#fb923c">~' + bossEstDmg.toLocaleString() + '</b>')
       : (' • 🏆 ' + (numTeams === 3 ? 'Thắng Bo3' : 'Tỉ lệ thắng') + ': <b style="color:' + winColor(totalWinPct) + '">' + totalWinPct + '%</b>')) +
     ' <span style="font-size:10.5px;color:var(--muted)">(' + (hasRealEnemyStats ? 'chỉ số thực chiến' : 'ước lượng') + ')</span>' +
-    ctSaveHtml + arenaRuleHtml + singleSynHtml;
+    ctSaveHtml + arenaRuleHtml + singleSynHtml + singleLowWinHtml;
 
   const mgEl = document.getElementById('matchup-grid');
   if (numTeams === 1) {
@@ -9231,6 +9286,7 @@ function renderCounter(keepOverrides) {
       const oCnt = r.chosen.filter(c => c.m1.bestOff === 2).length;
       const tCp = r.chosen.reduce((s, c) => s + (c.dragon.owned?.bestCp || 0), 0);
       const tWinPct = Math.round((teamWinProbs[ti] || 0) * 100);
+      const lowWinHtml = explainTeamLowWinrate(r, ti, tWinPct);
       const cardsHtml = r.chosen.map((c, si) => renderCounterCard(c, r.enemies, si, ti * 3 + si, r.rankedPerSlot)).join('');
       return '<div class="ai-team-block">' +
         '<div class="ai-team-head" style="flex-direction:column;align-items:flex-start">' +
@@ -9239,6 +9295,7 @@ function renderCounter(keepOverrides) {
             '<span style="font-size:11.5px;color:var(--muted)">Khắc hoàn hảo: <b style="color:var(--green)">' + pCnt + '/3</b> • Có chiêu 2x: <b style="color:var(--gold)">' + oCnt + '/3</b>' + (tCp > 0 ? ' • CP thật: <b style="color:var(--gold-light)">⚡ ' + tCp.toLocaleString() + '</b>' : '') + ' • 🏆 Win: <b style="color:' + winColor(tWinPct) + '">' + tWinPct + '%</b></span>' +
           '</div>' +
           renderSynergyBadgesHtml(r.syns) +
+          lowWinHtml +
         '</div>' +
         '<div class="matchup-grid">' + cardsHtml + '</div>' +
       '</div>';
