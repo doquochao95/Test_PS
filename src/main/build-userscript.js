@@ -192,6 +192,58 @@ function buildUserscript() {
 (function() {
   let _liveSyncInFlight = null;
   let _lastDragonCatalogSig = '';
+  async function ensurePortalCsrf(forceRefresh) {
+    if (forceRefresh) window.__PORTAL_CSRF__ = '';
+    if (window.__PORTAL_CSRF__) return window.__PORTAL_CSRF__;
+    const saveTok = (tok) => {
+      const t = String(tok || '').trim();
+      if (!t) return '';
+      window.__PORTAL_CSRF__ = t;
+      try { localStorage.setItem('dr_portal_csrf_v1', t); } catch (e) {}
+      return t;
+    };
+    try {
+      const ckStr = String(document.cookie || '') + ';' + String((window.parent && window.parent.document && window.parent.document.cookie) || '');
+      const cm = ckStr.match(/(?:^|;\\s*)(?:dr_csrf|csrf_token|csrftoken|XSRF-TOKEN)=([^;]+)/i);
+      if (cm && cm[1]) return saveTok(decodeURIComponent(cm[1]));
+    } catch (e) {}
+    if (!forceRefresh) {
+      try {
+        const cap = window.parent && window.parent.__DR_CAPTURED_CSRF__;
+        if (cap) return saveTok(cap);
+      } catch (e) {}
+      try {
+        const cached = localStorage.getItem('dr_portal_csrf_v1');
+        if (cached) return saveTok(cached);
+      } catch (e) {}
+    }
+    try {
+      const pDoc = window.parent && window.parent.document;
+      const meta = pDoc && pDoc.querySelector('meta[name="csrf-token"], meta[name="csrf_token"], input[name="csrf_token"]');
+      const mv = meta && (meta.content || meta.value);
+      if (mv) return saveTok(mv);
+    } catch (e) {}
+    try {
+      const rMe = await fetch('/api/portal/me', { credentials: 'include', cache: 'no-store' });
+      const hdrTok = rMe.headers && (rMe.headers.get('x-csrf-token') || rMe.headers.get('x-csrftoken'));
+      if (hdrTok) return saveTok(hdrTok);
+      if (rMe.ok) {
+        const m = await rMe.json().catch(() => null);
+        const tok = m && (m.csrf_token || m.csrf || m.token || m.player?.csrf_token);
+        if (tok) return saveTok(tok);
+      }
+    } catch (e) {}
+    try {
+      const rHtml = await fetch('/portal?tab=my', { credentials: 'include', cache: 'no-store' });
+      if (rHtml.ok) {
+        const html = await rHtml.text();
+        const hm = html.match(/csrf[_-]?token["']?\\s*[:=]\\s*["']([a-f0-9]{16,}|[^"'\\s<]+)["']/i)
+          || html.match(/<meta[^>]+name=["']csrf[-_]?token["'][^>]+content=["']([^"']+)["']/i);
+        if (hm && hm[1]) return saveTok(hm[1]);
+      }
+    } catch (e) {}
+    return '';
+  }
   async function liveSyncPortal(manual) {
     if (_liveSyncInFlight) return _liveSyncInFlight;
     _liveSyncInFlight = (async () => {
@@ -234,7 +286,13 @@ function buildUserscript() {
         if (rMe.ok) {
           const me = await rMe.json();
           if (me && (me.logged_in || me.player || (Array.isArray(me.dragons) && me.dragons.length))) {
-            if (me.csrf_token) window.__PORTAL_CSRF__ = me.csrf_token;
+            if (me.csrf_token || me.csrf) {
+              const tk = String(me.csrf_token || me.csrf);
+              window.__PORTAL_CSRF__ = tk;
+              try { localStorage.setItem('dr_portal_csrf_v1', tk); } catch (e) {}
+            } else {
+              await ensurePortalCsrf(false);
+            }
             if (me.team_slots) window.__PORTAL_TEAM_SLOTS__ = me.team_slots;
             window.__PORTAL_PLAYER__ = me.player || null;
             window.__PORTAL_ORBS__ = me.orbs || me.orb_inventory || me.dragon_orbs || me.player?.orbs || window.__PORTAL_ORBS__ || null;
@@ -740,6 +798,7 @@ function buildUserscript() {
   window.saveArenaSquadsToPortal = (teams, opts) => window.savePortalSquads(teams, Object.assign({}, opts, { mode: 'arena' }));
   window.saveExactSquadsToPortal = async function(mode, squadsObj) {
     const m = mode === 'campaign' ? 'campaign' : 'arena';
+    if (!window.__PORTAL_CSRF__) await ensurePortalCsrf(false);
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
     const endpoint = '/api/portal/me/' + m + '/squads';
@@ -751,7 +810,7 @@ function buildUserscript() {
     });
     try {
       let res = await send();
-      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      if (res.status === 403) { await ensurePortalCsrf(true); res = await send(); }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
         return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
@@ -859,6 +918,7 @@ function buildUserscript() {
   };
 
   async function postPortalEmptyAction(url, fallbackMsg, skipSync) {
+    if (!window.__PORTAL_CSRF__) await ensurePortalCsrf(false);
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
     const doPost = () => fetch(url, {
@@ -872,7 +932,7 @@ function buildUserscript() {
     });
     let resp = await doPost();
     if (resp.status === 403) {
-      await liveSyncPortal(false);
+      await ensurePortalCsrf(true);
       resp = await doPost();
     }
     let data = null;
@@ -918,6 +978,7 @@ function buildUserscript() {
   window.summonDragonFromOrbs = async function(speciesId) {
     const sid = String(speciesId || '').trim().padStart(3, '0');
     if (!sid || sid === '000') return { ok: false, error: 'Thiếu species_id.' };
+    if (!window.__PORTAL_CSRF__) await ensurePortalCsrf(false);
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
     const send = async () => fetch('/api/portal/me/dragons/summon', {
@@ -932,7 +993,7 @@ function buildUserscript() {
     });
     try {
       let res = await send();
-      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      if (res.status === 403) { await ensurePortalCsrf(true); res = await send(); }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
         return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
@@ -945,6 +1006,7 @@ function buildUserscript() {
   };
   window.setDragonHabitat = async function(dragonUid, habitatId, skipSync) {
     if (!dragonUid) return { ok: false, error: 'Thiếu dragon_uid.' };
+    if (!window.__PORTAL_CSRF__) await ensurePortalCsrf(false);
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
     const payload = { habitat_id: (habitatId == null || habitatId === '') ? null : Number(habitatId) };
@@ -960,7 +1022,7 @@ function buildUserscript() {
     });
     try {
       let res = await send();
-      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      if (res.status === 403) { await ensurePortalCsrf(true); res = await send(); }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
         return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
@@ -1007,6 +1069,7 @@ function buildUserscript() {
   };
   window.temperDragon = async function(dragonUid, statKey, steps) {
     if (!dragonUid || !statKey) return { ok: false, error: 'Thiếu thông tin rèn Huyết Mạch.' };
+    if (!window.__PORTAL_CSRF__) await ensurePortalCsrf(false);
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
     const stSteps = Math.max(1, parseInt(steps, 10) || 1);
@@ -1022,7 +1085,7 @@ function buildUserscript() {
     });
     try {
       let res = await send();
-      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      if (res.status === 403) { await ensurePortalCsrf(true); res = await send(); }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
         return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
@@ -1036,6 +1099,7 @@ function buildUserscript() {
   };
   window.equipDragonPerk = async function(dragonUid, perkType) {
     if (!dragonUid || !perkType) return { ok: false, error: 'Thiếu thông tin khảm/nâng Ngọc.' };
+    if (!window.__PORTAL_CSRF__) await ensurePortalCsrf(false);
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
     const send = async () => fetch('/api/portal/me/dragons/' + encodeURIComponent(dragonUid) + '/perk/equip', {
@@ -1050,7 +1114,7 @@ function buildUserscript() {
     });
     try {
       let res = await send();
-      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      if (res.status === 403) { await ensurePortalCsrf(true); res = await send(); }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
         return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
@@ -1064,6 +1128,7 @@ function buildUserscript() {
   };
   window.unequipDragonPerk = async function(dragonUid, slotIndex) {
     if (!dragonUid || slotIndex == null) return { ok: false, error: 'Thiếu thông tin tháo Ngọc.' };
+    if (!window.__PORTAL_CSRF__) await ensurePortalCsrf(false);
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
     const send = async () => fetch('/api/portal/me/dragons/' + encodeURIComponent(dragonUid) + '/perk/unequip', {
@@ -1078,7 +1143,7 @@ function buildUserscript() {
     });
     try {
       let res = await send();
-      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      if (res.status === 403) { await ensurePortalCsrf(true); res = await send(); }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
         return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
@@ -1109,6 +1174,7 @@ function buildUserscript() {
   };
   window.trainDragonSkill = async function(dragonUid, slotIndex) {
     if (!dragonUid || slotIndex == null) return { ok: false, error: 'Thiếu thông tin luyện skill.' };
+    if (!window.__PORTAL_CSRF__) await ensurePortalCsrf(false);
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
     const send = async () => fetch('/api/portal/me/dragons/' + encodeURIComponent(dragonUid) + '/skill/train', {
@@ -1119,7 +1185,7 @@ function buildUserscript() {
     });
     try {
       let res = await send();
-      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      if (res.status === 403) { await ensurePortalCsrf(true); res = await send(); }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
         return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
@@ -1133,6 +1199,7 @@ function buildUserscript() {
   };
   window.feedDragon = async function(dragonUid, levels) {
     if (!dragonUid) return { ok: false, error: 'Thiếu dragon_uid.' };
+    if (!window.__PORTAL_CSRF__) await ensurePortalCsrf(false);
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
     const lvCount = Math.max(1, parseInt(levels, 10) || 1);
@@ -1144,7 +1211,7 @@ function buildUserscript() {
     });
     try {
       let res = await send();
-      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      if (res.status === 403) { await ensurePortalCsrf(true); res = await send(); }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
         return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
@@ -1205,6 +1272,7 @@ function buildUserscript() {
   };
   window.assignResonanceSlot = async function(slotIndex, dragonUid) {
     if (slotIndex == null || !dragonUid) return { ok: false, error: 'Thiếu thông tin ô hoặc rồng cộng hưởng.' };
+    if (!window.__PORTAL_CSRF__) await ensurePortalCsrf(false);
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
     const send = async () => fetch('/api/portal/me/resonance/assign', {
@@ -1215,7 +1283,7 @@ function buildUserscript() {
     });
     try {
       let res = await send();
-      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      if (res.status === 403) { await ensurePortalCsrf(true); res = await send(); }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
         return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
@@ -1228,6 +1296,7 @@ function buildUserscript() {
   };
   window.swapDragonSkill = async function(dragonUid, slotIndex, newSkillId, skipSync) {
     if (!dragonUid || slotIndex == null || !newSkillId) return { ok: false, error: 'Thiếu thông tin đổi skill.' };
+    if (!window.__PORTAL_CSRF__) await ensurePortalCsrf(false);
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
     const send = async () => fetch('/api/portal/me/dragons/' + encodeURIComponent(dragonUid) + '/skill/swap', {
@@ -1238,7 +1307,7 @@ function buildUserscript() {
     });
     try {
       let res = await send();
-      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      if (res.status === 403) { await ensurePortalCsrf(true); res = await send(); }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
         return { ok: false, error: data.detail || data.message || data.error || ('HTTP ' + res.status) };
@@ -1266,6 +1335,7 @@ function buildUserscript() {
     return { ok: true, message: 'Đã đổi xong ' + done + ' skill!' };
   };
   window.plantFarm = async function(cropType, slotIndex, garden) {
+    if (!window.__PORTAL_CSRF__) await ensurePortalCsrf(false);
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Chưa đăng nhập Portal (thiếu CSRF token).' };
     if (garden === 'all' && (slotIndex == null || slotIndex === '')) {
@@ -1296,7 +1366,7 @@ function buildUserscript() {
     });
     try {
       let res = await send();
-      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      if (res.status === 403) { await ensurePortalCsrf(true); res = await send(); }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
         if (data && data.code === 'NEED_CAPTCHA') {
@@ -1340,11 +1410,18 @@ function buildUserscript() {
     if (typeof window.renderFarmTab === 'function') window.renderFarmTab();
     if (typeof window.renderIslandTab === 'function') window.renderIslandTab();
     if (typeof window.openCaptchaModal === 'function') window.openCaptchaModal();
+    try {
+      window.parent.postMessage({
+        type: 'DR_CAPTCHA_NOTIFY',
+        text: window.__PORTAL_CAPTCHA__?.instruction || window.__PORTAL_CAPTCHA__?.error || 'Auto đã tạm dừng — bấm để nhập CAPTCHA!',
+      }, '*');
+    } catch (e) {}
   };
 
   window.verifyHarvestCaptcha = async function(answer, resumeAuto) {
     const ans = String(answer || '').trim();
     if (!ans) return { ok: false, error: 'Vui lòng nhập mã xác minh trong ảnh.' };
+    if (!window.__PORTAL_CSRF__) await ensurePortalCsrf(false);
     if (!window.__PORTAL_CSRF__) await liveSyncPortal(false);
     if (!window.__PORTAL_CSRF__) return { ok: false, error: 'Thiếu CSRF token.' };
     const send = async () => fetch('/api/portal/me/harvest_guard/verify', {
@@ -1355,7 +1432,7 @@ function buildUserscript() {
     });
     try {
       let res = await send();
-      if (res.status === 403) { await liveSyncPortal(false); res = await send(); }
+      if (res.status === 403) { await ensurePortalCsrf(true); res = await send(); }
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.ok === false) {
         if (data && data.captcha) {
@@ -2247,6 +2324,7 @@ function buildUserscript() {
 // @description  Tích hợp Sơ Đồ Phả Hệ, Lộ Trình Lai, Ghép Cặp Ngược, Khắc Chế 3v3 (Ma trận 12x12) & Hồ Sơ đồng bộ real-time ngay trên Dragon Realm Web Portal
 // @match        https://daoverse.duckdns.org/*
 // @grant        GM_xmlhttpRequest
+// @grant        GM_notification
 // @grant        unsafeWindow
 // @connect      vcxroiwdbmrosvtzbiwv.supabase.co
 // @connect      *
@@ -2514,6 +2592,18 @@ function buildUserscript() {
     pageWin.__DR_ARENA_FETCH_HOOKED__ = true;
     const _origFetch = _rawFetch;
     pageWin.fetch = async function(input, init) {
+      try {
+        const hdrs = init && init.headers;
+        let csrfHdr = '';
+        if (hdrs) {
+          if (typeof hdrs.get === 'function') csrfHdr = hdrs.get('x-csrf-token') || hdrs.get('X-CSRF-Token') || '';
+          else if (typeof hdrs === 'object') csrfHdr = hdrs['x-csrf-token'] || hdrs['X-CSRF-Token'] || '';
+        }
+        if (csrfHdr) {
+          pageWin.__DR_CAPTURED_CSRF__ = String(csrfHdr);
+          try { localStorage.setItem('dr_portal_csrf_v1', String(csrfHdr)); } catch (e) {}
+        }
+      } catch (e) {}
       const res = await _origFetch(input, init);
       try {
         const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
@@ -2760,7 +2850,41 @@ function buildUserscript() {
     } catch (e) {}
   }
 
-  function tryUnlockBgmOnGesture() {
+  const _bgmBlobCache = Object.create(null);
+  const _bgmBlobPending = Object.create(null);
+  let _bgmPlaySeq = 0;
+
+  function resolveBgmPlayableSrc(url) {
+    if (!url) return Promise.resolve('');
+    if (url.startsWith('blob:') || url.startsWith('data:') || url.startsWith(location.origin + '/')) {
+      return Promise.resolve(url);
+    }
+    if (_bgmBlobCache[url]) return Promise.resolve(_bgmBlobCache[url]);
+    if (_bgmBlobPending[url]) return _bgmBlobPending[url];
+    if (typeof GM_xmlhttpRequest !== 'function') return Promise.resolve(url);
+    _bgmBlobPending[url] = new Promise((resolve, reject) => {
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url,
+        responseType: 'blob',
+        onload: (res) => {
+          delete _bgmBlobPending[url];
+          if (res.status >= 200 && res.status < 300 && res.response) {
+            const bUrl = URL.createObjectURL(res.response);
+            _bgmBlobCache[url] = bUrl;
+            resolve(bUrl);
+          } else {
+            reject(new Error('HTTP ' + res.status));
+          }
+        },
+        onerror: () => { delete _bgmBlobPending[url]; reject(new Error('Network error')); },
+        ontimeout: () => { delete _bgmBlobPending[url]; reject(new Error('Timeout')); },
+      });
+    });
+    return _bgmBlobPending[url];
+  }
+
+  async function tryUnlockBgmOnGesture() {
     if (!bgmUnlockArmed) return;
     if (!isCustomBgmActive() || !bgmCfg.enabled) {
       disarmAutoplayUnlock();
@@ -2770,7 +2894,15 @@ function buildUserscript() {
     const track = bgmTracks[bgmTrackIdx] || bgmTracks[0];
     if (!track) return;
     bgmAudio.volume = bgmCfg.volume;
-    if (bgmAudio.src !== track.url) bgmAudio.src = track.url;
+    const seq = ++_bgmPlaySeq;
+    try {
+      const srcUrl = await resolveBgmPlayableSrc(track.url);
+      if (seq !== _bgmPlaySeq || !bgmCfg.enabled) return;
+      if (bgmAudio.src !== srcUrl) {
+        bgmAudio.src = srcUrl;
+        bgmAudio.dataset.origSrc = track.url;
+      }
+    } catch (e) { return; }
     const p = bgmAudio.play();
     if (p && typeof p.then === 'function') {
       p.then(() => {
@@ -2794,7 +2926,7 @@ function buildUserscript() {
     bindIframeAutoplayUnlock();
   }
 
-  function playCurrentBgmTrack(forceReload) {
+  async function playCurrentBgmTrack(forceReload) {
     if (!isCustomBgmActive()) {
       bgmAudio.pause();
       renderBgmPanel();
@@ -2814,8 +2946,20 @@ function buildUserscript() {
     bgmCfg.currentUrl = track.url;
     saveBgmCfg();
     bgmAudio.volume = bgmCfg.volume;
-    if (forceReload || bgmAudio.src !== track.url) {
-      bgmAudio.src = track.url;
+    const seq = ++_bgmPlaySeq;
+    if (forceReload || bgmAudio.dataset.origSrc !== track.url || !bgmAudio.src) {
+      try {
+        const srcUrl = await resolveBgmPlayableSrc(track.url);
+        if (seq !== _bgmPlaySeq || !bgmCfg.enabled) return;
+        bgmAudio.src = srcUrl;
+        bgmAudio.dataset.origSrc = track.url;
+      } catch (err) {
+        if (seq !== _bgmPlaySeq) return;
+        bgmStatusText = 'Lỗi tải nhạc: ' + (err && err.message ? err.message : 'không tải được file');
+        updateBgmDockBtn();
+        renderBgmPanel();
+        return;
+      }
     }
     const p = bgmAudio.play();
     if (p && typeof p.then === 'function') {
@@ -3715,6 +3859,34 @@ function buildUserscript() {
       else if (cmd === 'closePanel') { if (bgmPanelOpen) toggleBgmPanel(false); }
       else if (cmd === 'sync') broadcastBgmState();
     } else if (e.data && e.data.type === 'DR_SYNC_ARENA_CLOUD') syncSharedArenaCacheFromSupabase(!!e.data.force);
+    else if (e.data && e.data.type === 'DR_CAPTCHA_NOTIFY') {
+      const now = Date.now();
+      if (!window.__DR_LAST_CAPTCHA_NOTIF_AT__ || (now - window.__DR_LAST_CAPTCHA_NOTIF_AT__) > 4000) {
+        window.__DR_LAST_CAPTCHA_NOTIF_AT__ = now;
+        const msg = String(e.data.text || 'Cần xác minh người thật để tiếp tục Auto!');
+        const focusPortal = () => {
+          try { pageWin.focus(); } catch (err) {}
+          try { window.focus(); } catch (err) {}
+          try { if (overlay && overlay.style.display !== 'flex') openOverlay(); } catch (err) {}
+        };
+        if (typeof GM_notification === 'function') {
+          try {
+            GM_notification({
+              title: '🛡️ Dragon Realm — Cần CAPTCHA!',
+              text: msg,
+              timeout: 0,
+              highlight: true,
+              onclick: focusPortal,
+            });
+          } catch (err) {}
+        } else if (typeof Notification === 'function' && Notification.permission === 'granted') {
+          try {
+            const n = new Notification('🛡️ Dragon Realm — Cần CAPTCHA!', { body: msg });
+            n.onclick = focusPortal;
+          } catch (err) {}
+        }
+      }
+    }
     else if (e.data && e.data.type === 'DR_AUTO_STATUS') {
       const m = e.data.modes;
       if (m && m.needCaptcha) {
