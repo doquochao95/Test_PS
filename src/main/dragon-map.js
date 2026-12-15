@@ -950,6 +950,14 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
   flex-direction: column;
   gap: 14px;
 }
+#ct-campaign-bar, #ct-arena-bar, #ct-abyss-bar {
+  flex-shrink: 0;
+  border-radius: 0 !important;
+  border-top: none !important;
+  border-left: none !important;
+  border-right: none !important;
+  padding: 8px 16px !important;
+}
 .enemy-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1629,34 +1637,34 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
         <button id="btn-portal-import" onclick="openPortalImportModal()" style="background:rgba(16,185,129,0.16);border-color:rgba(52,211,153,0.45);color:#6ee7b7">📥 Đồng bộ Portal</button>
         <button onclick="toggleMatrix()">📊 Ma trận 12×12</button>
       </div>
+      <div id="ct-campaign-bar" style="display:none;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 12px;flex-direction:column;gap:8px">
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">
+          <span style="font-size:12px;font-weight:700;color:var(--gold-light)">🗺️ Chương &amp; Ải Campaign:</span>
+          <select id="ct-camp-map" onchange="onCampaignMapChange()" style="min-width:220px"></select>
+          <select id="ct-camp-node" onchange="onCampaignNodeChange()" style="min-width:220px"></select>
+          <button type="button" onclick="syncArenaCloudNow()" style="background:rgba(16,185,129,.16);color:#6ee7b7;border:1px solid rgba(52,211,153,.45);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11.5px;font-weight:700">🔄 Đồng bộ Cloud</button>
+          <span id="ct-camp-cloud-status" style="font-size:11px;color:var(--muted)"></span>
+          <span id="ct-camp-loading" style="font-size:11.5px;color:var(--muted)"></span>
+        </div>
+        <div id="ct-camp-info" style="font-size:11.5px;color:var(--muted);line-height:1.45"></div>
+      </div>
+      <div id="ct-arena-bar" style="display:none;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 12px;flex-direction:column;gap:6px">
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">
+          <span style="font-size:12px;font-weight:700;color:var(--gold-light)">🏟️ Đối thủ Arena:</span>
+          <select id="ct-arena-opp" onchange="onArenaOpponentChange()" style="min-width:280px"></select>
+          <button type="button" onclick="syncArenaCloudNow()" style="background:rgba(16,185,129,.16);color:#6ee7b7;border:1px solid rgba(52,211,153,.45);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11.5px;font-weight:700">🔄 Đồng bộ Cloud</button>
+          <span id="ct-arena-cloud-status" style="font-size:11px;color:var(--muted)"></span>
+        </div>
+        <div id="ct-arena-opp-info" style="font-size:11.5px;color:var(--muted)"></div>
+      </div>
+      <div id="ct-abyss-bar" style="display:none;background:var(--panel);border:1px solid rgba(167,139,250,.45);border-radius:10px;padding:10px 12px;flex-direction:column;gap:6px">
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between">
+          <span id="ct-abyss-title" style="font-size:12px;font-weight:700;color:#c4b5fd">🗼 Vực Thẳm Vô Tận (Abyss)</span>
+          <button type="button" onclick="applyAbyssFloorToCounter(true)" style="background:rgba(167,139,250,.18);color:#e9d5ff;border:1px solid rgba(167,139,250,.45);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11.5px;font-weight:700">🔄 Nạp địch tầng hiện tại</button>
+        </div>
+        <div id="ct-abyss-info" style="font-size:11.5px;color:var(--muted);line-height:1.45"></div>
+      </div>
       <div class="counter-body">
-        <div id="ct-campaign-bar" style="display:none;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 12px;flex-direction:column;gap:8px">
-          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">
-            <span style="font-size:12px;font-weight:700;color:var(--gold-light)">🗺️ Chương &amp; Ải Campaign:</span>
-            <select id="ct-camp-map" onchange="onCampaignMapChange()" style="min-width:220px"></select>
-            <select id="ct-camp-node" onchange="onCampaignNodeChange()" style="min-width:220px"></select>
-            <button type="button" onclick="syncArenaCloudNow()" style="background:rgba(16,185,129,.16);color:#6ee7b7;border:1px solid rgba(52,211,153,.45);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11.5px;font-weight:700">🔄 Đồng bộ Cloud</button>
-            <span id="ct-camp-cloud-status" style="font-size:11px;color:var(--muted)"></span>
-            <span id="ct-camp-loading" style="font-size:11.5px;color:var(--muted)"></span>
-          </div>
-          <div id="ct-camp-info" style="font-size:11.5px;color:var(--muted);line-height:1.45"></div>
-        </div>
-        <div id="ct-arena-bar" style="display:none;background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 12px;flex-direction:column;gap:6px">
-          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px">
-            <span style="font-size:12px;font-weight:700;color:var(--gold-light)">🏟️ Đối thủ Arena:</span>
-            <select id="ct-arena-opp" onchange="onArenaOpponentChange()" style="min-width:280px"></select>
-            <button type="button" onclick="syncArenaCloudNow()" style="background:rgba(16,185,129,.16);color:#6ee7b7;border:1px solid rgba(52,211,153,.45);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11.5px;font-weight:700">🔄 Đồng bộ Cloud</button>
-            <span id="ct-arena-cloud-status" style="font-size:11px;color:var(--muted)"></span>
-          </div>
-          <div id="ct-arena-opp-info" style="font-size:11.5px;color:var(--muted)"></div>
-        </div>
-        <div id="ct-abyss-bar" style="display:none;background:var(--panel);border:1px solid rgba(167,139,250,.45);border-radius:10px;padding:10px 12px;flex-direction:column;gap:6px">
-          <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;justify-content:space-between">
-            <span id="ct-abyss-title" style="font-size:12px;font-weight:700;color:#c4b5fd">🗼 Vực Thẳm Vô Tận (Abyss)</span>
-            <button type="button" onclick="applyAbyssFloorToCounter(true)" style="background:rgba(167,139,250,.18);color:#e9d5ff;border:1px solid rgba(167,139,250,.45);border-radius:6px;padding:4px 10px;cursor:pointer;font-size:11.5px;font-weight:700">🔄 Nạp địch tầng hiện tại</button>
-          </div>
-          <div id="ct-abyss-info" style="font-size:11.5px;color:var(--muted);line-height:1.45"></div>
-        </div>
         <div id="matrix-wrap" class="matrix-box" style="display:none"></div>
         <div>
           <div id="ct-enemy-heading" style="font-size:12px;font-weight:700;color:var(--red);margin-bottom:6px;text-transform:uppercase;letter-spacing:.6px">🎯 Chọn Đội Hình Đối Phương (3 Rồng)</div>

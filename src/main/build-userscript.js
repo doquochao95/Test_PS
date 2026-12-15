@@ -2246,14 +2246,18 @@ function buildUserscript() {
 // @version      1.0.0
 // @description  Tích hợp Sơ Đồ Phả Hệ, Lộ Trình Lai, Ghép Cặp Ngược, Khắc Chế 3v3 (Ma trận 12x12) & Hồ Sơ đồng bộ real-time ngay trên Dragon Realm Web Portal
 // @match        https://daoverse.duckdns.org/*
-// @grant        none
+// @grant        GM_xmlhttpRequest
+// @grant        unsafeWindow
+// @connect      vcxroiwdbmrosvtzbiwv.supabase.co
+// @connect      *
 // @run-at       document-idle
 // ==/UserScript==
 
 (function () {
   'use strict';
-  if (window.__DR_HELPER_INSTALLED__) return;
-  window.__DR_HELPER_INSTALLED__ = true;
+  const pageWin = (typeof unsafeWindow !== 'undefined') ? unsafeWindow : window;
+  if (pageWin.__DR_HELPER_INSTALLED__) return;
+  pageWin.__DR_HELPER_INSTALLED__ = true;
 
   let iframe = null;
   const ARENA_CACHE_KEY = 'dr_arena_opp_cache_v1';
@@ -2269,13 +2273,40 @@ function buildUserscript() {
     return { url, key, configured: !!(url && key) };
   }
 
-  const _rawFetch = typeof window.fetch === 'function' ? window.fetch.bind(window) : null;
+  const _rawFetch = typeof pageWin.fetch === 'function' ? pageWin.fetch.bind(pageWin) : (typeof window.fetch === 'function' ? window.fetch.bind(window) : null);
+
+  function _supaRequest(url, opts) {
+    const o = opts || {};
+    if (typeof GM_xmlhttpRequest === 'function') {
+      return new Promise((resolve, reject) => {
+        GM_xmlhttpRequest({
+          method: o.method || 'GET',
+          url,
+          headers: o.headers || {},
+          data: o.body != null ? o.body : undefined,
+          onload: (res) => {
+            const txt = res.responseText || '';
+            resolve({
+              ok: res.status >= 200 && res.status < 300,
+              status: res.status,
+              text: async () => txt,
+              json: async () => JSON.parse(txt || 'null'),
+            });
+          },
+          onerror: (err) => reject(new Error(err?.error || 'Network error')),
+          ontimeout: () => reject(new Error('Timeout')),
+        });
+      });
+    }
+    if (!_rawFetch) return Promise.reject(new Error('No fetch'));
+    return _rawFetch(url, o);
+  }
 
   async function pushArenaOpponentToSupabase(key, entry) {
     const cfg = getSupabaseCfg();
-    if (!cfg.configured || !_rawFetch || !entry || !entry.rounds) return;
+    if (!cfg.configured || !entry || !entry.rounds) return;
     try {
-      await _rawFetch(cfg.url + '/rest/v1/rpc/upsert_arena_opponent', {
+      await _supaRequest(cfg.url + '/rest/v1/rpc/upsert_arena_opponent', {
         method: 'POST',
         headers: {
           'apikey': cfg.key,
@@ -2295,11 +2326,11 @@ function buildUserscript() {
   let _lastCloudSyncAt = 0;
   async function syncSharedArenaCacheFromSupabase(force) {
     const cfg = getSupabaseCfg();
-    if (!cfg.configured || !_rawFetch) return;
+    if (!cfg.configured) return;
     if (!force && (Date.now() - _lastCloudSyncAt) < 12000) return;
     _lastCloudSyncAt = Date.now();
     try {
-      const res = await _rawFetch(cfg.url + '/rest/v1/arena_opponent_cache?select=user_id,name,elo,rounds,updated_at&order=updated_at.desc&limit=300', {
+      const res = await _supaRequest(cfg.url + '/rest/v1/arena_opponent_cache?select=user_id,name,elo,rounds,updated_at&order=updated_at.desc&limit=300', {
         method: 'GET',
         headers: {
           'apikey': cfg.key,
@@ -2479,10 +2510,10 @@ function buildUserscript() {
     }
   };
 
-  if (_rawFetch && !window.__DR_ARENA_FETCH_HOOKED__) {
-    window.__DR_ARENA_FETCH_HOOKED__ = true;
+  if (_rawFetch && !pageWin.__DR_ARENA_FETCH_HOOKED__) {
+    pageWin.__DR_ARENA_FETCH_HOOKED__ = true;
     const _origFetch = _rawFetch;
-    window.fetch = async function(input, init) {
+    pageWin.fetch = async function(input, init) {
       const res = await _origFetch(input, init);
       try {
         const url = typeof input === 'string' ? input : (input && input.url ? input.url : '');
@@ -2623,7 +2654,7 @@ function buildUserscript() {
   }
 
   function detectPortalOriginalBgmOn() {
-    const da = window.DragonAudio;
+    const da = pageWin.DragonAudio;
     if (da) {
       try {
         if (typeof _daOrig.isBgmEnabled === 'function') return !!_daOrig.isBgmEnabled.call(da);
@@ -2645,7 +2676,7 @@ function buildUserscript() {
   }
 
   function silenceOriginalBgm() {
-    const da = window.DragonAudio;
+    const da = pageWin.DragonAudio;
     if (!da) return;
     let stoppedDirectly = false;
     try {
@@ -2668,7 +2699,7 @@ function buildUserscript() {
   }
 
   function resumeOriginalBgmIfNeeded() {
-    const da = window.DragonAudio;
+    const da = pageWin.DragonAudio;
     if (!da) return;
     try {
       if (typeof _daOrig.setBgmEnabled === 'function') _daOrig.setBgmEnabled.call(da, true);
@@ -2842,10 +2873,10 @@ function buildUserscript() {
 
   function toggleCustomBgm() {
     if (!isCustomBgmActive()) {
-      if (window.DragonAudio && typeof _daOrig.toggleBgm === 'function') {
-        _daOrig.toggleBgm.call(window.DragonAudio);
-      } else if (window.DragonAudio && typeof window.DragonAudio.toggleBgm === 'function') {
-        window.DragonAudio.toggleBgm();
+      if (pageWin.DragonAudio && typeof _daOrig.toggleBgm === 'function') {
+        _daOrig.toggleBgm.call(pageWin.DragonAudio);
+      } else if (pageWin.DragonAudio && typeof pageWin.DragonAudio.toggleBgm === 'function') {
+        pageWin.DragonAudio.toggleBgm();
       }
       setTimeout(() => { broadcastBgmState(); }, 60);
       return;
@@ -2889,7 +2920,7 @@ function buildUserscript() {
   });
 
   function hookDragonAudio() {
-    const da = window.DragonAudio;
+    const da = pageWin.DragonAudio;
     if (!da || _daHooked) return;
     _daHooked = true;
     const keys = new Set([
@@ -2962,7 +2993,7 @@ function buildUserscript() {
 
     if (cfg.configured && _rawFetch) {
       try {
-        const res = await _rawFetch(cfg.url + '/storage/v1/object/list/' + encodeURIComponent(spec.bucket), {
+        const res = await _supaRequest(cfg.url + '/storage/v1/object/list/' + encodeURIComponent(spec.bucket), {
           method: 'POST',
           headers: {
             'apikey': cfg.key,
