@@ -2727,16 +2727,20 @@ function buildUserscript() {
           clone.json().then(data => {
             if (!data || !data.ok) return;
             const eloVal = data.settled?.p2_elo_after || data.settled?.p2_elo_before || 0;
-            if (isCampaignFight && data.replay && Array.isArray(data.replay.rounds)) {
+            if (isCampaignFight && data.replay) {
               const mId = Number(data.replay.map_id || reqMapId || 0);
               const nNo = Number(data.replay.node_no || reqNodeNo || 0);
               if (mId > 0 && nNo > 0) {
                 const newRounds = {};
-                data.replay.rounds.forEach(r => {
-                  const p2 = r.replay && Array.isArray(r.replay.p2_team) ? r.replay.p2_team : null;
-                  if (p2 && p2.length) newRounds[String(r.round_no || 1)] = _mapArenaTeamUnits(p2, r.replay.events, r.replay.frames, r.replay.p1_team, r.replay.p1_synergies, r.replay.p2_synergies);
-                });
-                _saveArenaRounds('camp:' + mId + ':' + nNo, data.replay.p2_name || ('Ải ' + mId + '-' + nNo), 0, newRounds);
+                if (Array.isArray(data.replay.rounds) && data.replay.rounds.length) {
+                  data.replay.rounds.forEach(r => {
+                    const p2 = r.replay && Array.isArray(r.replay.p2_team) ? r.replay.p2_team : null;
+                    if (p2 && p2.length) newRounds[String(r.round_no || 1)] = _mapArenaTeamUnits(p2, r.replay.events, r.replay.frames, r.replay.p1_team, r.replay.p1_synergies, r.replay.p2_synergies);
+                  });
+                } else if (Array.isArray(data.replay.p2_team) && data.replay.p2_team.length) {
+                  newRounds['1'] = _mapArenaTeamUnits(data.replay.p2_team, data.replay.events, data.replay.frames, data.replay.p1_team, data.replay.p1_synergies, data.replay.p2_synergies);
+                }
+                if (Object.keys(newRounds).length) _saveArenaRounds('camp:' + mId + ':' + nNo, data.replay.p2_name || ('Ải ' + mId + '-' + nNo), 0, newRounds);
               }
               return;
             }
