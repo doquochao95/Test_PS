@@ -8746,7 +8746,7 @@ function renderCounter(keepOverrides) {
       let crit = 5;
       let phoenixPct = 0;
       let rawSkills = (d.skills || []).slice(0, 4);
-      let alreadyHasSynergyStats = false;
+      let hasSynHp = false, hasSynAtk = false, hasSynSpd = false, hasSynCrit = false;
 
       if (isPlayer) {
         const gIdx = teamIdx * 3 + si;
@@ -8777,13 +8777,28 @@ function renderCounter(keepOverrides) {
         }
       } else if (d._cachedUnit && d._cachedUnit.max_hp > 0) {
         const cu = d._cachedUnit;
+        const refHp = Number(d.stats?.hp5 || d.stats?.hp0 || maxHp || 1);
         maxHp = Number(cu.max_hp || maxHp);
-        atk = Number(cu.atk || atk);
-        spd = Number(cu.spd || spd);
-        crit = Number(cu.crit_chance || 12);
+        hasSynHp = true;
+        if (Number(cu.atk || 0) > 0) {
+          atk = Number(cu.atk);
+          hasSynAtk = true;
+        } else {
+          const hpRatio = Math.max(0.45, Math.min(1.5, maxHp / Math.max(1, refHp)));
+          atk = Math.round(atk * hpRatio);
+          hasSynAtk = true;
+        }
+        if (Number(cu.spd || 0) > 0) {
+          spd = Number(cu.spd);
+          hasSynSpd = true;
+        }
+        if (Number(cu.crit_chance || 0) > 0) {
+          crit = Number(cu.crit_chance);
+          hasSynCrit = true;
+        } else {
+          crit = 12;
+        }
         if (Number(cu.phoenix_pct || 0) > 0) phoenixPct = Number(cu.phoenix_pct);
-        // Cached combat stats from arena/fight & card_battle already include synergies & guild buffs
-        alreadyHasSynergyStats = true;
         if (!d._customSkills && Array.isArray(cu.skills) && cu.skills.length) {
           rawSkills = cu.skills.filter(sk => typeof sk === 'string' || sk.unlocked !== false).map(sk => {
             if (typeof sk === 'string') return cat.byId.get(sk) || { id: sk, power: 100, cooldown: 1 };
@@ -8807,10 +8822,10 @@ function renderCounter(keepOverrides) {
       }));
       if (!simSkills.length) simSkills.push({ elem: d.primaryElement, power: 95, cd: 0, cdLeft: 0, desc: '' });
 
-      const effHp = alreadyHasSynergyStats ? Math.round(maxHp) : Math.round(maxHp * hpMult);
-      const effAtk = alreadyHasSynergyStats ? Math.round(atk) : Math.round(atk * atkMult);
-      const effSpd = alreadyHasSynergyStats ? Math.round(spd) : Math.round(spd * spdMult);
-      const effCrit = alreadyHasSynergyStats ? Math.min(60, crit) : Math.min(60, crit + critBonus);
+      const effHp = hasSynHp ? Math.round(maxHp) : Math.round(maxHp * hpMult);
+      const effAtk = hasSynAtk ? Math.round(atk) : Math.round(atk * atkMult);
+      const effSpd = hasSynSpd ? Math.round(spd) : Math.round(spd * spdMult);
+      const effCrit = hasSynCrit ? Math.min(60, crit) : Math.min(60, crit + critBonus);
       const pasText = String(d.passive?.description || '') + ' ' + String(d.passive?.name || '') + ' ' + String(d._cachedUnit?.passive_name || '');
 
       const isEntry = /lượt\\s*(?:đầu|mở màn)|khi ra sân/i.test(pasText);

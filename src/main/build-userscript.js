@@ -2474,20 +2474,77 @@ function buildUserscript() {
     } catch (e) {}
   };
   const _pushedArenaRoundSigs = {};
-  const _mapArenaTeamUnits = (arr, events) => {
+  const _mapArenaTeamUnits = (arr, events, frames, p1Team, p1Syns, p2Syns) => {
     const phByUid = {};
     const phByName = {};
-    if (Array.isArray(events)) {
-      events.forEach(ev => {
-        if (!ev || (ev.effect !== 'phoenix_revive' && !/phượng hoàng/i.test(String(ev.passive_name || '')))) return;
+    const skByIdx = {};
+    const atkSamplesByIdx = {};
+    const minSpdByIdx = {};
+    const maxSpdByIdx = {};
+    const p1HasFrost = Array.isArray(p1Syns) && p1Syns.some(s => s && s.synergy_id === 'frost_tide');
+    const p2HasCel = Array.isArray(p2Syns) && p2Syns.some(s => s && s.synergy_id === 'celestial_order');
+    const dmgTakenMult = p1HasFrost ? 0.88 : 1;
+    const skillDmgMult = p2HasCel ? 1.15 : 1;
+    const allEvs = [];
+    if (Array.isArray(events)) allEvs.push(...events);
+    if (Array.isArray(frames)) {
+      frames.forEach(fr => {
+        if (!fr || !Array.isArray(fr.events)) return;
+        allEvs.push(...fr.events);
+        const hasCc = fr.events.some(ev => ev && ev.kind === 'cc_skip');
+        if (!hasCc && Array.isArray(p1Team)) {
+          const atks = fr.events.filter(ev => ev && ev.kind === 'attack');
+          if (atks.length >= 2 && Number(atks[0].atk_side) !== Number(atks[1].atk_side)) {
+            if (Number(atks[0].atk_side) === 2) {
+              const eIdx = Number(atks[0].atk_idx);
+              const pSpd = Number(p1Team[Number(atks[1].atk_idx)]?.spd || 0);
+              if (pSpd > 0) minSpdByIdx[eIdx] = Math.max(minSpdByIdx[eIdx] || 0, pSpd + 1);
+            } else {
+              const eIdx = Number(atks[1].atk_idx);
+              const pSpd = Number(p1Team[Number(atks[0].atk_idx)]?.spd || 0);
+              if (pSpd > 0) maxSpdByIdx[eIdx] = Math.min(maxSpdByIdx[eIdx] || 999, pSpd - 1);
+            }
+          }
+        }
+      });
+    }
+    allEvs.forEach(ev => {
+      if (!ev) return;
+      if (ev.effect === 'phoenix_revive' || /phượng hoàng/i.test(String(ev.passive_name || ''))) {
         const uid = String(ev.unit_uid || ev.dragon_uid || ev.uid || ev.actor_uid || ev.target_uid || '');
         const nm = String(ev.unit_name || ev.name_vi || ev.actor_name || '').trim();
         const heal = Number(ev.heal || ev.amount || 0);
         if (uid) phByUid[uid] = heal || 1;
         if (nm) phByName[nm] = heal || 1;
-      });
-    }
-    return arr.map(u => {
+      }
+      if (ev.kind === 'attack' && Number(ev.atk_side) === 2 && ev.atk_idx != null && ev.skill_id) {
+        const idx = Number(ev.atk_idx);
+        if (!skByIdx[idx]) skByIdx[idx] = {};
+        const sid = String(ev.skill_id);
+        if (!skByIdx[idx][sid]) {
+          skByIdx[idx][sid] = {
+            id: sid,
+            element: ev.element || '',
+            power: Number(ev.skill_power || 100),
+            skill_level: 1,
+            cooldown: sid.startsWith('SIG_') ? 3 : 1,
+            unlocked: true,
+            effect_tags: [],
+          };
+        }
+        const dmgVal = Number(ev.damage || 0);
+        const pwrVal = Number(ev.skill_power || 0);
+        if (dmgVal > 0 && pwrVal > 0 && !ev.blocked_by_titan) {
+          const denom = (pwrVal / 100) * 1.15 * Number(ev.elem_mult || 1) * (ev.bloodline_crit ? 1.5 : 1) * (ev.karma_fired ? 2.0 : 1) * skillDmgMult * dmgTakenMult;
+          const est = Math.round(dmgVal / Math.max(0.2, denom));
+          if (est > 200 && est < 30000) {
+            if (!atkSamplesByIdx[idx]) atkSamplesByIdx[idx] = [];
+            atkSamplesByIdx[idx].push(est);
+          }
+        }
+      }
+    });
+    return arr.map((u, uIdx) => {
       const uid = String(u.uid || u.dragon_uid || '');
       const nm = String(u.name_vi || '').trim();
       const phHeal = (uid && phByUid[uid]) || (nm && phByName[nm]) || 0;
@@ -2501,6 +2558,34 @@ function buildUserscript() {
           phoenixPct = 0.22;
         }
       }
+      let mappedSkills = Array.isArray(u.skills) ? u.skills.map(sk => {
+        if (typeof sk === 'string') return sk;
+        return {
+          id: sk?.id || sk?.name_vi || '',
+          element: sk?.element || '',
+          power: Number(sk?.power || sk?.base_power || 90),
+          skill_level: Number(sk?.skill_level || 1),
+          cooldown: Number(sk?.cooldown || 0),
+          unlocked: sk?.unlocked !== false,
+          effect_tags: Array.isArray(sk?.effect_tags) ? sk.effect_tags : [],
+        };
+      }).filter(x => (typeof x === 'string' ? !!x : !!x.id)) : [];
+      if (!mappedSkills.length && skByIdx[uIdx]) {
+        mappedSkills = Object.values(skByIdx[uIdx]);
+      }
+      let atkVal = Number(u.atk || 0);
+      if (!atkVal && atkSamplesByIdx[uIdx] && atkSamplesByIdx[uIdx].length) {
+        const sorted = atkSamplesByIdx[uIdx].slice().sort((a, b) => a - b);
+        atkVal = sorted[Math.floor(sorted.length / 2)];
+      }
+      let spdVal = Number(u.spd || 0);
+      if (!spdVal) {
+        const mn = minSpdByIdx[uIdx] || 0;
+        const mx = maxSpdByIdx[uIdx] || 999;
+        if (mn > 0 && mx < 999 && mn <= mx) spdVal = Math.round((mn + mx) / 2);
+        else if (mn > 0) spdVal = mn;
+        else if (mx < 999) spdVal = Math.min(mx, 130);
+      }
       return {
         speciesId: parseInt(String(u.species_id || '').replace(/[^0-9]/g, ''), 10) || 0,
         name_vi: u.name_vi || '',
@@ -2509,23 +2594,12 @@ function buildUserscript() {
         is_shiny: !!u.is_shiny,
         rank_label: u.rank_label || '',
         max_hp: maxHp,
-        atk: Number(u.atk || 0),
-        spd: Number(u.spd || 0),
+        atk: atkVal,
+        spd: spdVal,
         crit_chance: Number(u.crit_chance || 0),
         phoenix_pct: phoenixPct,
         passive_name: u.passive_name || '',
-        skills: Array.isArray(u.skills) ? u.skills.map(sk => {
-          if (typeof sk === 'string') return sk;
-          return {
-            id: sk?.id || sk?.name_vi || '',
-            element: sk?.element || '',
-            power: Number(sk?.power || sk?.base_power || 90),
-            skill_level: Number(sk?.skill_level || 1),
-            cooldown: Number(sk?.cooldown || 0),
-            unlocked: sk?.unlocked !== false,
-            effect_tags: Array.isArray(sk?.effect_tags) ? sk.effect_tags : [],
-          };
-        }).filter(x => (typeof x === 'string' ? !!x : !!x.id)) : [],
+        skills: mappedSkills,
       };
     });
   };
@@ -2573,7 +2647,32 @@ function buildUserscript() {
     const staleRounds = (staleNameKey && cache[staleNameKey] && typeof cache[staleNameKey].rounds === 'object') ? cache[staleNameKey].rounds : {};
     if (staleNameKey && cache[staleNameKey]) delete cache[staleNameKey];
     const prev = (cache[key] && typeof cache[key] === 'object') ? cache[key] : {};
-    const roundsObj = Object.assign({}, staleRounds, prev.rounds || {}, newRoundsObj);
+    const baseRounds = Object.assign({}, staleRounds, prev.rounds || {});
+    const mergedNew = {};
+    Object.keys(newRoundsObj).forEach(rk => {
+      const oldArr = Array.isArray(baseRounds[rk]) ? baseRounds[rk] : [];
+      mergedNew[rk] = (newRoundsObj[rk] || []).map((nu, idx) => {
+        const ou = oldArr[idx];
+        if (!ou || Number(ou.speciesId) !== Number(nu.speciesId)) return nu;
+        const out = Object.assign({}, nu);
+        if (!out.atk && ou.atk > 0 && Number(ou.level) === Number(nu.level)) out.atk = ou.atk;
+        if (!out.spd && ou.spd > 0 && Number(ou.level) === Number(nu.level)) out.spd = ou.spd;
+        if (!out.crit_chance && ou.crit_chance > 0) out.crit_chance = ou.crit_chance;
+        if (!out.phoenix_pct && ou.phoenix_pct > 0) out.phoenix_pct = ou.phoenix_pct;
+        if ((!out.skills || !out.skills.length) && Array.isArray(ou.skills) && ou.skills.length) {
+          out.skills = ou.skills;
+        } else if (Array.isArray(ou.skills) && ou.skills.length > (out.skills?.length || 0)) {
+          const byId = new Map((out.skills || []).map(s => [typeof s === 'string' ? s : s.id, s]));
+          ou.skills.forEach(s => {
+            const sid = typeof s === 'string' ? s : s.id;
+            if (sid && !byId.has(sid)) byId.set(sid, s);
+          });
+          out.skills = Array.from(byId.values()).slice(0, 4);
+        }
+        return out;
+      });
+    });
+    const roundsObj = Object.assign({}, baseRounds, mergedNew);
     cache[key] = {
       user_id: targetUid || prev.user_id || (resolvedKey && !resolvedKey.startsWith('name:') ? resolvedKey : ''),
       name: cleanName || prev.name || key,
@@ -2635,7 +2734,7 @@ function buildUserscript() {
                 const newRounds = {};
                 data.replay.rounds.forEach(r => {
                   const p2 = r.replay && Array.isArray(r.replay.p2_team) ? r.replay.p2_team : null;
-                  if (p2 && p2.length) newRounds[String(r.round_no || 1)] = _mapArenaTeamUnits(p2, r.replay.events);
+                  if (p2 && p2.length) newRounds[String(r.round_no || 1)] = _mapArenaTeamUnits(p2, r.replay.events, r.replay.frames, r.replay.p1_team, r.replay.p1_synergies, r.replay.p2_synergies);
                 });
                 _saveArenaRounds('camp:' + mId + ':' + nNo, data.replay.p2_name || ('Ải ' + mId + '-' + nNo), 0, newRounds);
               }
@@ -2645,11 +2744,11 @@ function buildUserscript() {
               const newRounds = {};
               data.replay.rounds.forEach(r => {
                 const p2 = r.replay && Array.isArray(r.replay.p2_team) ? r.replay.p2_team : null;
-                if (p2 && p2.length) newRounds[String(r.round_no || 1)] = _mapArenaTeamUnits(p2, r.replay.events);
+                if (p2 && p2.length) newRounds[String(r.round_no || 1)] = _mapArenaTeamUnits(p2, r.replay.events, r.replay.frames, r.replay.p1_team, r.replay.p1_synergies, r.replay.p2_synergies);
               });
               _saveArenaRounds(targetUid, data.replay.p2_name || '', eloVal, newRounds);
             } else if (data.replay && Array.isArray(data.replay.p2_team) && data.replay.p2_team.length) {
-              _saveArenaRounds(targetUid, data.replay.p2_name || '', eloVal, { '1': _mapArenaTeamUnits(data.replay.p2_team, data.replay.events) });
+              _saveArenaRounds(targetUid, data.replay.p2_name || '', eloVal, { '1': _mapArenaTeamUnits(data.replay.p2_team, data.replay.events, data.replay.frames, data.replay.p1_team, data.replay.p1_synergies, data.replay.p2_synergies) });
             }
             if (isCardBattle && data.board) {
               const b = data.board;
@@ -2657,8 +2756,21 @@ function buildUserscript() {
               if (targetUid && sessId) _setCbSessUid(sessId, targetUid);
               const resolvedUid = targetUid || _getCbSessUid(sessId) || '';
               if (b.round_no && Array.isArray(b.p2_team) && b.p2_team.length) {
+                const cbEvs = Array.isArray(data.turn_events) ? data.turn_events.slice() : [];
+                if (b.enemy_intent && b.enemy_intent.skill_id && b.p2_active != null) {
+                  cbEvs.push({
+                    kind: 'attack',
+                    atk_side: 2,
+                    atk_idx: Number(b.p2_active),
+                    skill_id: b.enemy_intent.skill_id,
+                    element: b.enemy_intent.element || '',
+                    skill_power: Number(b.enemy_intent.power || 100),
+                    damage: 0,
+                  });
+                }
+                const cbFrames = Array.isArray(data.turn_events) && data.turn_events.length ? [{ events: data.turn_events }] : null;
                 const newRounds = {};
-                newRounds[String(b.round_no)] = _mapArenaTeamUnits(b.p2_team);
+                newRounds[String(b.round_no)] = _mapArenaTeamUnits(b.p2_team, cbEvs, cbFrames, b.p1_team, b.p1_synergies, b.p2_synergies);
                 _saveArenaRounds(resolvedUid, b.p2_name || '', eloVal, newRounds);
               }
             }
