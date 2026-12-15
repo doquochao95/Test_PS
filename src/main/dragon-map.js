@@ -1194,6 +1194,10 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
 .dsel-opt img { width: 24px; height: 24px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
 .dsel-opt-main { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsel-opt-sub { font-size: 10px; color: var(--muted); }
+.sq-dsel .dsel-pop { min-width: 340px; max-width: 92vw; }
+.sq-dsel .dsel-list { max-height: 320px; }
+.sq-dsel .dsel-opt { align-items: flex-start; padding: 7px 10px; }
+.sq-dsel .dsel-opt img { width: 28px; height: 28px; margin-top: 2px; }
 
 /* Skills/passive + 3-stage sprite viewer */
 .stage-box {
@@ -1632,6 +1636,9 @@ tr:hover td { background: rgba(229, 184, 92, 0.06); cursor: pointer; }
           <option value="speed">⚡ Ưu tiên Tốc độ (Đánh trước)</option>
           <option value="synergy">✨ Ưu tiên Cộng Hưởng (Synergy)</option>
         </select>
+        <span id="ct-pref-syn"></span>
+        <button type="button" id="btn-ct-optimize" onclick="runCounterOptimize()" style="background:linear-gradient(135deg,#b45309,#d97706);color:#fff;border:1px solid #f59e0b;border-radius:6px;padding:5px 12px;cursor:pointer;font-size:12px;font-weight:700">⚡ Tối Ưu Khắc Chế</button>
+        <button type="button" id="btn-ct-current" onclick="resetCounterToCurrent()" style="display:none;background:var(--elevated);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 10px;cursor:pointer;font-size:11.5px">↩️ Về Team Hiện Tại</button>
         <label><input id="ct-owned-only" type="checkbox" onchange="renderCounter()"> Chỉ rồng tôi có (<span id="owned-count">0</span>)</label>
         <button onclick="openOwnedModal()">🎒 Chọn rồng sở hữu</button>
         <button id="btn-portal-import" onclick="openPortalImportModal()" style="background:rgba(16,185,129,0.16);border-color:rgba(52,211,153,0.45);color:#6ee7b7">📥 Đồng bộ Portal</button>
@@ -1931,6 +1938,133 @@ const SYNERGY_CATALOG = [
   { id: 'celestial_order', emoji: '⏳', label: 'Thời Không Thuần Khiết', requirement: '≥ 2 Rồng hệ Thời Không / Thuần Khiết / Nguyên Thủy', summary: '+15% Sát thương Kỹ năng & +10% SPD', color: '#e2e8f0' },
   { id: 'prismatic_harmony', emoji: '🌈', label: 'Tứ Linh Hòa Hợp', requirement: 'Đội 3 Rồng phủ ≥ 5 Nguyên Tố khác nhau', summary: '+12% HP/ATK/SPD & +15% Sát thương Khắc Hệ', color: '#ec4899' },
 ];
+
+const SYNERGY_REQ_ELEMS = {
+  inferno_2: ['Lửa'],
+  inferno_3: ['Lửa'],
+  frost_tide: ['Biển', 'Băng'],
+  verdant_earth: ['Tự Nhiên', 'Đất'],
+  storm_radiance: ['Sấm', 'Ánh Sáng'],
+  celestial_order: ['Thời Không', 'Thuần Khiết', 'Nguyên Thủy'],
+  prismatic_harmony: [],
+};
+
+function getPreferredSynergies() {
+  if (!window._preferredSynergies) {
+    try {
+      const raw = JSON.parse(localStorage.getItem('dragon_preferred_synergies') || '[]');
+      window._preferredSynergies = new Set(Array.isArray(raw) ? raw.filter(id => SYNERGY_CATALOG.some(s => s.id === id)) : []);
+    } catch {
+      window._preferredSynergies = new Set();
+    }
+  }
+  return window._preferredSynergies;
+}
+
+function savePreferredSynergies() {
+  try { localStorage.setItem('dragon_preferred_synergies', JSON.stringify(Array.from(getPreferredSynergies()))); } catch {}
+}
+
+function matchesPreferredSynergy(synId, prefSet) {
+  if (!prefSet || !prefSet.size) return false;
+  return prefSet.has(synId) || (prefSet.has('inferno_2') && synId === 'inferno_3');
+}
+
+function getPreferredSynergyReqElems(prefSet) {
+  const req = new Set();
+  if (!prefSet || !prefSet.size) return req;
+  prefSet.forEach(id => { (SYNERGY_REQ_ELEMS[id] || []).forEach(e => req.add(e)); });
+  return req;
+}
+
+function renderPrefSynergyPickerHtml(scope) {
+  const pref = getPreferredSynergies();
+  const chips = SYNERGY_CATALOG.filter(s => pref.has(s.id)).map(s =>
+    '<span style="font-size:10.5px;padding:1px 6px;border-radius:999px;border:1px solid ' + s.color + ';color:' + s.color + ';background:rgba(255,255,255,.05);font-weight:700">' + s.emoji + ' ' + s.label + '</span>'
+  ).join('');
+  const opts = SYNERGY_CATALOG.map(s =>
+    '<label style="display:flex;align-items:flex-start;gap:7px;padding:6px 9px;cursor:pointer;border-bottom:1px solid var(--border-subtle);font-size:11.5px">' +
+      '<input type="checkbox"' + (pref.has(s.id) ? ' checked' : '') + ' onchange="togglePreferredSynergy(&quot;' + s.id + '&quot;)" style="margin-top:2px;cursor:pointer">' +
+      '<div style="flex:1;min-width:0">' +
+        '<div style="font-weight:700;color:' + s.color + '">' + s.emoji + ' ' + s.label + '</div>' +
+        '<div style="font-size:10px;color:var(--muted)">' + s.requirement + ' • ' + s.summary + '</div>' +
+      '</div>' +
+    '</label>'
+  ).join('');
+  return '<div class="dsel-wrap" id="pref-syn-wrap-' + scope + '" style="width:auto;min-width:0;display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap">' +
+    '<button type="button" onclick="togglePrefSynPop(event,&quot;' + scope + '&quot;)" style="background:' + (pref.size ? 'rgba(139,92,246,.22)' : 'var(--inset)') + ';color:' + (pref.size ? '#ddd6fe' : 'var(--text)') + ';border:1px solid ' + (pref.size ? 'rgba(167,139,250,.6)' : 'var(--border)') + ';border-radius:6px;padding:5px 9px;cursor:pointer;font-size:11.5px;font-weight:700">' +
+      '✨ Ưu tiên CH' + (pref.size ? ' (' + pref.size + ')' : '') + ' ▾' +
+    '</button>' +
+    chips +
+    (pref.size ? '<button type="button" onclick="clearPreferredSynergies(event)" title="Bỏ chọn tất cả cộng hưởng ưu tiên" style="background:transparent;color:var(--muted);border:1px solid var(--border-subtle);border-radius:5px;padding:2px 6px;cursor:pointer;font-size:10.5px">✕</button>' : '') +
+    '<div class="dsel-pop" style="min-width:300px;max-width:92vw;left:0;right:auto" onclick="event.stopPropagation()">' +
+      '<div style="padding:7px 10px;font-size:11px;font-weight:700;color:var(--gold-light);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center">' +
+        '<span>✨ Chọn Cộng Hưởng ưu tiên</span>' +
+        (pref.size ? '<button type="button" onclick="clearPreferredSynergies(event)" style="background:transparent;color:var(--muted);border:none;cursor:pointer;font-size:11px">Bỏ hết</button>' : '') +
+      '</div>' +
+      '<div style="max-height:280px;overflow-y:auto">' + opts + '</div>' +
+    '</div>' +
+  '</div>';
+}
+
+window.syncPrefSynergyPickers = function(keepOpenScope) {
+  const ctEl = document.getElementById('ct-pref-syn');
+  if (ctEl) {
+    const wasOpen = keepOpenScope === 'ct' || document.getElementById('pref-syn-wrap-ct')?.classList.contains('open');
+    ctEl.innerHTML = renderPrefSynergyPickerHtml('ct');
+    if (wasOpen && keepOpenScope) document.getElementById('pref-syn-wrap-ct')?.classList.add('open');
+  }
+};
+
+window.togglePrefSynPop = function(e, scope) {
+  if (e) e.stopPropagation();
+  const wrap = document.getElementById('pref-syn-wrap-' + scope);
+  if (!wrap) return;
+  const wasOpen = wrap.classList.contains('open');
+  document.querySelectorAll('[id^="pref-syn-wrap-"].open').forEach(el => el.classList.remove('open'));
+  if (!wasOpen) wrap.classList.add('open');
+};
+
+function _refreshAfterPrefSynChange(keepOpenScope) {
+  const sqOpen = keepOpenScope === 'sq' || document.getElementById('pref-syn-wrap-sq')?.classList.contains('open');
+  syncPrefSynergyPickers(keepOpenScope);
+  const d = window.__DR_UI_DIRTY__ || (window.__DR_UI_DIRTY__ = {});
+  if (_curSquadsSubTab === 'counter' || document.getElementById('squads-sub-counter')?.style.display !== 'none') {
+    delete d['squads:counter'];
+    renderCounter(true);
+    if (keepOpenScope === 'ct') document.getElementById('pref-syn-wrap-ct')?.classList.add('open');
+  } else {
+    d['squads:counter'] = true;
+  }
+  if (document.getElementById('view-squads')?.classList.contains('active')) {
+    delete d['squads:manage'];
+    renderSquadsTab();
+    if (keepOpenScope && sqOpen) document.getElementById('pref-syn-wrap-sq')?.classList.add('open');
+  } else {
+    d['squads:manage'] = true;
+  }
+}
+
+window.togglePreferredSynergy = function(id) {
+  const openEl = document.querySelector('[id^="pref-syn-wrap-"].open');
+  const openScope = openEl ? openEl.id.replace('pref-syn-wrap-', '') : '';
+  const pref = getPreferredSynergies();
+  if (pref.has(id)) pref.delete(id);
+  else pref.add(id);
+  savePreferredSynergies();
+  _refreshAfterPrefSynChange(openScope);
+};
+
+window.clearPreferredSynergies = function(e) {
+  if (e) e.stopPropagation();
+  getPreferredSynergies().clear();
+  savePreferredSynergies();
+  _refreshAfterPrefSynChange('');
+};
+
+document.addEventListener('click', () => {
+  document.querySelectorAll('[id^="pref-syn-wrap-"].open').forEach(el => el.classList.remove('open'));
+});
 
 function calcTeamSynergies(trio) {
   const dragons = (trio || []).filter(Boolean);
@@ -2683,6 +2817,152 @@ function enhanceDragonSelect(selectId) {
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (filtered[hiIdx]) pick(filtered[hiIdx].id);
+    }
+  });
+
+  syncBtn();
+  _dselRegistry[selectId] = { sync: syncBtn, close: closePop };
+}
+
+function enhanceSquadUidSelect(selectId, poolList, poolMap, usedWhere, slotNum, mode) {
+  const sel = document.getElementById(selectId);
+  if (!sel || _dselRegistry[selectId]) return;
+  sel.style.display = 'none';
+
+  const wrap = document.createElement('div');
+  wrap.className = 'dsel-wrap sq-dsel';
+  sel.parentNode.insertBefore(wrap, sel);
+  wrap.appendChild(sel);
+
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'dsel-btn';
+  wrap.appendChild(btn);
+
+  const pop = document.createElement('div');
+  pop.className = 'dsel-pop';
+  pop.innerHTML = '<input type="text" class="dsel-inp" placeholder="Tìm #id, tên, biệt danh, hệ, nội tại..."><div class="dsel-list"></div>';
+  wrap.appendChild(pop);
+
+  const inp = pop.querySelector('.dsel-inp');
+  const listEl = pop.querySelector('.dsel-list');
+  let hiIdx = 0;
+  let filtered = [];
+
+  function syncBtn() {
+    const x = poolMap.get(sel.value);
+    if (!x) {
+      btn.innerHTML = '<span class="dsel-txt" style="color:var(--muted)">— Chọn rồng Slot #' + slotNum + ' —</span><span class="dsel-arr">▾</span>';
+      btn.title = '';
+      return;
+    }
+    const sp = BY_ID[x.speciesId];
+    const spr = x.sprite ? (x.sprite.startsWith('http') ? x.sprite : 'https://daoverse.duckdns.org' + x.sprite) : (sp?.avatarPath || '');
+    const img = spr ? '<img src="' + farmEsc(spr) + '" alt="">' : '';
+    const banTag = (mode === 'arena' && x.banned) ? ' <span style="color:var(--red);font-weight:700">[CẤM]</span>' : '';
+    btn.innerHTML = img + '<span class="dsel-txt">' + fmtDragonTitle(x, true) + ' <span style="color:var(--gold-light)">(Lv.' + x.level + ' • ⚡' + x.cp.toLocaleString() + ')</span>' + banTag + '</span><span class="dsel-arr">▾</span>';
+    btn.title = (sp?.passive?.name) ? ('✨ Nội tại — ' + sp.passive.name + (sp.passive.description ? ': ' + sp.passive.description : '')) : '';
+  }
+
+  function renderList() {
+    const q = normVN(inp.value.trim());
+    filtered = poolList.filter(x => {
+      if (!q) return true;
+      const sp = BY_ID[x.speciesId];
+      const pasHay = (sp?.passive?.name || sp?.passive?.description) ? (' ' + (sp.passive.name || '') + ' ' + (sp.passive.description || '')) : '';
+      const w = usedWhere.get(x.dragon_uid) || '';
+      const banHay = (mode === 'arena' && x.banned) ? ' cam ban' : '';
+      const resHay = x.is_resonant ? ' cong huong resonant' : '';
+      const hay = normVN(fmtDragonTitle(x, false) + ' ' + (sp?.tier || '') + ' ' + (sp?.elementKeys || []).join(' ') + pasHay + ' ' + w + banHay + resHay);
+      return hay.includes(q);
+    });
+    const rows = q ? filtered : [null, ...filtered];
+    if (hiIdx >= rows.length) hiIdx = 0;
+    if (!rows.length) {
+      listEl.innerHTML = '<div style="padding:10px;color:var(--muted);text-align:center;font-size:12px">Không tìm thấy rồng phù hợp</div>';
+      return;
+    }
+    const curUid = sel.value;
+    listEl.innerHTML = rows.map((x, idx) => {
+      if (!x) {
+        return '<div class="dsel-opt' + (idx === hiIdx ? ' active' : '') + '" data-uid="" data-idx="' + idx + '" style="color:var(--muted)"><span>— Bỏ trống Slot #' + slotNum + ' —</span></div>';
+      }
+      const sp = BY_ID[x.speciesId];
+      const spr = x.sprite ? (x.sprite.startsWith('http') ? x.sprite : 'https://daoverse.duckdns.org' + x.sprite) : (sp?.avatarPath || '');
+      const img = spr ? '<img src="' + farmEsc(spr) + '" alt="">' : '';
+      const w = usedWhere.get(x.dragon_uid);
+      const usedBadge = w
+        ? ' <span style="color:' + (x.dragon_uid === curUid ? '#6ee7b7' : '#fcd34d') + ';font-size:10px;font-weight:700">[' + (x.dragon_uid === curUid ? 'Đang chọn' : w) + ']</span>'
+        : '';
+      const banBadge = (mode === 'arena' && x.banned) ? ' <span style="color:var(--red);font-size:10px;font-weight:700">[CẤM]</span>' : '';
+      const resBadge = x.is_resonant ? ' <span style="color:#a78bfa;font-size:10px;font-weight:700">[✨CH]</span>' : '';
+      const starTxt = x.stars ? ' <span style="color:#fbbf24;font-size:10.5px">' + x.stars + '★</span>' : '';
+      const rankTxt = x.rank_label ? ' <span style="color:#38bdf8;font-size:10px">[' + farmEsc(x.rank_label) + ']</span>' : '';
+      const elemsTxt = sp ? (elemLabel(sp.primaryElement) + ((sp.secondaryElements || []).length ? ' ' + sp.secondaryElements.map(elemLabel).join(' ') : '')) : '';
+      const statsTxt = '<b style="color:#6ee7b7">Lv.' + x.level + '</b> • <b style="color:var(--gold-light)">⚡' + x.cp.toLocaleString() + '</b> • ❤️' + x.hp.toLocaleString() + ' • ⚔️' + x.atk.toLocaleString() + ' • ⚡' + x.spd;
+      const pasLine = (sp?.passive?.name)
+        ? '<div class="dsel-opt-sub" style="color:#c4b5fd;margin-top:2px;white-space:normal;line-height:1.3">✨ <b>' + farmEsc(sp.passive.name) + '</b>' + (sp.passive.description ? ': <span style="color:var(--muted)">' + farmEsc(sp.passive.description) + '</span>' : '') + '</div>'
+        : '';
+      return '<div class="dsel-opt' + (idx === hiIdx ? ' active' : '') + '" data-uid="' + farmEsc(x.dragon_uid) + '" data-idx="' + idx + '">' +
+        img +
+        '<div class="dsel-opt-main" style="white-space:normal">' +
+          '<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap">' +
+            '<span>' + fmtDragonTitle(x, true) + '</span>' +
+            '<span class="badge tier-' + (sp?.tier || 'C') + '" style="margin:0">' + (sp?.tier || '?') + '</span>' +
+            starTxt + rankTxt + resBadge + banBadge + usedBadge +
+          '</div>' +
+          '<div class="dsel-opt-sub" style="margin-top:2px">' + (elemsTxt ? elemsTxt + ' • ' : '') + statsTxt + '</div>' +
+          pasLine +
+        '</div></div>';
+    }).join('');
+    listEl.querySelectorAll('.dsel-opt').forEach(row => {
+      row.addEventListener('mousedown', e => {
+        e.preventDefault();
+        pick(row.dataset.uid || '');
+      });
+    });
+  }
+
+  function pick(uid) {
+    sel.value = uid;
+    syncBtn();
+    closePop();
+    sel.dispatchEvent(new Event('change'));
+  }
+
+  function openPop() {
+    Object.values(_dselRegistry).forEach(r => r.close());
+    wrap.classList.add('open');
+    inp.value = '';
+    hiIdx = 0;
+    renderList();
+    setTimeout(() => inp.focus(), 0);
+  }
+
+  function closePop() {
+    wrap.classList.remove('open');
+  }
+
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (wrap.classList.contains('open')) closePop();
+    else openPop();
+  });
+  pop.addEventListener('click', e => e.stopPropagation());
+  inp.addEventListener('input', () => { hiIdx = 0; renderList(); });
+  inp.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { closePop(); return; }
+    const rows = inp.value.trim() ? filtered : [null, ...filtered];
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (rows.length) { hiIdx = (hiIdx + 1) % rows.length; renderList(); listEl.children[hiIdx]?.scrollIntoView({ block: 'nearest' }); }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (rows.length) { hiIdx = (hiIdx - 1 + rows.length) % rows.length; renderList(); listEl.children[hiIdx]?.scrollIntoView({ block: 'nearest' }); }
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const target = rows[hiIdx];
+      pick(target ? target.dragon_uid : '');
     }
   });
 
@@ -6415,6 +6695,8 @@ function getOwnedUidPool() {
       spd: Number(prev.spd || d.stats?.spd || 0),
       crit_pct: Number(d.crit_pct || 0) + Number(d.guild_crit_add || 0),
       perks: Array.isArray(d.perks) ? d.perks : (prev.perks || []),
+      is_resonant: !!(d.is_resonant || prev.is_resonant),
+      rank_label: d.rank?.short_label || d.rank?.name_vi || prev.rank_label || '',
       banned: !!prev.banned,
       sprite: prev.sprite || d.sprite || BY_ID[sid]?.avatarPath || '',
       skills: Array.isArray(d.skills) ? d.skills : null,
@@ -6503,6 +6785,21 @@ function analyzeSquadTrio(uids, uidMap, ctx) {
   const totalAtk = insts.reduce((s, x) => s + (x.atk || 0), 0);
   const avgSpd = insts.length ? Math.round(insts.reduce((s, x) => s + (x.spd || 0), 0) / insts.length) : 0;
   const syns = calcTeamSynergies(speciesList);
+  const prefSyn = getPreferredSynergies();
+  let prefBonus = 0;
+  if (prefSyn.size) {
+    (syns.list || []).forEach(sn => {
+      if (matchesPreferredSynergy(sn.id, prefSyn)) prefBonus += 8000;
+    });
+    if (speciesList.length < 3) {
+      const reqElems = getPreferredSynergyReqElems(prefSyn);
+      if (reqElems.size) {
+        speciesList.forEach(d => {
+          if ((d.elementKeys || []).some(e => reqElems.has(e))) prefBonus += 650;
+        });
+      }
+    }
+  }
   const atkCov = new Set();
   const weakCnt = {};
   speciesList.forEach(d => {
@@ -6510,7 +6807,7 @@ function analyzeSquadTrio(uids, uidMap, ctx) {
     getWeaknesses(d.primaryElement).forEach(w => { weakCnt[w] = (weakCnt[w] || 0) + 1; });
   });
   const sharedWeaks = Object.keys(weakCnt).filter(k => weakCnt[k] >= 2);
-  let score = totalCp + syns.totalAiWeight * 1.15 + atkCov.size * 240 - sharedWeaks.length * 600;
+  let score = totalCp + syns.totalAiWeight * 1.15 + prefBonus + atkCov.size * 240 - sharedWeaks.length * 600;
   if (ctx?.campCounters?.size) {
     speciesList.forEach(d => {
       if ((d.elementKeys || []).some(e => ctx.campCounters.has(e))) score += 650;
@@ -6569,14 +6866,28 @@ window.uiSwapWholeSquads = function(t1, t2) {
   renderSquadsTab();
 };
 
+window.uiChangeSquadMinTier = function(val) {
+  window._squadEditor.minTier = val || '';
+  try { localStorage.setItem('dragon_sq_mintier', window._squadEditor.minTier); } catch {}
+};
+
 window.uiBuildStrongestSquads = function() {
   const m = window._squadEditor.mode || 'arena';
   const stratEl = document.getElementById('sq-strong-strat');
   const strat = stratEl ? stratEl.value : (window._squadEditor.strat || 'top');
   window._squadEditor.strat = strat;
+  const minTierEl = document.getElementById('sq-mintier');
+  const minTier = minTierEl ? minTierEl.value : (window._squadEditor.minTier || '');
+  window._squadEditor.minTier = minTier;
+  const minTierRank = minTier ? tierIdx(minTier) : -1;
   const { list, map } = getOwnedUidPool();
   const ctx = getBattleContextMeta(m);
-  const avail = list.filter(x => !(m === 'arena' && (x.banned || (ctx.noHeroics && String(x.rarity || BY_ID[x.speciesId]?.tier || '').toUpperCase() === 'H'))));
+  const avail = list.filter(x => {
+    const r = String(x.rarity || BY_ID[x.speciesId]?.tier || '').toUpperCase();
+    if (minTierRank >= 0 && tierIdx(r) < minTierRank) return false;
+    if (m === 'arena' && (x.banned || (ctx.noHeroics && r === 'H'))) return false;
+    return true;
+  });
   const isMythicUid = (u) => {
     const it = map.get(u);
     return String(it?.rarity || BY_ID[it?.speciesId]?.tier || '').toUpperCase() === 'M';
@@ -6584,7 +6895,7 @@ window.uiBuildStrongestSquads = function() {
   const countMythicUids = (uids) => uids.reduce((c, u) => c + (isMythicUid(u) ? 1 : 0), 0);
   const numTeams = m === 'arena' ? 3 : Math.min(3, Math.max(1, Math.floor(avail.length / 3)));
   if (avail.length < 3) {
-    window._squadEditor.compareBanner = '⚠️ Chưa đủ 3 rồng sở hữu để xếp đội hình.';
+    window._squadEditor.compareBanner = '⚠️ Chưa đủ 3 rồng sở hữu' + (minTier ? ' (bậc từ ' + minTier + ' trở lên)' : '') + ' để xếp đội hình.';
     renderSquadsTab();
     return;
   }
@@ -6597,8 +6908,14 @@ window.uiBuildStrongestSquads = function() {
     prevSyn += a.syns.list.length;
   }
 
+  const prefSyn = getPreferredSynergies();
+  const prefElems = getPreferredSynergyReqElems(prefSyn);
   const pickBestUidTrio = (pool) => {
-    const top = pool.slice(0, Math.min(18, pool.length));
+    let top = pool.slice(0, Math.min(18, pool.length));
+    if (prefElems.size && pool.length > 18) {
+      const extra = pool.slice(18).filter(x => (BY_ID[x.speciesId]?.elementKeys || []).some(e => prefElems.has(e))).slice(0, 6);
+      if (extra.length) top = top.concat(extra);
+    }
     if (top.length <= 3) return top.map(x => x.dragon_uid);
     let best = [top[0].dragon_uid, top[1].dragon_uid, top[2].dragon_uid];
     let bestSc = -Infinity;
@@ -6629,7 +6946,7 @@ window.uiBuildStrongestSquads = function() {
       const ti = order.find(idx => tArr[idx].length < 3);
       if (ti === undefined) break;
       let bestIdx = 0, bestGain = -Infinity;
-      const lim = Math.min(9, sorted.length);
+      const lim = Math.min(prefSyn.size ? 18 : 9, sorted.length);
       for (let r = 0; r < lim; r++) {
         if (ctx.maxMythicPerTeam < 99 && isMythicUid(sorted[r].dragon_uid) && countMythicUids(tArr[ti]) >= ctx.maxMythicPerTeam) continue;
         const scBefore = analyzeSquadTrio(tArr[ti], map, ctx).score;
@@ -6829,6 +7146,7 @@ window.renderSquadsTab = function() {
       const curUid = sq[String(t)]?.[String(s)] || '';
       const inst = map.get(curUid);
       const sp = inst ? BY_ID[inst.speciesId] : null;
+      const selId = 'sq-pick-' + t + '-' + s;
       const optsHtml = '<option value="">-- Chọn rồng Slot #' + s + ' --</option>' + list.map(x => {
         const w = usedWhere.get(x.dragon_uid);
         const tag = w && x.dragon_uid !== curUid ? ' [' + w + ']' : '';
@@ -6838,7 +7156,7 @@ window.renderSquadsTab = function() {
           + '</option>';
       }).join('');
 
-      let detailHtml = '<div style="color:var(--muted);font-size:12px;padding:12px 0">Chưa chọn rồng cho ô này.</div>';
+      let detailHtml = '<div style="color:var(--muted);font-size:12px;padding:14px 0;text-align:center">Chưa chọn rồng cho ô này.</div>';
       if (inst && sp) {
         const sprite = inst.sprite ? (inst.sprite.startsWith('http') ? inst.sprite : 'https://daoverse.duckdns.org' + inst.sprite) : '';
         const unlocked = inst.level >= 25 ? 4 : (inst.level >= 10 ? 3 : 2);
@@ -6853,35 +7171,57 @@ window.renderSquadsTab = function() {
             return '<div style="font-size:10.5px;color:var(--muted);opacity:.6;padding:2px 4px">#' + (si + 1) + ' 🔒 Mở ở Lv.' + reqLv + '</div>';
           }
           const skOpts = allowedSkills.map(a =>
-            '<option value="' + farmEsc(a.id || a.name) + '"' + ((a.id || a.name) === sid ? ' selected' : '') + '>' + farmEsc((a.emoji || '⚡') + ' ' + a.name) + ' (P' + (a.power || 0) + ')</option>'
+            '<option value="' + farmEsc(a.id || a.name) + '"' + ((a.id || a.name) === sid ? ' selected' : '') + '>' + farmEsc((a.emoji || '⚡') + ' ' + a.name) + ' (P' + (a.power || 0) + ' • CD' + (a.cooldown || 0) + ')</option>'
           ).join('');
           const lvTxt = inst.skill_levels?.[si] ? 'Lv.' + inst.skill_levels[si] : '';
-          return '<div style="display:flex;align-items:center;gap:4px;font-size:10.5px">'
+          const skTitle = meta?.description ? (' title="' + farmEsc(meta.description) + '"') : '';
+          return '<div style="display:flex;align-items:center;gap:4px;font-size:10.5px"' + skTitle + '>'
             + '<span style="color:var(--muted);min-width:18px">#' + (si + 1) + '</span>'
-            + '<select class="sq-skill-sel" style="flex:1;min-width:0;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:2px 4px;font-size:10.5px">' + skOpts + '</select>'
-            + (lvTxt ? '<span style="color:var(--gold);font-size:10px">' + lvTxt + '</span>' : '')
+            + '<select class="sq-skill-sel" style="flex:1;min-width:0;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:3px 5px;font-size:10.5px">' + skOpts + '</select>'
+            + (lvTxt ? '<span style="color:var(--gold);font-size:10px;white-space:nowrap">' + lvTxt + '</span>' : '')
             + '<button type="button" data-uid="' + farmEsc(inst.dragon_uid) + '" data-slot="' + si + '" onclick="uiSquadSwapSkill(this)" title="Lưu đổi skill" style="background:rgba(16,185,129,.18);color:#6ee7b7;border:1px solid rgba(52,211,153,.5);border-radius:4px;padding:2px 6px;cursor:pointer;font-size:10px;font-weight:700">💾</button>'
             + '</div>';
         }).join('');
 
-        detailHtml = '<div style="display:flex;align-items:center;gap:8px;margin-top:6px">'
-          + (sprite ? '<img src="' + farmEsc(sprite) + '" onclick="selectDragon(' + sp.id + ')" style="width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);cursor:pointer;flex-shrink:0">' : '')
+        const metaBadges = [
+          inst.is_resonant ? '<span style="background:rgba(139,92,246,.2);color:#c4b5fd;border:1px solid rgba(167,139,250,.45);border-radius:4px;padding:1px 5px;font-size:10px;font-weight:700">✨ Cộng hưởng</span>' : '',
+          inst.rank_label ? '<span style="background:rgba(56,189,248,.14);color:#7dd3fc;border:1px solid rgba(56,189,248,.35);border-radius:4px;padding:1px 5px;font-size:10px">' + farmEsc(inst.rank_label) + '</span>' : '',
+          (m === 'arena' && inst.banned) ? '<span style="background:rgba(239,68,68,.18);color:#fca5a5;border:1px solid rgba(239,68,68,.5);border-radius:4px;padding:1px 5px;font-size:10px;font-weight:700">🚫 BỊ CẤM</span>' : '',
+        ].filter(Boolean).join(' ');
+
+        const pasBox = sp.passive?.name
+          ? '<div style="margin-top:6px;padding:4px 7px;border-radius:6px;background:rgba(139,92,246,.08);border:1px solid rgba(167,139,250,.22);font-size:10.5px;color:#c4b5fd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + farmEsc(sp.passive.name + (sp.passive.description ? ': ' + sp.passive.description : '')) + '">✨ <b>' + farmEsc(sp.passive.name) + '</b>' + (sp.passive.description ? ': <span style="color:var(--muted)">' + farmEsc(sp.passive.description) + '</span>' : '') + '</div>'
+          : '';
+
+        detailHtml = '<div style="display:flex;align-items:center;gap:9px;margin-top:8px">'
+          + (sprite ? '<img src="' + farmEsc(sprite) + '" onclick="selectDragon(' + sp.id + ')" title="Xem chi tiết rồng" style="width:46px;height:46px;border-radius:50%;object-fit:cover;border:2px solid var(--gold);cursor:pointer;flex-shrink:0">' : '')
           + '<div style="min-width:0;flex:1">'
-          +   '<div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + farmEsc(fmtDragonTitle(inst, false)) + '">' + fmtDragonTitle(inst, true) + ' <span class="badge tier-' + (sp.tier || 'C') + '">' + (sp.tier || '?') + '</span>' + (m === 'arena' && inst.banned ? ' <span style="color:var(--red);font-size:10px">[BỊ CẤM]</span>' : '') + '</div>'
-          +   '<div style="font-size:11px;color:var(--gold-light)">Lv.' + inst.level + (inst.stars ? ' ' + inst.stars + '★' : '') + ' • ⚡ CP <b>' + inst.cp.toLocaleString() + '</b></div>'
-          +   '<div style="margin-top:2px">' + elemBadge(sp.primaryElement, true) + (sp.secondaryElements || []).map(k => elemBadge(k, false)).join('') + '</div>'
+          +   '<div style="font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="' + farmEsc(fmtDragonTitle(inst, false)) + '">' + fmtDragonTitle(inst, true) + ' <span class="badge tier-' + (sp.tier || 'C') + '">' + (sp.tier || '?') + '</span></div>'
+          +   '<div style="font-size:11px;color:var(--gold-light);margin-top:1px">Lv.' + inst.level + (inst.stars ? ' • <span style="color:#fbbf24">' + inst.stars + '★</span>' : '') + ' • ⚡ CP <b>' + inst.cp.toLocaleString() + '</b></div>'
+          +   '<div style="margin-top:3px;display:flex;align-items:center;gap:3px;flex-wrap:wrap">' + elemBadge(sp.primaryElement, true) + (sp.secondaryElements || []).map(k => elemBadge(k, false)).join('') + '</div>'
+          +   (metaBadges ? '<div style="margin-top:3px;display:flex;gap:4px;flex-wrap:wrap">' + metaBadges + '</div>' : '')
           + '</div>'
           + '</div>'
-          + '<div style="font-size:10.5px;color:var(--muted);margin-top:4px">❤️ ' + inst.hp.toLocaleString() + ' • ⚔️ ' + inst.atk.toLocaleString() + ' • ⚡ ' + inst.spd + '</div>'
-          + '<div style="margin-top:6px;padding-top:6px;border-top:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:4px">'
+          + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px;font-size:10.5px">'
+          +   '<span style="background:var(--panel);border:1px solid var(--border-subtle);border-radius:5px;padding:2px 6px">❤️ <b>' + inst.hp.toLocaleString() + '</b></span>'
+          +   '<span style="background:var(--panel);border:1px solid var(--border-subtle);border-radius:5px;padding:2px 6px">⚔️ <b>' + inst.atk.toLocaleString() + '</b></span>'
+          +   '<span style="background:var(--panel);border:1px solid var(--border-subtle);border-radius:5px;padding:2px 6px">⚡ <b>' + inst.spd + '</b></span>'
+          +   (inst.crit_pct > 0 ? '<span style="background:var(--panel);border:1px solid var(--border-subtle);border-radius:5px;padding:2px 6px">🎯 <b>' + Math.round(inst.crit_pct * 10) / 10 + '%</b></span>' : '')
+          + '</div>'
+          + pasBox
+          + '<div style="margin-top:7px;padding-top:6px;border-top:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:4px">'
           +   '<div style="font-size:10.5px;color:var(--muted);font-weight:700">⚡ Bộ Skill (' + unlocked + '/4 ô):</div>'
           +   skillsHtml
           + '</div>';
       }
 
-      return '<div style="background:var(--inset);border:1px solid var(--border);border-radius:9px;padding:10px;display:flex;flex-direction:column">'
-        + '<div style="font-size:11px;font-weight:700;color:var(--gold);margin-bottom:4px">Slot #' + s + '</div>'
-        + '<select onchange="uiChangeSquadSlot(' + t + ',' + s + ',this.value)" style="width:100%;background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:11.5px">' + optsHtml + '</select>'
+      const borderCol = (m === 'arena' && inst?.banned) ? 'rgba(239,68,68,.55)' : 'var(--border)';
+      return '<div style="background:var(--inset);border:1px solid ' + borderCol + ';border-radius:9px;padding:10px;display:flex;flex-direction:column">'
+        + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px">'
+        +   '<span style="font-size:11px;font-weight:700;color:var(--gold)">Slot #' + s + '</span>'
+        +   (curUid ? '<button type="button" onclick="uiChangeSquadSlot(' + t + ',' + s + ',&quot;&quot;)" title="Bỏ trống slot này" style="background:transparent;color:var(--muted);border:1px solid var(--border-subtle);border-radius:4px;padding:1px 6px;cursor:pointer;font-size:10px">✕ Bỏ trống</button>' : '')
+        + '</div>'
+        + '<select id="' + selId + '" onchange="uiChangeSquadSlot(' + t + ',' + s + ',this.value)">' + optsHtml + '</select>'
         + detailHtml
         + '</div>';
     }).join('');
@@ -6906,6 +7246,18 @@ window.renderSquadsTab = function() {
   const arenaRuleHtml = (m === 'arena' && window.__PORTAL_COMBAT__?.arena?.rule_name)
     ? '<span class="pbar-pill" style="font-size:11px;border-color:rgba(251,191,36,.45);color:#fcd34d">⚖️ ' + farmEsc(window.__PORTAL_COMBAT__.arena.rule_name) + '</span>'
     : '';
+  if (window._squadEditor.minTier === undefined) {
+    try { window._squadEditor.minTier = localStorage.getItem('dragon_sq_mintier') || ''; } catch { window._squadEditor.minTier = ''; }
+  }
+  const sqMinTier = window._squadEditor.minTier || '';
+  const minTierSelHtml = '<select id="sq-mintier" onchange="uiChangeSquadMinTier(this.value)" title="Bậc thấp nhất khi Tạo Đội Hình Mạnh Nhất" style="background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 9px;font-size:12px">'
+    + '<option value=""' + (sqMinTier === '' ? ' selected' : '') + '>Bậc: Tất cả</option>'
+    + '<option value="R"' + (sqMinTier === 'R' ? ' selected' : '') + '>Bậc: Từ R trở lên</option>'
+    + '<option value="VR"' + (sqMinTier === 'VR' ? ' selected' : '') + '>Bậc: Từ VR trở lên</option>'
+    + '<option value="E"' + (sqMinTier === 'E' ? ' selected' : '') + '>Bậc: Từ E trở lên</option>'
+    + '<option value="L"' + (sqMinTier === 'L' ? ' selected' : '') + '>Bậc: Từ L trở lên</option>'
+    + '<option value="M"' + (sqMinTier === 'M' ? ' selected' : '') + '>Bậc: Từ M trở lên</option>'
+    + '</select>';
   const stratSelHtml = m === 'arena'
     ? '<select id="sq-strong-strat" style="background:var(--inset);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 9px;font-size:12px">'
       + '<option value="top"' + (window._squadEditor.strat === 'top' ? ' selected' : '') + '>🥇 Đội 1 mạnh nhất → Đội 3</option>'
@@ -6927,6 +7279,8 @@ window.renderSquadsTab = function() {
     + '</div>'
     + '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">'
     +   stratSelHtml
+    +   minTierSelHtml
+    +   renderPrefSynergyPickerHtml('sq')
     +   '<button type="button" onclick="uiBuildStrongestSquads()" style="background:linear-gradient(135deg,#b45309,#d97706);color:#fff;border:1px solid #f59e0b;border-radius:6px;padding:6px 12px;cursor:pointer;font-size:12px;font-weight:700">🏆 Tạo Đội Hình Mạnh Nhất</button>'
     +   '<button type="button" onclick="uiResetSquadsFromServer()" style="background:var(--elevated);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:6px 12px;cursor:pointer;font-size:12px">↩️ Khôi phục Server</button>'
     +   '<button type="button" onclick="uiSaveSquadsEditor(this)" class="save-arena-btn" style="margin:0">💾 Lưu lên Portal</button>'
@@ -6935,6 +7289,14 @@ window.renderSquadsTab = function() {
     + (window._squadEditor.compareBanner ? '<div style="font-size:12px;padding:7px 10px;border-radius:7px;background:rgba(16,185,129,.1);border:1px solid rgba(52,211,153,.35);color:var(--text)">' + window._squadEditor.compareBanner + '</div>' : '')
     + '</div>'
     + teamBlocks.join('');
+
+  for (let t = 1; t <= numTeams; t++) {
+    for (let s = 1; s <= 3; s++) {
+      const sid = 'sq-pick-' + t + '-' + s;
+      delete _dselRegistry[sid];
+      if (document.getElementById(sid)) enhanceSquadUidSelect(sid, list, map, usedWhere, s, m);
+    }
+  }
 };
 
 function renderTree() {
@@ -7959,7 +8321,21 @@ function onCampaignNodeChange(keepOverrides) {
   }
 }
 
+window._ctRunOptimizeOnce = false;
+window._ctOptimizedTeams = null;
+window.runCounterOptimize = function() {
+  window._ctRunOptimizeOnce = true;
+  renderCounter(false);
+};
+window.resetCounterToCurrent = function() {
+  window._ctRunOptimizeOnce = false;
+  window._ctOptimizedTeams = null;
+  renderCounter(false);
+};
+
 function onCounterBattleModeChange() {
+  window._ctRunOptimizeOnce = false;
+  window._ctOptimizedTeams = null;
   const mode = document.getElementById('ct-battle-mode')?.value || 'campaign';
   const isArena = mode === 'arena';
   const isBoss = mode === 'boss';
@@ -8110,8 +8486,16 @@ window.uiApplyRecommendedSkills = async function(btn) {
 
 function scoreSynergiesForCtx(syns, ctx, mult) {
   const list = (syns && syns.list) || [];
+  const prefSyn = getPreferredSynergies();
+  let prefBonus = 0;
+  if (prefSyn.size) {
+    const boost = 58 * Math.max(1, mult || 1);
+    list.forEach(sn => {
+      if (matchesPreferredSynergy(sn.id, prefSyn)) prefBonus += boost;
+    });
+  }
   if (ctx && ctx.isBoss) {
-    return list.reduce((acc, sn) => {
+    return prefBonus + list.reduce((acc, sn) => {
       if (sn.id === 'inferno_3') return acc + 55;
       if (sn.id === 'inferno_2') return acc + 36;
       if (sn.id === 'celestial_order') return acc + 34;
@@ -8121,13 +8505,13 @@ function scoreSynergiesForCtx(syns, ctx, mult) {
     }, 0);
   }
   if (ctx && ctx.noShieldHeal) {
-    return list.reduce((acc, sn) => {
+    return prefBonus + list.reduce((acc, sn) => {
       if (sn.id === 'frost_tide') return acc + 10 * mult;
       if (sn.id === 'verdant_earth') return acc + 12 * mult;
       return acc + (sn.w || 0) * mult;
     }, 0);
   }
-  return (syns?.totalWeight || 0) * mult;
+  return prefBonus + (syns?.totalWeight || 0) * mult;
 }
 
 function solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly, ctx) {
@@ -8142,7 +8526,14 @@ function solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly, ctx) {
   const rankedPerSlot = [0, 1, 2].map(si =>
     avail.map(d => scoreCandidateForSlot(d, enemies, si, mode, ownedOnly, ctx)).sort((a, b) => b.total - a.total)
   );
-  const topK = rankedPerSlot.map(arr => arr.slice(0, 20));
+  const prefElems = getPreferredSynergyReqElems(getPreferredSynergies());
+  const topK = rankedPerSlot.map(arr => {
+    const base = arr.slice(0, 20);
+    if (!prefElems.size || arr.length <= 20) return base;
+    const seen = new Set(base.map(c => c.dragon.id));
+    const extra = arr.slice(20).filter(c => !seen.has(c.dragon.id) && (c.dragon.elementKeys || []).some(e => prefElems.has(e))).slice(0, 6);
+    return extra.length ? base.concat(extra) : base;
+  });
   let bestCombo = null;
   let bestSum = -Infinity;
   const synMult = mode === 'synergy' ? 2.4 : 1.0;
@@ -8462,6 +8853,9 @@ function renderCounterCard(c, enemies, si, globalSlotIdx, rankedPerSlot) {
 }
 
 function renderCounter(keepOverrides) {
+  syncPrefSynergyPickers();
+  const isOpt = !!window._ctRunOptimizeOnce;
+  window._ctRunOptimizeOnce = false;
   saveUiState();
   if (!keepOverrides) {
     manualCounterOverrides = new Array(9).fill(null);
@@ -8636,8 +9030,38 @@ function renderCounter(keepOverrides) {
       usedIds.add(ovId);
     }
   }
+  const hasOptSnapshot = !isOpt && Array.isArray(window._ctOptimizedTeams) && window._ctOptimizedTeams.length === numTeams;
+  const showOptState = isOpt || hasOptSnapshot;
+  const optBtn = document.getElementById('btn-ct-optimize');
+  if (optBtn) optBtn.textContent = showOptState ? '⚡ Tối Ưu Lại' : '⚡ Tối Ưu Khắc Chế';
+  const curBtn = document.getElementById('btn-ct-current');
+  if (curBtn) curBtn.style.display = showOptState ? '' : 'none';
+
+  const srvMode = battleMode === 'campaign' ? 'campaign' : 'arena';
+  const srvSquads = (!showOptState && typeof getServerSquadsForMode === 'function') ? getServerSquadsForMode(srvMode) : {};
+  const uidPoolMap = !showOptState ? getOwnedUidPool().map : null;
+
   const teamResults = enemyTeams.map((enemies, ti) => {
-    const { bestCombo, rankedPerSlot } = solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly, ctx);
+    let bestCombo, rankedPerSlot;
+    if (isOpt) {
+      ({ bestCombo, rankedPerSlot } = solveOptimalTrio(enemies, pool, usedIds, mode, ownedOnly, ctx));
+    } else {
+      rankedPerSlot = [0, 1, 2].map(si =>
+        pool.map(d => scoreCandidateForSlot(d, enemies, si, mode, ownedOnly, ctx)).sort((a, b) => b.total - a.total)
+      );
+      bestCombo = [0, 1, 2].map(si => {
+        if (hasOptSnapshot) {
+          const snapId = window._ctOptimizedTeams[ti]?.[si];
+          const snapD = snapId ? BY_ID[snapId] : null;
+          if (snapD) return scoreCandidateForSlot(snapD, enemies, si, mode, ownedOnly, ctx);
+        }
+        const uid = srvSquads[String(ti + 1)]?.[String(si + 1)] || '';
+        const inst = (uid && uidPoolMap) ? uidPoolMap.get(uid) : null;
+        const sp = inst ? BY_ID[inst.speciesId] : null;
+        if (sp) return scoreCandidateForSlot(sp, enemies, si, mode, ownedOnly, ctx);
+        return rankedPerSlot[si].find(c => !usedIds.has(c.dragon.id)) || rankedPerSlot[si][0];
+      });
+    }
     const chosen = bestCombo.map((c, si) => {
       const gIdx = ti * 3 + si;
       const ovId = manualCounterOverrides[gIdx];
@@ -8652,7 +9076,7 @@ function renderCounter(keepOverrides) {
 
   // Cross-team swap pass to avoid greedy locking across multiple teams
   const swapSynMult = mode === 'synergy' ? 2.4 : 1.0;
-  if (teamResults.length > 1) {
+  if (isOpt && teamResults.length > 1) {
     let improved = true;
     for (let pass = 0; pass < 4 && improved; pass++) {
       improved = false;
@@ -8857,23 +9281,6 @@ function renderCounter(keepOverrides) {
       const onKillHealM = /hạ\\s*gục\\s*1\\s*địch/i.test(pasText) ? pasText.match(/hồi\\s*(\\d+)%\\s*HP/i) : null;
       const onKillAtkM = /hạ\\s*gục\\s*1\\s*địch/i.test(pasText) ? pasText.match(/\\+(\\d+)%\\s*ATK/i) : null;
       const deathShieldM = pasText.match(/bị\\s*hạ\\s*gục\\s*tặng\\s*khiên\\s*(\\d+)%/i);
-      const deathReviveM = pasText.match(/ngã\\s*xuống\\s*lần\\s*đầu[^.]*hồi\\s*sinh[^.]*(\\d+)%/i);
-
-      return {
-        hp: effHp,
-        maxHp: effHp,
-        atk: effAtk,
-        spd: effSpd,
-        crit: effCrit,
-        primElem: d.primaryElement,
-        shield: (ctx && ctx.noShieldHeal) ? 0 : Math.round(effHp * startShieldPct),
-        endHealPct: (ctx && ctx.noShieldHeal) ? 0 : (endHealPct + pasHealPct),
-        skillDmgMult,
-        superEffMult,
-        dmgTakenMult,
-        startBurn,
-        lifesteal: lsM ? Number(lsM[1]) / 100 : (/huyết tộc/i.test(pasText) ? 0.18 : 0),
-        entrySpd: entrySpdM ? Number(entrySpdM[1]) : 0,
         entryAtkPct: entryAtkM ? Number(entryAtkM[1]) / 100 : 0,
         lowHpDmgPct: lowHpM ? Number(lowHpM[1]) / 100 : 0,
         rebirthHealPct: rebirthM ? Number(rebirthM[1]) / 100 : (/tái sinh tro tàn/i.test(pasText) ? 0.25 : 0),
@@ -8901,22 +9308,18 @@ function renderCounter(keepOverrides) {
         onKillHealPct: onKillHealM ? Number(onKillHealM[1]) / 100 : 0,
         onKillAtkPct: onKillAtkM ? Number(onKillAtkM[1]) / 100 : 0,
         deathPassShieldPct: deathShieldM ? Number(deathShieldM[1]) / 100 : 0,
-        deathReviveAllyPct: deathReviveM ? Number(deathReviveM[1]) / 100 : 0,
-        ascendHealBoost: /dưới\\s*30%\\s*HP\\s*tăng\\s*\\+30%\\s*lượng\\s*hồi\\s*máu/i.test(pasText),
-        hitSlowPct: hitSlowM ? Number(hitSlowM[1]) / 100 : 0,
-        cdOn2x: /khắc chế.*giảm\\s*1\\s*lượt hồi chiêu/i.test(pasText),
-        usedRebirth: false,
-        usedRewind: false,
+        revivePct: deathReviveM ? Number(deathReviveM[1]) / 100 : 0,
+        usedDeathPass: false,
+        usedRevive: false,
         usedPhoenix: false,
         usedCcImmune: false,
-        usedDeathPass: false,
+        firstTurnDone: false,
         turnsOnField: 0,
         killAtkBonus: 0,
-        firstTurnDone: false,
-        vulnTurns: 0,
         atkBuffTurns: 0,
-        atkBuffPct: 0.15,
+        atkBuffPct: 0,
         spdBuffTurns: 0,
+        vulnTurns: 0,
         atkDebuffTurns: 0,
         spdDebuffTurns: 0,
         stunned: false,
@@ -9132,7 +9535,7 @@ function renderCounter(keepOverrides) {
       + probs[0] * probs[1] * probs[2])
     : (probs.length === 2 ? (probs[0] * probs[1]) : probs[0]);
 
-  if (mode === 'winrate') {
+  if (isOpt && mode === 'winrate') {
     const fastTrials = 60;
     const calcTeamP = (ti) => simulateTrioMatch(teamResults[ti].chosen.map(c => c.dragon), teamResults[ti].enemies, ti, fastTrials, isBossMode);
     let curProbs = teamResults.map((_, ti) => calcTeamP(ti));
@@ -9205,6 +9608,10 @@ function renderCounter(keepOverrides) {
     });
   }
 
+  if (isOpt) {
+    window._ctOptimizedTeams = teamResults.map(r => r.chosen.map(c => c.dragon.id));
+  }
+
   const explainTeamLowWinrate = (r, teamIdx, winPct) => {
     if (isBossMode || winPct >= 75) return '';
     const myDragons = r.chosen.map(c => c.dragon);
@@ -9263,7 +9670,12 @@ function renderCounter(keepOverrides) {
   const hasRealEnemyStats = enemyTeams.some(t => t.some(e => e._cachedUnit && e._cachedUnit.max_hp > 0));
   const singleLowWinHtml = numTeams === 1 ? explainTeamLowWinrate(teamResults[0], 0, Math.round((teamWinProbs[0] || 0) * 100)) : '';
 
+  const ctModeBadge = showOptState
+    ? '<span style="background:rgba(245,158,11,.18);color:#fcd34d;border:1px solid rgba(245,158,11,.45);border-radius:5px;padding:1px 7px;font-size:10.5px;font-weight:700;margin-right:6px">⚡ Đã Tối Ưu</span>'
+    : '<span style="background:rgba(56,189,248,.14);color:#7dd3fc;border:1px solid rgba(56,189,248,.35);border-radius:5px;padding:1px 7px;font-size:10.5px;font-weight:700;margin-right:6px">🛡️ Team Hiện Tại</span>';
+
   document.getElementById('ct-summary').innerHTML =
+    ctModeBadge +
     'Khắc hoàn hảo: <b style="color:var(--green)">' + perfectCount + '/' + totalSlots + '</b> • Có chiêu 2x: <b style="color:var(--gold)">' + off2xCount + '/' + totalSlots + '</b>' +
     (totalRealCp > 0 ? ' • Tổng CP thật: <b style="color:var(--gold-light)">⚡ ' + totalRealCp.toLocaleString() + '</b>' : '') +
     (isBossMode
